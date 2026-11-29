@@ -344,20 +344,41 @@ exports.loadSection = async (req, res) => {
   // classroom_reports.instructor_id -> users2 directly rather than
   // going through any of the teacher-oriented queries above.
   if (section === "classroom-reports") {
-    const reports = await pool.query(
-      `SELECT cr.id, cr.title, cr.content, cr.report_date, cr.created_at,
-              c.name AS classroom_name, t.name AS term_name,
-              u.fullname AS instructor_name
-       FROM classroom_reports cr
-       JOIN classrooms c ON c.id = cr.classroom_id
-       JOIN users2 u ON u.id = cr.instructor_id
-       LEFT JOIN academic_terms t ON t.id = cr.term_id
-       WHERE cr.school_id = $1
-         AND ($2::int IS NULL OR cr.term_id = $2)
-       ORDER BY cr.report_date DESC, cr.created_at DESC`,
-      [schoolId, termId]
-    );
-    return res.render("school-admin/classroomReports", { reports: reports.rows, schoolName });
+    const [reports, finalReports] = await Promise.all([
+      pool.query(
+        `SELECT cr.id, cr.title, cr.content, cr.report_date, cr.created_at,
+                c.name AS classroom_name, t.name AS term_name,
+                u.fullname AS instructor_name
+         FROM classroom_reports cr
+         JOIN classrooms c ON c.id = cr.classroom_id
+         JOIN users2 u ON u.id = cr.instructor_id
+         LEFT JOIN academic_terms t ON t.id = cr.term_id
+         WHERE cr.school_id = $1
+           AND ($2::int IS NULL OR cr.term_id = $2)
+         ORDER BY cr.report_date DESC, cr.created_at DESC`,
+        [schoolId, termId]
+      ),
+      // AI-synthesized Final Report (classroom_final_reports — see
+      // controllers/instructorController.js's generateFinalReport/
+      // saveFinalReport) — one per classroom+term, shown as its own
+      // distinctly-labeled list above the raw history below.
+      pool.query(
+        `SELECT fr.id, fr.summary_html, fr.challenges_html, fr.suggestions_html, fr.final_comments_html, fr.updated_at,
+                c.name AS classroom_name, t.name AS term_name
+         FROM classroom_final_reports fr
+         JOIN classrooms c ON c.id = fr.classroom_id
+         JOIN academic_terms t ON t.id = fr.term_id
+         WHERE fr.school_id = $1
+           AND ($2::int IS NULL OR fr.term_id = $2)
+         ORDER BY fr.updated_at DESC`,
+        [schoolId, termId]
+      ),
+    ]);
+    return res.render("school-admin/classroomReports", {
+      reports: reports.rows,
+      finalReports: finalReports.rows,
+      schoolName,
+    });
   }
 
   if (section === "students") {

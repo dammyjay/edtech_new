@@ -1592,6 +1592,36 @@ async function createTables() {
       );
     `);
 
+    // One evolving, AI-synthesized "final report" per (classroom, term),
+    // aggregated from every classroom_reports row in that scope — see
+    // services/classFinalReportAIService.js and
+    // controllers/instructorController.js's generateFinalReport/
+    // saveFinalReport. Unlike classroom_reports (many free rows per
+    // classroom+term by design), this is a single document that gets
+    // regenerated/edited in place, hence UNIQUE(classroom_id, term_id)
+    // and an upsert (ON CONFLICT) on every write. term_id is NOT NULL
+    // here (unlike classroom_reports.term_id, which is nullable)
+    // specifically so that UNIQUE constraint actually enforces
+    // one-row-per-term — Postgres treats every NULL as distinct under a
+    // plain UNIQUE constraint, so a nullable term_id would silently
+    // allow unlimited duplicate "no-term" rows per classroom.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS classroom_final_reports (
+        id SERIAL PRIMARY KEY,
+        classroom_id INT NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE,
+        term_id INT NOT NULL REFERENCES academic_terms(id) ON DELETE CASCADE,
+        school_id INT REFERENCES schools(id) ON DELETE CASCADE,
+        created_by INT NOT NULL REFERENCES users2(id) ON DELETE CASCADE,
+        summary_html TEXT NOT NULL DEFAULT '',
+        challenges_html TEXT NOT NULL DEFAULT '',
+        suggestions_html TEXT NOT NULL DEFAULT '',
+        final_comments_html TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE (classroom_id, term_id)
+      );
+    `);
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS messages (
         id SERIAL PRIMARY KEY,

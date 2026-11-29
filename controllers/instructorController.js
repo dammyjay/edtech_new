@@ -13,6 +13,7 @@ const classroomPacingService = require("../services/classroomPacingService");
 const generateDefaultPassword = require("../utils/generateDefaultPassword");
 const { recalcAndPersistQuoteTotal } = require("../services/quoteCalcService");
 const { generateUniqueStudentEmail, generateStudentPinAndAvatar } = require("../services/instructorStudentService");
+const classFinalReportAIService = require("../services/classFinalReportAIService");
 const adminReminderService = require("../services/adminReminderService");
 const { computeClassroomTermAnalytics } = require("../services/classroomTermAnalyticsService");
 const lessonTaskService = require("../services/lessonTaskService");
@@ -3776,6 +3777,154 @@ exports.deleteClassReport = async (req, res) => {
   } catch (err) {
     console.error("Delete class report error:", err);
     res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// =====================================================================
+// FINAL REPORT — one AI-synthesized, editable document per
+// (classroom, term), aggregated from every classroom_reports row in
+// that scope. See services/classFinalReportAIService.js.
+// =====================================================================
+
+async function validateClassroomTermScope(classroomId, termId, instructorId) {
+  const classroom = await instructorOwnsClassroom(classroomId, instructorId);
+  if (!classroom) return { error: 403, message: "Not your classroom" };
+
+  const term = await pool.query(
+    `SELECT id, name, start_date, end_date FROM academic_terms WHERE id = $1 AND school_id = $2`,
+    [termId, classroom.school_id]
+  );
+  if (!term.rowCount) return { error: 400, message: "Invalid term for this classroom's school" };
+
+  return { schoolId: classroom.school_id, term: term.rows[0] };
+}
+
+async function fetchRawClassReports(classroomId, termId) {
+  const result = await pool.query(
+    `SELECT cr.title, cr.content, cr.report_date, u.fullname AS author_name
+     FROM classroom_reports cr
+     JOIN users2 u ON u.id = cr.instructor_id
+     WHERE cr.classroom_id = $1 AND cr.term_id = $2
+     ORDER BY cr.report_date ASC, cr.created_at ASC`,
+    [classroomId, termId]
+  );
+  return result.rows;
+}
+
+exports.getFinalReport = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId);
+    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
+
+    const [reportRes, rawRes] = await Promise.all([
+      pool.query(
+        `SELECT summary_html, challenges_html, suggestions_html, final_comments_html, updated_at
+         FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
+        [classroomId, termId]
+      ),
+      pool.query(`SELECT COUNT(*) FROM classroom_reports WHERE classroom_id = $1 AND term_id = $2`, [classroomId, termId]),
+    ]);
+
+    res.json({
+      success: true,
+      report: reportRes.rows[0] || null,
+      rawReportCount: parseInt(rawRes.rows[0].count, 10),
+    });
+  } catch (err) {
+    console.error("Get final report error:", err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+exports.generateFinalReport = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+    const current = req.body.current || {};
+
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId);
+    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
+
+    const rawReports = await fetchRawClassReports(classroomId, termId);
+    const hasAnyCurrent = current.summary || current.challenges || current.suggestions || current.finalComments;
+    if (!rawReports.length && !hasAnyCurrent) {
+      return res.status(400).json({
+        success: false,
+        message: "Write at least one class report for this classroom and term before generating a final report.",
+      });
+    }
+
+    const classroomRes = await pool.query("SELECT name FROM classrooms WHERE id = $1", [classroomId]);
+    const classroomName = classroomRes.rows[0]?.name || "this classroom";
+
+    const sections = await classFinalReportAIService.generateFinalReportSections({
+      classroomName,
+      termName: scope.term.name,
+      termStartDate: scope.term.start_date,
+      termEndDate: scope.term.end_date,
+      rawReports,
+      current: {
+        summary: current.summary || "",
+        challenges: current.challenges || "",
+        suggestions: current.suggestions || "",
+        finalComments: current.finalComments || "",
+      },
+    });
+
+    const result = await pool.query(
+      `INSERT INTO classroom_final_reports
+         (classroom_id, term_id, school_id, created_by, summary_html, challenges_html, suggestions_html, final_comments_html)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (classroom_id, term_id) DO UPDATE
+         SET summary_html = EXCLUDED.summary_html,
+             challenges_html = EXCLUDED.challenges_html,
+             suggestions_html = EXCLUDED.suggestions_html,
+             final_comments_html = EXCLUDED.final_comments_html,
+             updated_at = NOW()
+       RETURNING summary_html, challenges_html, suggestions_html, final_comments_html, updated_at`,
+      [classroomId, termId, scope.schoolId, instructorId, sections.summary, sections.challenges, sections.suggestions, sections.finalComments]
+    );
+
+    res.json({ success: true, report: result.rows[0] });
+  } catch (err) {
+    console.error("Generate final report error:", err);
+    res.status(500).json({ success: false, message: "Server error generating the final report." });
+  }
+};
+
+exports.saveFinalReport = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+    const { summary, challenges, suggestions, finalComments } = req.body;
+
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId);
+    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
+
+    const result = await pool.query(
+      `INSERT INTO classroom_final_reports
+         (classroom_id, term_id, school_id, created_by, summary_html, challenges_html, suggestions_html, final_comments_html)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (classroom_id, term_id) DO UPDATE
+         SET summary_html = EXCLUDED.summary_html,
+             challenges_html = EXCLUDED.challenges_html,
+             suggestions_html = EXCLUDED.suggestions_html,
+             final_comments_html = EXCLUDED.final_comments_html,
+             updated_at = NOW()
+       RETURNING summary_html, challenges_html, suggestions_html, final_comments_html, updated_at`,
+      [classroomId, termId, scope.schoolId, instructorId, summary || "", challenges || "", suggestions || "", finalComments || ""]
+    );
+
+    res.json({ success: true, report: result.rows[0] });
+  } catch (err) {
+    console.error("Save final report error:", err);
+    res.status(500).json({ success: false, message: "Server error saving the final report." });
   }
 };
 

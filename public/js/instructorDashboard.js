@@ -64,8 +64,11 @@ async function loadSection(section) {
   // teardown step (a known CKEditor 4 quirk), so give it a real tick
   // before tearing the DOM out from under it, instead of assuming
   // destroy() returning means it's actually done.
-  if (classReportEditor) {
+  // Same detached-DOM CKEditor teardown risk as classReportEditor above,
+  // for the Final Report panel's 4 editors (public/js/instructorFinalReport.js).
+  if (classReportEditor || (typeof finalReportEditors !== "undefined" && finalReportEditors)) {
     destroyClassReportEditor();
+    if (typeof destroyFinalReportEditors === "function") destroyFinalReportEditors();
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
@@ -533,6 +536,11 @@ let editingReportId = null;
 function initClassReportsSection() {
   // CKEditor itself is only created lazily when the compose/edit modal
   // actually opens (ensureReportEditor) — nothing to do on section load.
+
+  // Final Report panel (public/js/instructorFinalReport.js, loaded
+  // persistently from instructor/dashboard.ejs) — guarded with typeof so
+  // this file never hard-depends on that sibling script existing.
+  if (typeof initFinalReportPanel === "function") initFinalReportPanel();
 }
 
 function ensureReportEditor() {
@@ -569,6 +577,7 @@ function openNewReportModal() {
   document.getElementById("reportModalTitle").textContent = "📝 New Class Report";
   document.getElementById("reportTitleInput").value = "";
   document.getElementById("reportDateInput").value = new Date().toISOString().split("T")[0];
+  document.getElementById("reportTermSelect").value = "";
   const classroomRow = document.getElementById("reportClassroomRow");
   if (classroomRow) classroomRow.hidden = false;
 
@@ -593,6 +602,7 @@ async function openEditReportModal(id) {
     document.getElementById("reportModalTitle").textContent = "✏️ Edit Class Report";
     document.getElementById("reportTitleInput").value = data.report.title;
     document.getElementById("reportDateInput").value = (data.report.report_date || "").toString().split("T")[0];
+    document.getElementById("reportTermSelect").value = data.report.term_id || "";
     const classroomRow = document.getElementById("reportClassroomRow");
     if (classroomRow) classroomRow.hidden = true; // classroom isn't changeable once created
 
@@ -649,6 +659,7 @@ async function submitClassReport() {
   const reportDate = document.getElementById("reportDateInput").value || null;
   const classroomSelect = document.getElementById("reportClassroomSelect");
   const classroomId = classroomSelect ? classroomSelect.value : null;
+  const termId = document.getElementById("reportTermSelect").value || null;
 
   if (classReportEditor) classReportEditor.updateElement();
   const content = document.getElementById("reportContentField").value.trim();
@@ -668,7 +679,7 @@ async function submitClassReport() {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, content, classroom_id: classroomId, report_date: reportDate }),
+        body: JSON.stringify({ title, content, classroom_id: classroomId, report_date: reportDate, term_id: termId }),
       });
       const data = await res.json();
       if (data.success) {

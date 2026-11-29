@@ -711,6 +711,19 @@ function openClassroomReport(id) {
   document.getElementById("classroomReportModal").style.display = "flex";
 }
 
+function openFinalClassroomReport(id) {
+  const card = document.querySelector(`[onclick="openFinalClassroomReport(${id})"]`);
+  const titleEl = card ? card.querySelector("h3") : null;
+  const dataEl = document.getElementById(`finalReportData-${id}`);
+  const field = (name) => dataEl?.querySelector(`[data-field="${name}"]`)?.innerHTML || "";
+  document.getElementById("finalClassroomReportModalTitle").textContent = titleEl ? titleEl.textContent : "";
+  document.getElementById("finalClassroomReportSummary").innerHTML = field("summary");
+  document.getElementById("finalClassroomReportChallenges").innerHTML = field("challenges");
+  document.getElementById("finalClassroomReportSuggestions").innerHTML = field("suggestions");
+  document.getElementById("finalClassroomReportComments").innerHTML = field("finalComments");
+  document.getElementById("finalClassroomReportModal").style.display = "flex";
+}
+
 function attachEvents() {
   // EXISTING CODE (keep it)
   const form = document.getElementById("assignClassForm");

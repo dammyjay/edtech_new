@@ -1,0 +1,184 @@
+// public/js/instructorFinalReport.js
+//
+// Final Report panel on the Class Reports tab (views/instructor/sections/
+// class_reports.ejs). Loaded persistently from views/instructor/dashboard.ejs
+// for the same reason instructorDashboard.js documents at its own top:
+// loadSection()'s innerHTML= swap never executes injected <script> tags.
+
+let finalReportEditors = null; // { summary, challenges, suggestions, finalComments } CKEDITOR instances
+let finalReportHasExisting = false;
+
+function initFinalReportPanel() {
+  // Nothing to do on section load — the 4 CKEditor instances are created
+  // lazily when the modal actually opens (ensureFinalReportEditors),
+  // same lazy pattern ensureReportEditor() uses for the class-report
+  // composer right above this panel.
+}
+
+function ensureFinalReportEditors() {
+  if (finalReportEditors) return;
+  finalReportEditors = {
+    summary: CKEDITOR.replace("finalReportSummaryField", { height: 220, versionCheck: false }),
+    challenges: CKEDITOR.replace("finalReportChallengesField", { height: 140, versionCheck: false }),
+    suggestions: CKEDITOR.replace("finalReportSuggestionsField", { height: 140, versionCheck: false }),
+    finalComments: CKEDITOR.replace("finalReportCommentsField", { height: 140, versionCheck: false }),
+  };
+}
+
+function destroyFinalReportEditors() {
+  if (!finalReportEditors) return;
+  Object.values(finalReportEditors).forEach((ed) => {
+    try {
+      ed.destroy(true);
+    } catch (err) {
+      // same tolerance as destroyClassReportEditor — a destroy() call on
+      // an editor whose DOM is already gone can throw harmlessly.
+    }
+  });
+  finalReportEditors = null;
+}
+
+function currentFinalReportScope() {
+  const classroomId = document.getElementById("finalReportClassroomSelect")?.value;
+  const termId = document.getElementById("finalReportTermSelect")?.value;
+  return { classroomId, termId };
+}
+
+async function onFinalReportScopeChange() {
+  const { classroomId, termId } = currentFinalReportScope();
+  const btn = document.getElementById("finalReportActionBtn");
+  const status = document.getElementById("finalReportStatus");
+  if (!classroomId || !termId) {
+    btn.disabled = true;
+    status.textContent = "";
+    return;
+  }
+
+  try {
+    const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report`);
+    const data = await res.json();
+    if (!data.success) {
+      status.textContent = "Couldn't check this classroom/term.";
+      btn.disabled = true;
+      return;
+    }
+    finalReportHasExisting = !!data.report;
+    btn.innerHTML = finalReportHasExisting
+      ? '<i class="fa-solid fa-wand-magic-sparkles"></i> View / Regenerate Final Report'
+      : '<i class="fa-solid fa-wand-magic-sparkles"></i> Create Final Report';
+
+    if (!finalReportHasExisting && data.rawReportCount === 0) {
+      btn.disabled = true;
+      status.textContent = "Write at least one class report for this term first.";
+    } else {
+      btn.disabled = false;
+      status.textContent = finalReportHasExisting
+        ? `Last updated ${new Date(data.report.updated_at).toLocaleString()}`
+        : `${data.rawReportCount} class report(s) available to synthesize.`;
+    }
+  } catch (err) {
+    console.error("Final report scope check error:", err);
+    status.textContent = "Server error checking this classroom/term.";
+    btn.disabled = true;
+  }
+}
+
+async function openFinalReportModal() {
+  const { classroomId, termId } = currentFinalReportScope();
+  if (!classroomId || !termId) return;
+
+  ensureFinalReportEditors();
+  document.getElementById("finalReportRegenerateLabel").textContent = finalReportHasExisting ? "Regenerate" : "Generate";
+
+  const applyWhenReady = async (report) => {
+    const ready = (ed) => (ed.status === "ready" ? Promise.resolve() : new Promise((r) => ed.once("instanceReady", r)));
+    await Promise.all(Object.values(finalReportEditors).map(ready));
+    finalReportEditors.summary.setData(report?.summary_html || "");
+    finalReportEditors.challenges.setData(report?.challenges_html || "");
+    finalReportEditors.suggestions.setData(report?.suggestions_html || "");
+    finalReportEditors.finalComments.setData(report?.final_comments_html || "");
+  };
+
+  if (finalReportHasExisting) {
+    try {
+      const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report`);
+      const data = await res.json();
+      await applyWhenReady(data.success ? data.report : null);
+    } catch (err) {
+      console.error("Load final report error:", err);
+    }
+  } else {
+    await applyWhenReady(null);
+  }
+
+  document.getElementById("finalReportModal").style.display = "flex";
+}
+
+function closeFinalReportModal() {
+  document.getElementById("finalReportModal").style.display = "none";
+}
+
+function readFinalReportFields() {
+  Object.values(finalReportEditors).forEach((ed) => ed.updateElement());
+  return {
+    summary: finalReportEditors.summary.getData(),
+    challenges: finalReportEditors.challenges.getData(),
+    suggestions: finalReportEditors.suggestions.getData(),
+    finalComments: finalReportEditors.finalComments.getData(),
+  };
+}
+
+async function regenerateFinalReport() {
+  const { classroomId, termId } = currentFinalReportScope();
+  const current = readFinalReportFields();
+
+  await withButtonLoading("#finalReportRegenerateBtn", "Generating…", async () => {
+    try {
+      const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        showAlert(data.message || "Couldn't generate the final report.", "error");
+        return;
+      }
+      finalReportEditors.summary.setData(data.report.summary_html || "");
+      finalReportEditors.challenges.setData(data.report.challenges_html || "");
+      finalReportEditors.suggestions.setData(data.report.suggestions_html || "");
+      finalReportEditors.finalComments.setData(data.report.final_comments_html || "");
+      finalReportHasExisting = true;
+      document.getElementById("finalReportRegenerateLabel").textContent = "Regenerate";
+      showAlert("Final report generated!", "success");
+    } catch (err) {
+      console.error("Regenerate final report error:", err);
+      showAlert("Server error generating the final report.", "error");
+    }
+  });
+}
+
+async function saveFinalReportManually() {
+  const { classroomId, termId } = currentFinalReportScope();
+  const current = readFinalReportFields();
+
+  await withButtonLoading("#finalReportSaveBtn", "Saving…", async () => {
+    try {
+      const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/save`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(current),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        showAlert(data.message || "Couldn't save the final report.", "error");
+        return;
+      }
+      finalReportHasExisting = true;
+      showAlert("Final report saved!", "success");
+    } catch (err) {
+      console.error("Save final report error:", err);
+      showAlert("Server error saving the final report.", "error");
+    }
+  });
+}

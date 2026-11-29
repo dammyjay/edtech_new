@@ -338,4 +338,5 @@ module.exports = {
   generateProposalDraft,
   summarizeSectionForAI,
   INVESTMENT_SECTION_TITLE,
+  parseJsonResponse, // exported so services/classFinalReportAIService.js can reuse this exact JSON-extraction logic
 };

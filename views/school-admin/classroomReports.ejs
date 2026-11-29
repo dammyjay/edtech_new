@@ -1,4 +1,43 @@
-<h2><i class="fa-solid fa-file-lines"></i> Class Reports</h2>
+<h2><i class="fa-solid fa-file-circle-check"></i> Final Reports</h2>
+<p style="color:#666; margin-top:-8px;">AI-synthesized final reports, one per classroom and term, built from the raw class reports below.</p>
+
+<% if (!finalReports || !finalReports.length) { %>
+  <p style="color:#888;">No final reports have been generated yet.</p>
+<% } else { %>
+  <div class="card-grid">
+    <% finalReports.forEach(fr => { %>
+      <div class="card" style="cursor:pointer; border-left:3px solid #4c6ef5;" onclick="openFinalClassroomReport(<%= fr.id %>)">
+        <h3 style="margin-bottom:6px;"><%= fr.classroom_name %> — Final Report</h3>
+        <p style="font-size:13px; color:#666; margin:0 0 8px;">
+          <% if (fr.term_name) { %><i class="fa-solid fa-calendar"></i> <%= fr.term_name %><% } %>
+        </p>
+        <p style="font-size:12px; color:#999;">Updated <%= new Date(fr.updated_at).toLocaleDateString() %></p>
+      </div>
+      <div id="finalReportData-<%= fr.id %>" hidden>
+        <div data-field="summary"><%- fr.summary_html %></div>
+        <div data-field="challenges"><%- fr.challenges_html %></div>
+        <div data-field="suggestions"><%- fr.suggestions_html %></div>
+        <div data-field="finalComments"><%- fr.final_comments_html %></div>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+
+<div id="finalClassroomReportModal" class="modal">
+  <div class="modal-content">
+    <span class="close" onclick="document.getElementById('finalClassroomReportModal').style.display='none'">&times;</span>
+    <h3 id="finalClassroomReportModalTitle"></h3>
+    <h4>Summary</h4><div id="finalClassroomReportSummary" style="line-height:1.6;"></div>
+    <h4>Challenges</h4><div id="finalClassroomReportChallenges" style="line-height:1.6;"></div>
+    <h4>Suggestions for Next Time</h4><div id="finalClassroomReportSuggestions" style="line-height:1.6;"></div>
+    <h4>Final Comments</h4><div id="finalClassroomReportComments" style="line-height:1.6;"></div>
+  </div>
+</div>
+<!-- openFinalClassroomReport() is defined once in the persistent shell
+     (school-admin/dashboard.ejs), same reasoning as openClassroomReport()
+     below. -->
+
+<h2 style="margin-top:28px;"><i class="fa-solid fa-file-lines"></i> Class Reports</h2>
 <p style="color:#666; margin-top:-8px;">Narrative reports written by instructors for <%= schoolName %>'s classes.</p>
 
 <% if (!reports.length) { %>
