@@ -286,7 +286,7 @@ button {
        menu needs to clear that, or the block category list renders on
        top of it whenever the menu is open in Blocks mode. Stays below
        true modals like .extension-modal (10000). */
-    z-index: 9000;
+    z-index: 10000;
     display: flex;
     flex-direction: row;
     align-items: flex-start;
