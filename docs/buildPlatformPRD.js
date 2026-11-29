@@ -239,6 +239,10 @@ const FEATURE_MODULES = [
         "Download printable, branded student login-card PDFs for a school, optionally filtered to one term (Admin).",
         "Generate a cartoon avatar per student (or a whole school) and toggle picture-and-PIN login on/off, powering a simplified classroom login flow for young learners.",
       ]},
+      { category: "Class Reports", items: [
+        "Write a free-text, CKEditor narrative class report per classroom (Instructor/Teacher, the latter gated per-school), optionally tied to a term; a classroom can have any number of dated reports, including several from different co-instructors. School Admin sees the full history read-only.",
+        "Instructor-only, for now: a \"Create Final Report\" button AI-synthesizes every class report written for a chosen classroom and term into one evolving document with four CKEditor sections — Summary/Overview, Challenges, Suggestions for Next Time, Final Comments. \"Regenerate\" sends the raw source reports and whatever is currently in all four sections back to the AI, which polishes/expands every section while preserving every concrete point already written (the instructor's own rough notes get turned into fuller prose, not overwritten) — repeatable as many times as wanted. One final report per classroom per term, always editable (no lock/finalize step), also visible read-only to School Admin alongside the raw history.",
+      ]},
     ],
   },
   {
@@ -753,6 +757,7 @@ const USER_STORY_BLOCKS = [
       { want: "award bonus points or coins to a student for a category of achievement", benefit: "I can recognize effort in the moment, within fair daily limits" },
       { want: "download PDF reports for a student, quiz, module or course", benefit: "I can share progress with a school or take records offline" },
       { want: "write a narrative class report for a classroom each term", benefit: "the school admin gets qualitative context, not just numbers, on how the class is doing" },
+      { want: "have AI synthesize all of a classroom's class reports into one final report, then regenerate it as I add challenges, suggestions and comments", benefit: "I get a polished term summary without writing it from scratch, and can keep refining it as I think of more to add" },
       { want: "chat one-to-one with my students and moderate my classroom's group chat", benefit: "I can answer questions and keep the classroom conversation on-topic and respectful" },
       { want: "take and export attendance for my classrooms", benefit: "attendance records exist even though I'm not a school's own staff member" },
       { want: "review and grade a queue of assignment submissions from students I teach, seeing the AI's suggested grade first", benefit: "grading is faster while I still make the final call" },
