@@ -3,10 +3,11 @@ const sendNewsletter = require("../utils/newsletterSender");
 console.log("admin-newsletters.js loaded");
 
 const pool = require("../models/db");
+const { redirectToLogin } = require("../middlewares/auth");
 
 exports.getNewslettersPage = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const infoResult = await pool.query(

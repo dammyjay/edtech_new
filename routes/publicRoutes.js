@@ -22,6 +22,7 @@ const { getLevelForXp } = require("../utils/xpLevels");
 const { getPublicStudentBySlug, toDisplayName } = require("../services/publicAchievementService");
 const portfolioService = require("../services/portfolioService");
 const { renderAndUploadCertificate } = require("../services/issueCertificate");
+const { redirectToLogin } = require("../middlewares/auth");
 
 // Renders+uploads a privacy-safe copy of a certificate (real template,
 // redacted "First L." name) and caches it on public_certificate_url.
@@ -553,7 +554,7 @@ router.get("/", async (req, res) => {
 // profile update would be rejected.
 router.get("/profile", ensureCsrfToken, async (req, res) => {
   if (!req.session.user) {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -588,7 +589,7 @@ router.get("/profile", ensureCsrfToken, async (req, res) => {
 router.post("/update-profile", ensureCsrfToken, verifyCsrfToken, upload.single("profile_picture"), async (req, res) => {
 
   if (!req.session.user) {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -930,7 +931,7 @@ router.post("/newsletter-signup", async (req, res) => {
 // public-page flow that requires a real login session.
 router.get("/make-payment", ensureCsrfToken, async (req, res) => {
   if (!req.session.user || !req.session.user.email) {
-    return res.redirect("/admin/login"); // Redirect if not logged in
+    return redirectToLogin(req, res); // Redirect if not logged in
   }
 
   try {

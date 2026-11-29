@@ -16,6 +16,7 @@ const { generateUniqueStudentEmail, generateStudentPinAndAvatar } = require("../
 const adminReminderService = require("../services/adminReminderService");
 const { computeClassroomTermAnalytics } = require("../services/classroomTermAnalyticsService");
 const lessonTaskService = require("../services/lessonTaskService");
+const { redirectToLogin } = require("../middlewares/auth");
 
 // Thin wrapper over computeClassroomTermAnalytics, scoped to ONE school —
 // mirrors teacherController.js's getTeacherClassroomAnalytics (same shared
@@ -393,7 +394,7 @@ exports.renderClassChat = async (req, res) => {
     const userId = req.session.user?.id;
 
     if (!userId) {
-      return res.redirect("/admin/login");
+      return redirectToLogin(req, res);
     }
 
     // company info (same as other pages)

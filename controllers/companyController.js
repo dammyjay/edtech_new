@@ -1,10 +1,11 @@
 const pool = require("../models/db");
 const cloudinary = require("../utils/cloudinary");
 const fs = require("fs");
+const { redirectToLogin } = require("../middlewares/auth");
 
 exports.showForm = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const result = await pool.query("SELECT * FROM company_info LIMIT 1");
   res.render("admin/company", {
@@ -121,7 +122,7 @@ exports.saveInfo = async (req, res) => {
 
 exports.showForm = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     // Get latest company info

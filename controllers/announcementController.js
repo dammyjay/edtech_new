@@ -1,9 +1,10 @@
 const pool = require("../models/db");
+const { redirectToLogin } = require("../middlewares/auth");
 
 exports.getAnnouncementsPage = async (req, res) => {
 
     if (!req.session.user || req.session.user.role !== "admin") {
-        return res.redirect("/admin/login");
+        return redirectToLogin(req, res);
     }
 
     try {
@@ -356,7 +357,7 @@ exports.getAnnouncement = async (req, res) => {
 // Publish Announcement
 exports.publishAnnouncement = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   
   try {
@@ -406,7 +407,7 @@ exports.publishAnnouncement = async (req, res) => {
 
 exports.archiveAnnouncement = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const { id } = req.params;
@@ -448,7 +449,7 @@ exports.archiveAnnouncement = async (req, res) => {
 
 exports.getHomepageAnnouncements = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
 

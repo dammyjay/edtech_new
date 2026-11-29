@@ -1,10 +1,11 @@
 const pool = require("../models/db");
 const allowedTables = require("../utils/allowedTables");
+const { redirectToLogin } = require("../middlewares/auth");
 
 
 exports.showTables = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   const infoResult = await pool.query(
@@ -32,7 +33,7 @@ exports.showTables = async (req, res) => {
 // Show table records
 exports.viewTable = async (req, res) => {
     if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   const foreignKeyMap = {
@@ -261,7 +262,7 @@ exports.viewTable = async (req, res) => {
 // Create record
 exports.createRecord = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const { table } = req.params;
@@ -298,7 +299,7 @@ exports.createRecord = async (req, res) => {
 // Delete record
 exports.deleteRecord = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const table = req.params.table;
   const id = req.params.id;
@@ -358,7 +359,7 @@ exports.deleteRecord = async (req, res) => {
 // Update record
 exports.updateRecord = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   const table = req.params.table;
@@ -496,7 +497,7 @@ exports.updateRecord = async (req, res) => {
 
 exports.getTableData = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   
   const table = req.params.table;

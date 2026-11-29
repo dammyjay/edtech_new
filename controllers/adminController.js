@@ -33,6 +33,7 @@ const { getLevelForXp } = require("../utils/xpLevels");
 const portfolioService = require("../services/portfolioService");
 const generateThumbnail = require("../utils/generateThumbnail");
 const { withFeedback, safeRedirectTarget } = require("../utils/adminFeedback");
+const { redirectToLogin } = require("../middlewares/auth");
 
 // Renders a thumbnail via utils/generateThumbnail, uploads it to
 // Cloudinary, and cleans up the local temp file — the one place both
@@ -407,7 +408,7 @@ exports.avatarPinLogin = async (req, res) => {
 
 exports.logout = (req, res) => {
   req.session.destroy();
-  res.redirect("/admin/login");
+  redirectToLogin(req, res);
 };
 
 // inside controllers/adminController.js
@@ -493,7 +494,7 @@ exports.emailLogPage = async (req, res) => {
 exports.dashboard = async (req, res) => {
   // if (!req.session.admin) return res.redirect('/admin/login');
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -2305,7 +2306,7 @@ exports.submitFeedbackAPI = async (req, res) => {
 // Admin HTML view
 exports.viewFeedback = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -2680,7 +2681,7 @@ exports.instructorDashboard = async (req, res) => {
 
 exports.editUserForm = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const userId = req.params.id;
   const infoResult = await pool.query(
@@ -2743,11 +2744,11 @@ exports.deleteUser = async (req, res) => {
 
 exports.getAdminProfile = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const userId = req.session.user?.id;
   if (!userId || req.session.user.role !== "admin")
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   const result = await pool.query("SELECT * FROM users2 WHERE id = $1", [
     userId,
   ]);
@@ -2792,7 +2793,7 @@ exports.updateAdminProfile = async (req, res) => {
 exports.getUserProfile = async (req, res) => {
   const userId = req.session.user?.id;
   if (!userId || req.session.user.role !== "admin")
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   const result = await pool.query("SELECT * FROM users2 WHERE id = $1", [
     userId,
   ]);
@@ -2805,7 +2806,7 @@ exports.getUserProfile = async (req, res) => {
 // --- CAREER PATHWAYS ---
 exports.showPathways = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const search = req.query.search || ""; // ✅ define the variable
   const infoResult = await pool.query(
@@ -2929,7 +2930,7 @@ exports.editPathway = async (req, res) => {
 
 exports.showCourses = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const infoResult = await pool.query(
     "SELECT * FROM company_info ORDER BY id DESC LIMIT 1"
@@ -3557,7 +3558,7 @@ exports.downloadCurriculum = async (req, res) => {
 exports.showCoursesByPathway = async (req, res) => {
   const { id } = req.params;
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   const infoResult = await pool.query(
@@ -3637,7 +3638,7 @@ exports.createCourseUnderPathway = async (req, res) => {
 
 exports.showBenefits = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const infoResult = await pool.query(
     "SELECT * FROM company_info ORDER BY id DESC LIMIT 1"
@@ -3871,7 +3872,7 @@ exports.createEvent = async (req, res) => {
 
 exports.viewEventRegistrations = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const eventId = req.params.id;
   const { search = "", page = 1 } = req.query;
@@ -3928,7 +3929,7 @@ exports.viewEventRegistrations = async (req, res) => {
 
 exports.showEvents = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const infoResult = await pool.query(
@@ -4941,7 +4942,7 @@ exports.viewStudentProgress = async (req, res) => {
 
 exports.viewStudentEnrollments = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -5818,7 +5819,7 @@ exports.getSchoolClassrooms = async (req, res) => {
 
 exports.getSchools = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -6015,7 +6016,7 @@ exports.updateSchoolInfo = async (req, res) => {
 // 📌 GET: Single School Details
 exports.getSchoolDetails = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {
@@ -6446,7 +6447,7 @@ exports.getSchoolDetails = async (req, res) => {
 // createClassReport, both of which re-check this same column).
 exports.toggleTeacherClassReports = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   try {
@@ -7353,7 +7354,7 @@ exports.addPayment = async (req, res) => {
 
 exports.getQuotes = async (req, res) => {
     if (!req.session.user || req.session.user.role !== "admin") {
-      return res.redirect("/admin/login");
+      return redirectToLogin(req, res);
     }
   try {
 
@@ -7872,7 +7873,7 @@ exports.addParentPayment = async (req, res) => {
 
 exports.getParentInvoices = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const infoResult = await pool.query(
@@ -9774,7 +9775,7 @@ exports.generateParentReceipt = async (req, res, invoice, opts = {}) => {
 // 📌 GET: School Courses (assignments)
 exports.getSchoolCourses = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     // Fetch all schools
@@ -11048,7 +11049,7 @@ exports.assignUsersToClassroom = async (req, res) => {
 // this same column.
 exports.toggleUserActiveStatus = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const schoolId = parseInt(req.params.schoolId, 10);
   const userId = parseInt(req.params.userId, 10);
@@ -11079,7 +11080,7 @@ exports.toggleUserActiveStatus = async (req, res) => {
 // client-side filter, which never worked — see school-details.ejs).
 exports.getClassroomCandidates = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const schoolId = parseInt(req.params.schoolId, 10);
   const termId = parseInt(req.params.termId, 10);
@@ -11118,7 +11119,7 @@ exports.getClassroomCandidates = async (req, res) => {
 // the candidate list for the "assign students to term" modal.
 exports.getTermCandidates = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const schoolId = parseInt(req.params.schoolId, 10);
   const termId = parseInt(req.params.termId, 10);
@@ -12645,7 +12646,7 @@ exports.getChatMessages = async (req, res) => {
 // ✅ Get all chat conversations (students who have messaged instructor)
 exports.getInstructorChats = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const infoResult = await pool.query(
@@ -12692,7 +12693,7 @@ exports.getInstructorChats = async (req, res) => {
 // ✅ Full chat conversation with one student
 exports.getChatWithStudent = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const infoResult = await pool.query(
@@ -12741,7 +12742,7 @@ exports.getChatWithStudent = async (req, res) => {
 
 exports.getParentChildren = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { parentId } = req.params;
 
@@ -12824,7 +12825,7 @@ exports.getParentChildrenJSON = async (req, res) => {
 
 exports.getProjectGalleryModerationPage = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   try {

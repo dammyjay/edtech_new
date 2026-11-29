@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const pool = require("../models/db");
 const { sendFaqAnswerEmail } = require("../utils/sendEmail");
-const { ensureAdmin } = require("../middlewares/auth");
+const { ensureAdmin, redirectToLogin } = require("../middlewares/auth");
 const { ensureCsrfToken, verifyCsrfToken } = require("../middlewares/csrf");
 
 // Every route in this file is admin-only FAQ management (list/edit/update/
@@ -38,7 +38,7 @@ router.use("/admin/faqs", ensureCsrfToken, verifyCsrfToken);
 
 router.get("/admin/faqs", async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   try {
     const { filter } = req.query;

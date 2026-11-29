@@ -3,6 +3,7 @@ const pool = require("../models/db");
 // const uploadToCloudinary = require("../utils/cloudinary"); // assuming you already use this
 const cloudinary = require("../utils/cloudinary");
 const fs = require("fs");
+const { redirectToLogin } = require("../middlewares/auth");
 
 
 // GET gallery page
@@ -48,7 +49,7 @@ exports.getGallery = async (req, res) => {
 // GET admin gallery dashboard
 exports.getAdminGallery = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const categories = await pool.query(
     "SELECT * FROM gallery_categories ORDER BY name ASC"
@@ -79,7 +80,7 @@ exports.getAdminGallery = async (req, res) => {
 // Upload new image
 exports.uploadGalleryImage = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { title, category_id } = req.body;
   let image_url = null;
@@ -103,7 +104,7 @@ exports.uploadGalleryImage = async (req, res) => {
 // Create category
 exports.createCategory = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { name } = req.body;
   await pool.query("INSERT INTO gallery_categories (name) VALUES ($1)", [name]);
@@ -113,7 +114,7 @@ exports.createCategory = async (req, res) => {
 // Delete image
 exports.deleteImage = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   await pool.query("DELETE FROM gallery_images WHERE id = $1", [id]);
@@ -123,7 +124,7 @@ exports.deleteImage = async (req, res) => {
 // Delete category
 exports.deleteCategory = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   
   const { id } = req.params;

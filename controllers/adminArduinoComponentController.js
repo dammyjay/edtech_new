@@ -1,4 +1,5 @@
 const pool = require("../models/db");
+const { redirectToLogin } = require("../middlewares/auth");
 
 // The set of component tags this admin panel will let anyone add — NOT a
 // free-text field. Every one of these is either a real @wokwi/elements
@@ -240,7 +241,7 @@ const KNOWN_GOOD_COMPONENTS = [
 
 function requireAdmin(req, res) {
   if (!req.session.user || req.session.user.role !== "admin") {
-    res.redirect("/admin/login");
+    redirectToLogin(req, res);
     return false;
   }
   return true;

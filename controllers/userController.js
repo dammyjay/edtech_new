@@ -15,6 +15,7 @@ const { renderQuizReportHtml, renderCourseReportHtml } = require("../utils/repor
 const axios = require("axios");
 const { getStudentStreak } = require("../services/streakService");
 const { getLevelForXp } = require("../utils/xpLevels");
+const { redirectToLogin } = require("../middlewares/auth");
 const {
   getLockedEndedTermsForStudent,
   computeReactivationPrice,
@@ -475,7 +476,7 @@ exports.resendOtp = async (req, res) => {
 
 exports.getUserProfile = async (req, res) => {
   const user = req.session.user;
-  if (!user) return res.redirect("/admin/login");
+  if (!user) return redirectToLogin(req, res);
 
   const result = await pool.query("SELECT * FROM users2 WHERE id = $1", [
     user.id,
@@ -501,7 +502,7 @@ exports.getUserProfile = async (req, res) => {
 
 exports.updateUserProfile = async (req, res) => {
   const user = req.session.user;
-  if (!user) return res.redirect("/admin/login");
+  if (!user) return redirectToLogin(req, res);
 
   const { fullname, phone, dob } = req.body;
   const dobValue = dob && dob.trim() !== "" ? dob : null;

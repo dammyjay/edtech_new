@@ -6,11 +6,12 @@ const pool = require("../models/db");
 
 const fs = require("fs");
 const cloudinary = require("cloudinary").v2;
+const { redirectToLogin } = require("../middlewares/auth");
 
 // Create new section
 exports.createAboutSection = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { section_key, section_title, content, section_order } = req.body;
   let image_url = null;
@@ -40,7 +41,7 @@ exports.createAboutSection = async (req, res) => {
 // Update section
 exports.updateAboutSection = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-      return res.redirect("/admin/login");
+      return redirectToLogin(req, res);
   }
   
   const { id } = req.params;
@@ -94,7 +95,7 @@ exports.updateAboutSection = async (req, res) => {
 // Delete section (same as yours)
 exports.deleteAboutSection = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   await pool.query("DELETE FROM about_sections WHERE id = $1", [id]);
@@ -105,10 +106,10 @@ exports.deleteAboutSection = async (req, res) => {
 // // Show about page to users
 exports.getAboutPage = async (req, res) => {
   // if (!req.session.user || req.session.user.role !== "admin") {
-  //   return res.redirect("/admin/login");
+  //   return redirectToLogin(req, res);
   // }
   // if (!req.session.user || req.session.user.role !== "admin") {
-  //   return res.redirect("/admin/login");
+  //   return redirectToLogin(req, res);
   // }
   const result = await pool.query("SELECT * FROM about_sections ORDER BY id");
   const infoResult = await pool.query(
@@ -132,7 +133,7 @@ exports.getAboutPage = async (req, res) => {
 exports.getEditAboutPage = async (req, res) => {
 
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const result = await pool.query("SELECT * FROM about_sections ORDER BY id");
   const infoResult = await pool.query(

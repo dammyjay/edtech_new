@@ -2,17 +2,29 @@
 
 const pool = require("../models/db");
 
-// Every "not logged in yet" redirect in this file should go through here
-// instead of a bare res.redirect("/admin/login") — it preserves the page
-// the user was actually trying to reach (req.originalUrl) as ?redirect=,
-// which controllers/adminController.js's login() already reads and
-// round-trips (views/admin/login.ejs's form action re-embeds it too). Before
-// this, every middleware below either dropped that URL entirely or, worse,
-// 403'd a simply-logged-out visitor instead of sending them to log in —
-// the actual cause of "redirect from email requires login, then dumps me on
-// my dashboard instead of the content" reported on this platform.
+// Every "not logged in yet" redirect anywhere in this codebase should go
+// through here instead of a bare res.redirect("/admin/login") — it
+// preserves the page the user was actually trying to reach
+// (req.originalUrl) as ?redirect=, which controllers/adminController.js's
+// login() already reads and round-trips (views/admin/login.ejs's form
+// action re-embeds it too). Before this, every middleware below either
+// dropped that URL entirely or, worse, 403'd a simply-logged-out visitor
+// instead of sending them to log in — the actual cause of "redirect from
+// email requires login, then dumps me on my dashboard instead of the
+// content" reported on this platform.
+//
+// Only attaches ?redirect= for a GET request — replaying a POST/PUT/
+// DELETE as a GET after login wouldn't re-run the original action anyway
+// (the form body is gone), and some of those routes have no GET handler
+// at all, which would 404 instead of just going to login. This is what
+// makes it safe to use as a drop-in replacement for every bare
+// res.redirect("/admin/login") across the app, GET or not, without
+// auditing each call site's HTTP method individually.
 function redirectToLogin(req, res) {
-  return res.redirect("/admin/login?redirect=" + encodeURIComponent(req.originalUrl));
+  if (req.method === "GET") {
+    return res.redirect("/admin/login?redirect=" + encodeURIComponent(req.originalUrl));
+  }
+  return res.redirect("/admin/login");
 }
 
 function ensureAuthenticated(req, res, next) {

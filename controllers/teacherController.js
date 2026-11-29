@@ -11,6 +11,7 @@ const { getLessonTasksForTeacher } = require("../services/lessonTaskService");
 const arcadeSessionService = require("../services/arcadeSessionService");
 const { ARCADE_GAMES } = require("../utils/arcadeGames");
 const schoolEventNotifier = require("../services/schoolEventNotifier");
+const { redirectToLogin } = require("../middlewares/auth");
 // const puppeteer = require("puppeteer");
 
 // ----------------- DASHBOARD WRAPPER -----------------
@@ -1900,7 +1901,7 @@ exports.renderClassChat = async (req, res) => {
     const classroomId = req.params.classroomId;
     const teacherId = req.session.user?.id;
 
-    if (!teacherId) return res.redirect("/admin/login");
+    if (!teacherId) return redirectToLogin(req, res);
     if (!(await teacherOwnsClassroom(classroomId, teacherId))) {
       return res.status(403).send("Not your classroom");
     }

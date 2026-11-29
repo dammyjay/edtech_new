@@ -1,9 +1,10 @@
 const pool = require("../models/db");
+const { redirectToLogin } = require("../middlewares/auth");
 
 // GET admin lab assets page (Blockly only, for now)
 exports.getAdminLabAssets = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
 
   const categoriesRes = await pool.query(
@@ -59,7 +60,7 @@ exports.getAdminLabAssets = async (req, res) => {
 // Create a category (sprite or background)
 exports.createCategory = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { name, asset_type } = req.body;
   if (!name || !["sprite", "background"].includes(asset_type)) {
@@ -80,7 +81,7 @@ exports.createCategory = async (req, res) => {
 // by middlewares/upload.js's CloudinaryStorage) come from upload.array().
 exports.uploadAsset = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { category_id, asset_type } = req.body;
   const files = req.files || [];
@@ -110,7 +111,7 @@ exports.uploadAsset = async (req, res) => {
 // (req.file present only when the admin chose a new file in the edit form).
 exports.editAsset = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   const { name, category_id } = req.body;
@@ -135,7 +136,7 @@ exports.editAsset = async (req, res) => {
 
 exports.deleteAsset = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   await pool.query("DELETE FROM lab_assets WHERE id = $1", [id]);
@@ -144,7 +145,7 @@ exports.deleteAsset = async (req, res) => {
 
 exports.deleteCategory = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   await pool.query("DELETE FROM lab_asset_categories WHERE id = $1", [id]);
@@ -158,7 +159,7 @@ exports.deleteCategory = async (req, res) => {
 // (controllers/labController.js's getBlocklyLab).
 exports.uploadCostume = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   const files = req.files || [];
@@ -185,7 +186,7 @@ exports.uploadCostume = async (req, res) => {
 
 exports.deleteCostume = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { costumeId } = req.params;
   await pool.query("DELETE FROM lab_asset_costumes WHERE id = $1", [costumeId]);
@@ -198,7 +199,7 @@ exports.deleteCostume = async (req, res) => {
 // getBlocklyLab).
 exports.uploadSound = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { id } = req.params;
   const files = req.files || [];
@@ -225,7 +226,7 @@ exports.uploadSound = async (req, res) => {
 
 exports.deleteSound = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
-    return res.redirect("/admin/login");
+    return redirectToLogin(req, res);
   }
   const { soundId } = req.params;
   await pool.query("DELETE FROM lab_asset_sounds WHERE id = $1", [soundId]);
