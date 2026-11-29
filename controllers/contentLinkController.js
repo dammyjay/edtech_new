@@ -17,6 +17,18 @@
 // Assignments are intentionally NOT included: /student/assignments/:id is a
 // JSON API, not a page, so there's nothing sensible to redirect a browser
 // to yet.
+//
+// Every request first renders a link-preview page (views/contentLinkPreview
+// .ejs) carrying Open Graph / Twitter Card tags describing the content,
+// REGARDLESS of login state — a lesson/module/course title isn't sensitive,
+// and the whole point is that whoever the link gets sent to can see what it
+// is before clicking, in WhatsApp/Slack/iMessage/etc.'s own link-preview
+// unfurl. That page's <meta http-equiv="refresh"> (plus a visible fallback
+// link, for the rare client that ignores it) forwards a REAL visitor on to
+// ?proceed=1 almost instantly, which is what actually runs the login/access
+// check below — a link-preview crawler only ever fetches a page once and
+// never executes a refresh/redirect, so it only ever sees the preview, and
+// never triggers (or needs) a login prompt.
 const pool = require("../models/db");
 const { redirectToLogin } = require("../middlewares/auth");
 const { studentHasCourseAccess } = require("../models/accessControl");
@@ -24,6 +36,7 @@ const renderErrorPage = require("../utils/errorPage");
 
 const STAFF_ROLES = new Set(["admin", "instructor", "teacher"]);
 const STUDENT_ROLES = new Set(["student", "user", "individual_student"]);
+const SITE_NAME = "JKT Hub";
 
 // Renders the same "message modal, then redirect" page renderErrorPage
 // uses (views/error.ejs + uiAlerts.js's showAlert) for the two EXPECTED,
@@ -42,11 +55,37 @@ function renderDenied(req, res, message, backUrl) {
   });
 }
 
+// CKEditor-authored module/course descriptions are HTML; Open Graph
+// descriptions must be plain text. Good enough for a short preview blurb —
+// this is display copy going into an attribute EJS escapes on the way out,
+// never re-rendered as HTML, so an imperfect strip is a cosmetic risk at
+// worst, not a security one.
+const HTML_ENTITIES = {
+  "&amp;": "&", "&rsquo;": "’", "&lsquo;": "‘", "&rdquo;": "”",
+  "&ldquo;": "“", "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–",
+  "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">",
+};
+function decodeEntities(text) {
+  return text
+    .replace(/&amp;|&rsquo;|&lsquo;|&rdquo;|&ldquo;|&nbsp;|&mdash;|&ndash;|&quot;|&#39;|&lt;|&gt;/g, (m) => HTML_ENTITIES[m])
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
+}
+function plainTextSnippet(html, maxLen = 160) {
+  if (!html) return null;
+  const text = decodeEntities(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return text.length > maxLen ? text.slice(0, maxLen - 1).trim() + "…" : text;
+}
+
 async function resolveContent(type, id) {
   if (type === "lesson") {
     const result = await pool.query(
-      `SELECT l.id AS lesson_id, l.module_id, m.course_id
-       FROM lessons l JOIN modules m ON m.id = l.module_id
+      `SELECT l.id AS lesson_id, l.title AS lesson_title, l.module_id,
+              m.title AS module_title, m.thumbnail AS module_thumbnail, m.course_id,
+              c.title AS course_title, c.thumbnail_url AS course_thumbnail
+       FROM lessons l
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
        WHERE l.id = $1 AND l.archived_at IS NULL`,
       [id]
     );
@@ -55,25 +94,51 @@ async function resolveContent(type, id) {
     return {
       courseId: row.course_id,
       destination: `/student/dashboard?section=module&moduleId=${row.module_id}&openLesson=${row.lesson_id}`,
+      meta: {
+        title: `${row.lesson_title} — ${row.course_title}`,
+        description: `A lesson in ${row.module_title}, part of the ${row.course_title} course on ${SITE_NAME}.`,
+        image: row.module_thumbnail || row.course_thumbnail || null,
+      },
     };
   }
 
   if (type === "module") {
     const result = await pool.query(
-      "SELECT id, course_id FROM modules WHERE id = $1 AND archived_at IS NULL",
+      `SELECT m.id, m.title, m.description, m.thumbnail, m.course_id,
+              c.title AS course_title, c.thumbnail_url AS course_thumbnail
+       FROM modules m JOIN courses c ON c.id = m.course_id
+       WHERE m.id = $1 AND m.archived_at IS NULL`,
       [id]
     );
     if (!result.rows.length) return null;
-    return { courseId: result.rows[0].course_id, destination: `/student/modules/${id}` };
+    const row = result.rows[0];
+    return {
+      courseId: row.course_id,
+      destination: `/student/modules/${id}`,
+      meta: {
+        title: `${row.title} — ${row.course_title}`,
+        description: plainTextSnippet(row.description) || `Part of the ${row.course_title} course on ${SITE_NAME}.`,
+        image: row.thumbnail || row.course_thumbnail || null,
+      },
+    };
   }
 
   if (type === "course") {
     const result = await pool.query(
-      "SELECT id FROM courses WHERE id = $1 AND archived_at IS NULL",
+      "SELECT id, title, description, thumbnail_url FROM courses WHERE id = $1 AND archived_at IS NULL",
       [id]
     );
     if (!result.rows.length) return null;
-    return { courseId: id, destination: `/student/dashboard?section=module&courseId=${id}` };
+    const row = result.rows[0];
+    return {
+      courseId: id,
+      destination: `/student/dashboard?section=module&courseId=${id}`,
+      meta: {
+        title: row.title,
+        description: plainTextSnippet(row.description) || `A course on ${SITE_NAME}.`,
+        image: row.thumbnail_url || null,
+      },
+    };
   }
 
   return undefined; // unknown type
@@ -82,10 +147,6 @@ async function resolveContent(type, id) {
 exports.openContentLink = async (req, res) => {
   const { type, id } = req.params;
 
-  if (!req.session.user) {
-    return redirectToLogin(req, res);
-  }
-
   try {
     const content = await resolveContent(type, id);
     if (content === undefined) {
@@ -93,6 +154,27 @@ exports.openContentLink = async (req, res) => {
     }
     if (content === null) {
       return res.status(404).send("That content no longer exists");
+    }
+
+    if (req.query.proceed !== "1") {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      const continueUrl = req.originalUrl + (req.originalUrl.includes("?") ? "&" : "?") + "proceed=1";
+      return res.render("contentLinkPreview", {
+        pageTitle: content.meta.title,
+        description: content.meta.description,
+        imageUrl: content.meta.image
+          ? content.meta.image.startsWith("http")
+            ? content.meta.image
+            : origin + content.meta.image
+          : origin + "/images/JKT logo bg.png",
+        canonicalUrl: origin + req.baseUrl + req.path,
+        continueUrl,
+        siteName: SITE_NAME,
+      });
+    }
+
+    if (!req.session.user) {
+      return redirectToLogin(req, res);
     }
 
     const role = req.session.user.role;

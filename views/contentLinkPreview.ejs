@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= pageTitle %> | <%= siteName %></title>
+  <meta name="description" content="<%= description %>" />
+
+  <!-- Open Graph — what WhatsApp/Slack/Telegram/Discord/Facebook/iMessage
+       show when this link is pasted, before anyone clicks it. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="<%= siteName %>" />
+  <meta property="og:title" content="<%= pageTitle %>" />
+  <meta property="og:description" content="<%= description %>" />
+  <meta property="og:image" content="<%= imageUrl %>" />
+  <meta property="og:url" content="<%= canonicalUrl %>" />
+
+  <!-- Twitter/X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="<%= pageTitle %>" />
+  <meta name="twitter:description" content="<%= description %>" />
+  <meta name="twitter:image" content="<%= imageUrl %>" />
+
+  <link rel="icon" type="image/x-icon" href="/images/JKT logo bg.png" />
+
+  <!-- Forwards a real visitor on almost instantly — a link-preview
+       crawler only ever fetches this page once and never acts on this
+       tag, so it only ever sees the metadata above, never this redirect. -->
+  <meta http-equiv="refresh" content="0; url=<%= continueUrl %>" />
+
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FAF8F2;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #2b2b2b;
+      text-align: center;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    .card { max-width: 420px; }
+    .card img { width: 56px; height: 56px; border-radius: 12px; margin-bottom: 16px; }
+    .card h1 { font-size: 18px; margin: 0 0 8px; }
+    .card p { font-size: 14px; color: #6E6350; margin: 0 0 20px; }
+    .card a {
+      display: inline-block;
+      background: linear-gradient(135deg, #D9A82C, #A17807);
+      color: #fff;
+      text-decoration: none;
+      padding: 10px 22px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/images/JKT logo bg.png" alt="" />
+    <h1><%= pageTitle %></h1>
+    <p><%= description %></p>
+    <a href="<%= continueUrl %>">Continue to <%= siteName %> &rarr;</a>
+  </div>
+</body>
+</html>
