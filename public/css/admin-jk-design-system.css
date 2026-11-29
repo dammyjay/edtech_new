@@ -260,3 +260,20 @@ select.jk-select, input.jk-select { width: auto; padding: 9px 12px; border-radiu
 .jk-course-card .article-buttons a.btn-create { background: #201B12; color: #EDE6D6; border-color: #201B12; }
 .jk-course-card .article-buttons .btn-edit { background: #201B12; color: #EDE6D6; border-color: #201B12; }
 .jk-course-card .article-buttons .btn-delete { background: #FDEEEC; color: #B23A2A; border-color: #F7D9D4; }
+
+/* Plain icon-only "Copy Link" affordance — a chain icon, never a wide
+   background button, wherever a shareable /go/:type/:id link can be
+   copied (course/module/lesson rows in singleCourse.ejs, partials/
+   modules.ejs, partials/lessons.ejs, instructor/courseContent.ejs). */
+.copy-link-icon-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 6px;
+  font-size: 14px;
+  color: #8A7B55;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+.copy-link-icon-btn:hover { color: #4C3802; }

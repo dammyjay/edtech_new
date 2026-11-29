@@ -66,7 +66,7 @@
         <!-- Edit Button triggers modal -->
          <div class="article-buttons">
           <button class="btn-edit" onclick="openEditModal('<%= module.id %>')">✏️ Edit</button>
-          <button type="button" class="btn-edit" onclick="copyShareLink('/go/module/<%= module.id %>')">🔗 Copy Link</button>
+          <button type="button" class="copy-link-icon-btn" title="Copy a shareable link to this module" onclick="copyShareLink('/go/module/<%= module.id %>')"><i class="fa-solid fa-link"></i></button>
           <% if (moduleCurriculum) { %>
             <button type="button" class="overview-trigger-btn"
               data-kind="Module"

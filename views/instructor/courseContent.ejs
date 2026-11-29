@@ -15,7 +15,7 @@
       <div class="instructor-learn-progress">
         <span style="font-size:12.5px; white-space:nowrap;"><%= modules.length %> module<%= modules.length === 1 ? "" : "s" %></span>
       </div>
-      <button type="button" class="lesson-toggle-pill" onclick="copyShareLink('/go/course/<%= course.id %>')">🔗 Copy Link</button>
+      <button type="button" class="copy-link-icon-btn" title="Copy a shareable link to this course" onclick="copyShareLink('/go/course/<%= course.id %>')"><i class="fa-solid fa-link"></i></button>
       <span class="preview-badge"><i class="fa-solid fa-eye"></i> Instructor View</span>
     </div>
   </div>
@@ -36,7 +36,7 @@
               <span>📦 <%= module.title %></span>
               <i class="fa-solid fa-chevron-right chevron"></i>
             </button>
-            <button type="button" class="lesson-toggle-pill" title="Copy a shareable link to this module" onclick="event.stopPropagation(); copyShareLink('/go/module/<%= module.id %>')">🔗</button>
+            <button type="button" class="copy-link-icon-btn" title="Copy a shareable link to this module" onclick="event.stopPropagation(); copyShareLink('/go/module/<%= module.id %>')"><i class="fa-solid fa-link"></i></button>
           </div>
           <ul id="module-<%= module.id %>" class="lesson-pill-list" style="display:none;">
             <% (moduleLessons[module.id] || []).forEach(lesson => { %>
@@ -44,7 +44,7 @@
                 <button class="lesson-toggle-pill" onclick="toggleLessonMenu(<%= lesson.id %>)">
                   📘 <%= lesson.title %>
                 </button>
-                <button type="button" class="lesson-toggle-pill" title="Copy a shareable link to this lesson" onclick="copyShareLink('/go/lesson/<%= lesson.id %>')">🔗</button>
+                <button type="button" class="copy-link-icon-btn" title="Copy a shareable link to this lesson" onclick="copyShareLink('/go/lesson/<%= lesson.id %>')"><i class="fa-solid fa-link"></i></button>
                 <% if (classroomId) { %>
                   <% if (lesson.isFirst) { %>
                     <span class="lesson-release-badge always-available" title="Always available to the class — can't be locked">✅ Always Available</span>
