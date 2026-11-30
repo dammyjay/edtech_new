@@ -6408,6 +6408,18 @@ exports.getSchoolDetails = async (req, res) => {
       [id]
     );
 
+    const classroomFinalReportsResult = await pool.query(
+      `SELECT fr.id, fr.classroom_id, fr.term_id, fr.summary_html, fr.challenges_html,
+              fr.suggestions_html, fr.final_comments_html, fr.updated_at,
+              c.name AS classroom_name, t.name AS term_name
+       FROM classroom_final_reports fr
+       JOIN classrooms c ON c.id = fr.classroom_id
+       LEFT JOIN academic_terms t ON t.id = fr.term_id
+       WHERE fr.school_id = $1
+       ORDER BY fr.updated_at DESC`,
+      [id]
+    );
+
     res.render("admin/school-details", {
       info: req.companyInfo || {},
       school,
@@ -6415,6 +6427,7 @@ exports.getSchoolDetails = async (req, res) => {
       schoolPlans: schoolPlansResult.rows.filter((p) => !p.is_addon),
       schoolAddonPlans: schoolPlansResult.rows.filter((p) => p.is_addon),
       classroomReports: classroomReportsResult.rows,
+      classroomFinalReports: classroomFinalReportsResult.rows,
       currentPage: "schools",
       role: "admin",
       // Set when redirected here right after assigning students to a

@@ -3786,8 +3786,15 @@ exports.deleteClassReport = async (req, res) => {
 // that scope. See services/classFinalReportAIService.js.
 // =====================================================================
 
-async function validateClassroomTermScope(classroomId, termId, instructorId) {
-  const classroom = await instructorOwnsClassroom(classroomId, instructorId);
+async function validateClassroomTermScope(classroomId, termId, userId, role) {
+  // Platform admins aren't in classroom_instructors (they don't "teach" any
+  // classroom), so instructorOwnsClassroom would always 403 them even though
+  // the routes' ensureInstructorOrAdmin middleware already lets them through.
+  // Admins get the classroom looked up directly instead of ownership-checked.
+  const classroom =
+    role === "admin"
+      ? (await pool.query(`SELECT id, school_id FROM classrooms WHERE id = $1`, [classroomId])).rows[0] || null
+      : await instructorOwnsClassroom(classroomId, userId);
   if (!classroom) return { error: 403, message: "Not your classroom" };
 
   const term = await pool.query(
@@ -3817,7 +3824,7 @@ exports.getFinalReport = async (req, res) => {
     const classroomId = parseInt(req.params.classroomId, 10);
     const termId = parseInt(req.params.termId, 10);
 
-    const scope = await validateClassroomTermScope(classroomId, termId, instructorId);
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
     if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
 
     const [reportRes, rawRes] = await Promise.all([
@@ -3847,7 +3854,7 @@ exports.generateFinalReport = async (req, res) => {
     const termId = parseInt(req.params.termId, 10);
     const current = req.body.current || {};
 
-    const scope = await validateClassroomTermScope(classroomId, termId, instructorId);
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
     if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
 
     const rawReports = await fetchRawClassReports(classroomId, termId);
@@ -3904,7 +3911,7 @@ exports.saveFinalReport = async (req, res) => {
     const termId = parseInt(req.params.termId, 10);
     const { summary, challenges, suggestions, finalComments } = req.body;
 
-    const scope = await validateClassroomTermScope(classroomId, termId, instructorId);
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
     if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
 
     const result = await pool.query(

@@ -576,6 +576,82 @@
     By default only Instructors can write Class Reports. Turning this on lets this school's own Teacher accounts write them too.
   </p>
 
+  <!-- Final Report — AI-synthesized from the raw reports below, one per
+       classroom+term. Platform admins can create, regenerate and edit
+       these the same way instructors do (see routes/instructor.js's
+       final-report endpoints — ensureInstructorOrAdmin already lets
+       admins call them, and instructorController.js's
+       validateClassroomTermScope looks the classroom up directly for
+       the admin role instead of requiring a classroom_instructors row). -->
+  <div class="jk-header-card" style="margin-top:26px;">
+    <div>
+      <h3 style="margin-bottom:4px;"><i class="fa-solid fa-wand-magic-sparkles"></i> Final Report</h3>
+      <p style="font-size:13px; color:#6E6350; margin:0;">AI-synthesized from this classroom's raw Class Reports for a term. Pick a classroom and term to create, view or regenerate it.</p>
+    </div>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0 16px;">
+    <select id="adminFinalReportClassroomSelect" class="jk-select" onchange="onAdminFinalReportScopeChange()">
+      <option value="">Select classroom…</option>
+      <% school.classrooms.forEach(c => { %>
+        <option value="<%= c.id %>"><%= c.name %></option>
+      <% }) %>
+    </select>
+    <select id="adminFinalReportTermSelect" class="jk-select" onchange="onAdminFinalReportScopeChange()">
+      <option value="">Select term…</option>
+      <% school.terms.forEach(t => { %>
+        <option value="<%= t.term_id %>"><%= t.term_name %></option>
+      <% }) %>
+    </select>
+    <button id="adminFinalReportActionBtn" class="jk-btn-dark" disabled onclick="openAdminFinalReportModal()">
+      <i class="fa-solid fa-wand-magic-sparkles"></i> Create Final Report
+    </button>
+    <span id="adminFinalReportStatus" style="font-size:12.5px; color:#8A7B55;"></span>
+  </div>
+
+  <% if (!classroomFinalReports || classroomFinalReports.length === 0) { %>
+    <p style="color:#6E6350; margin-top:-6px;">No final reports have been generated yet.</p>
+  <% } else { %>
+    <div class="jk-term-grid" style="margin-top:-6px;">
+      <% classroomFinalReports.forEach(fr => { %>
+        <div class="jk-term-card" style="cursor:pointer; border-left:3px solid #4c6ef5;"
+             onclick="openAdminFinalReportModal(<%= fr.classroom_id %>, <%= fr.term_id %>)">
+          <h4 style="margin-bottom:6px;"><%= fr.classroom_name %> — Final Report</h4>
+          <p style="font-size:13px; color:#6E6350; margin:0 0 6px;">
+            <% if (fr.term_name) { %><i class="fa-solid fa-calendar"></i> <%= fr.term_name %><% } %>
+          </p>
+          <p style="font-size:12px; color:#8A7B55;">Updated <%= new Date(fr.updated_at).toLocaleDateString() %></p>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <div id="adminFinalReportModal" class="jk-modal-overlay" style="display:none;">
+    <div class="jk-modal jk-modal--wide">
+      <div class="jk-modal-head">
+        <h4>✨ Final Report</h4>
+        <button class="jk-modal-close" onclick="document.getElementById('adminFinalReportModal').style.display='none'" aria-label="Close">&times;</button>
+      </div>
+      <div class="jk-modal-body">
+        <label style="font-weight:600; font-size:13px;">Summary</label>
+        <textarea id="adminFinalReportSummaryField"></textarea>
+        <label style="font-weight:600; font-size:13px; margin-top:14px; display:block;">Challenges</label>
+        <textarea id="adminFinalReportChallengesField"></textarea>
+        <label style="font-weight:600; font-size:13px; margin-top:14px; display:block;">Suggestions for Next Time</label>
+        <textarea id="adminFinalReportSuggestionsField"></textarea>
+        <label style="font-weight:600; font-size:13px; margin-top:14px; display:block;">Final Comments</label>
+        <textarea id="adminFinalReportCommentsField"></textarea>
+        <div style="display:flex; gap:10px; margin-top:16px;">
+          <button id="adminFinalReportRegenerateBtn" class="jk-btn-outline" onclick="regenerateAdminFinalReport()">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> <span id="adminFinalReportRegenerateLabel">Generate</span>
+          </button>
+          <button id="adminFinalReportSaveBtn" class="jk-btn-dark" onclick="saveAdminFinalReportManually()">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/js/adminFinalReport.js"></script>
+
+  <h3 style="margin-top:28px;"><i class="fa-solid fa-file-lines"></i> Class Reports</h3>
   <% if (!classroomReports || classroomReports.length === 0) { %>
     <p style="color:#6E6350; margin-top:16px;">No class reports have been written yet.</p>
   <% } else { %>
