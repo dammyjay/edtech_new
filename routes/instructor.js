@@ -125,8 +125,11 @@ router.post("/class-reports/:id/delete", ensureInstructorOrAdmin, instructorCont
 // Final Report — AI-synthesized, editable per (classroom, term),
 // aggregated from classroom_reports. See services/classFinalReportAIService.js.
 router.get("/classrooms/:classroomId/terms/:termId/final-report", ensureInstructorOrAdmin, instructorController.getFinalReport);
+router.get("/classrooms/:classroomId/terms/:termId/courses", ensureInstructorOrAdmin, instructorController.getClassroomCoursesForFinalReport);
+router.get("/classrooms/:classroomId/terms/:termId/courses/:courseId/curriculum", ensureInstructorOrAdmin, instructorController.getCourseCurriculumForFinalReport);
 router.post("/classrooms/:classroomId/terms/:termId/final-report/generate", ensureInstructorOrAdmin, instructorController.generateFinalReport);
 router.post("/classrooms/:classroomId/terms/:termId/final-report/save", ensureInstructorOrAdmin, instructorController.saveFinalReport);
+router.get("/classrooms/:classroomId/terms/:termId/final-report/pdf", ensureInstructorOrAdmin, instructorController.getFinalReportPdf);
 
 // Courses
 router.post(

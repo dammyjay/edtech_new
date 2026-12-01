@@ -1622,6 +1622,23 @@ async function createTables() {
       );
     `);
 
+    // Curriculum coverage — lets a final report say concretely which
+    // course and how far through it the class got this term, instead of
+    // only vague narrative text. stopped_lesson_id is the lesson the
+    // instructor (or admin) indicated as "this is where we stopped";
+    // curriculum_covered_html is the AI-written section listing what was
+    // taught up to and including it (controllers/instructorController.js
+    // builds that lesson list from modules/lessons ordering and feeds it
+    // to services/classFinalReportAIService.js as ground truth). Both FKs
+    // are ON DELETE SET NULL, not CASCADE — a course or lesson getting
+    // deleted later shouldn't take an otherwise-complete final report
+    // down with it.
+    await pool.query(`
+      ALTER TABLE classroom_final_reports ADD COLUMN IF NOT EXISTS course_id INT REFERENCES courses(id) ON DELETE SET NULL;
+      ALTER TABLE classroom_final_reports ADD COLUMN IF NOT EXISTS stopped_lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL;
+      ALTER TABLE classroom_final_reports ADD COLUMN IF NOT EXISTS curriculum_covered_html TEXT NOT NULL DEFAULT '';
+    `);
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS messages (
         id SERIAL PRIMARY KEY,

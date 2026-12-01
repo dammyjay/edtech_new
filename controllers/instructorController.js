@@ -14,6 +14,8 @@ const generateDefaultPassword = require("../utils/generateDefaultPassword");
 const { recalcAndPersistQuoteTotal } = require("../services/quoteCalcService");
 const { generateUniqueStudentEmail, generateStudentPinAndAvatar } = require("../services/instructorStudentService");
 const classFinalReportAIService = require("../services/classFinalReportAIService");
+const classroomCurriculumService = require("../services/classroomCurriculumService");
+const classFinalReportPdfService = require("../services/classFinalReportPdfService");
 const adminReminderService = require("../services/adminReminderService");
 const { computeClassroomTermAnalytics } = require("../services/classroomTermAnalyticsService");
 const lessonTaskService = require("../services/lessonTaskService");
@@ -3829,7 +3831,8 @@ exports.getFinalReport = async (req, res) => {
 
     const [reportRes, rawRes] = await Promise.all([
       pool.query(
-        `SELECT summary_html, challenges_html, suggestions_html, final_comments_html, updated_at
+        `SELECT course_id, stopped_lesson_id, curriculum_covered_html,
+                summary_html, challenges_html, suggestions_html, final_comments_html, updated_at
          FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
         [classroomId, termId]
       ),
@@ -3847,19 +3850,75 @@ exports.getFinalReport = async (req, res) => {
   }
 };
 
+// The classroom's assigned courses — populates the Final Report panel's
+// "Course" select (a classroom can have more than one course assigned via
+// classroom_courses). Nested under the same classroom+term path as every
+// other final-report endpoint even though courses aren't term-scoped,
+// simply so this reuses validateClassroomTermScope's ownership check
+// as-is rather than a second, classroom-only variant of it.
+exports.getClassroomCoursesForFinalReport = async (req, res) => {
+  try {
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+    const scope = await validateClassroomTermScope(classroomId, termId, req.user.id, req.user.role);
+    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
+
+    const courses = await classroomCurriculumService.getClassroomCourses(classroomId);
+    res.json({ success: true, courses });
+  } catch (err) {
+    console.error("Get classroom courses error:", err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// A course's module/lesson tree plus a suggested "stopped here" default
+// (the classroom's most recently released lesson in this course) —
+// populates the "Curriculum stopped at" select.
+exports.getCourseCurriculumForFinalReport = async (req, res) => {
+  try {
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+    const courseId = parseInt(req.params.courseId, 10);
+    const scope = await validateClassroomTermScope(classroomId, termId, req.user.id, req.user.role);
+    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
+
+    const [flatList, suggestedStopLessonId] = await Promise.all([
+      classroomCurriculumService.getCourseCurriculumList(courseId),
+      classroomCurriculumService.getSuggestedStopLessonId(classroomId, courseId),
+    ]);
+
+    const modules = [];
+    for (const row of flatList) {
+      let mod = modules.find((m) => m.id === row.module_id);
+      if (!mod) {
+        mod = { id: row.module_id, title: row.module_title, lessons: [] };
+        modules.push(mod);
+      }
+      mod.lessons.push({ id: row.lesson_id, title: row.lesson_title });
+    }
+
+    res.json({ success: true, modules, suggestedStopLessonId });
+  } catch (err) {
+    console.error("Get course curriculum error:", err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
 exports.generateFinalReport = async (req, res) => {
   try {
     const instructorId = req.user.id;
     const classroomId = parseInt(req.params.classroomId, 10);
     const termId = parseInt(req.params.termId, 10);
     const current = req.body.current || {};
+    const courseId = req.body.courseId ? parseInt(req.body.courseId, 10) : null;
+    const stoppedLessonId = req.body.stoppedLessonId ? parseInt(req.body.stoppedLessonId, 10) : null;
 
     const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
     if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
 
     const rawReports = await fetchRawClassReports(classroomId, termId);
-    const hasAnyCurrent = current.summary || current.challenges || current.suggestions || current.finalComments;
-    if (!rawReports.length && !hasAnyCurrent) {
+    const hasAnyCurrent = current.summary || current.challenges || current.suggestions || current.finalComments || current.curriculumCovered;
+    if (!rawReports.length && !hasAnyCurrent && !courseId) {
       return res.status(400).json({
         success: false,
         message: "Write at least one class report for this classroom and term before generating a final report.",
@@ -3869,6 +3928,15 @@ exports.generateFinalReport = async (req, res) => {
     const classroomRes = await pool.query("SELECT name FROM classrooms WHERE id = $1", [classroomId]);
     const classroomName = classroomRes.rows[0]?.name || "this classroom";
 
+    let curriculumContext = null;
+    if (courseId && stoppedLessonId) {
+      const [courseRes, groups] = await Promise.all([
+        pool.query("SELECT title FROM courses WHERE id = $1", [courseId]),
+        classroomCurriculumService.getLessonsUpToStop(courseId, stoppedLessonId),
+      ]);
+      curriculumContext = { courseName: courseRes.rows[0]?.title || "this course", groups };
+    }
+
     const sections = await classFinalReportAIService.generateFinalReportSections({
       classroomName,
       termName: scope.term.name,
@@ -3876,25 +3944,33 @@ exports.generateFinalReport = async (req, res) => {
       termEndDate: scope.term.end_date,
       rawReports,
       current: {
+        curriculumCovered: current.curriculumCovered || "",
         summary: current.summary || "",
         challenges: current.challenges || "",
         suggestions: current.suggestions || "",
         finalComments: current.finalComments || "",
       },
+      curriculumContext,
     });
 
     const result = await pool.query(
       `INSERT INTO classroom_final_reports
-         (classroom_id, term_id, school_id, created_by, summary_html, challenges_html, suggestions_html, final_comments_html)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (classroom_id, term_id, school_id, created_by, course_id, stopped_lesson_id,
+          curriculum_covered_html, summary_html, challenges_html, suggestions_html, final_comments_html)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (classroom_id, term_id) DO UPDATE
-         SET summary_html = EXCLUDED.summary_html,
+         SET course_id = EXCLUDED.course_id,
+             stopped_lesson_id = EXCLUDED.stopped_lesson_id,
+             curriculum_covered_html = EXCLUDED.curriculum_covered_html,
+             summary_html = EXCLUDED.summary_html,
              challenges_html = EXCLUDED.challenges_html,
              suggestions_html = EXCLUDED.suggestions_html,
              final_comments_html = EXCLUDED.final_comments_html,
              updated_at = NOW()
-       RETURNING summary_html, challenges_html, suggestions_html, final_comments_html, updated_at`,
-      [classroomId, termId, scope.schoolId, instructorId, sections.summary, sections.challenges, sections.suggestions, sections.finalComments]
+       RETURNING course_id, stopped_lesson_id, curriculum_covered_html,
+                 summary_html, challenges_html, suggestions_html, final_comments_html, updated_at`,
+      [classroomId, termId, scope.schoolId, instructorId, courseId, stoppedLessonId,
+        sections.curriculumCovered, sections.summary, sections.challenges, sections.suggestions, sections.finalComments]
     );
 
     res.json({ success: true, report: result.rows[0] });
@@ -3909,29 +3985,79 @@ exports.saveFinalReport = async (req, res) => {
     const instructorId = req.user.id;
     const classroomId = parseInt(req.params.classroomId, 10);
     const termId = parseInt(req.params.termId, 10);
-    const { summary, challenges, suggestions, finalComments } = req.body;
+    const { summary, challenges, suggestions, finalComments, curriculumCovered } = req.body;
+    const courseId = req.body.courseId ? parseInt(req.body.courseId, 10) : null;
+    const stoppedLessonId = req.body.stoppedLessonId ? parseInt(req.body.stoppedLessonId, 10) : null;
 
     const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
     if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
 
     const result = await pool.query(
       `INSERT INTO classroom_final_reports
-         (classroom_id, term_id, school_id, created_by, summary_html, challenges_html, suggestions_html, final_comments_html)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (classroom_id, term_id, school_id, created_by, course_id, stopped_lesson_id,
+          curriculum_covered_html, summary_html, challenges_html, suggestions_html, final_comments_html)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (classroom_id, term_id) DO UPDATE
-         SET summary_html = EXCLUDED.summary_html,
+         SET course_id = EXCLUDED.course_id,
+             stopped_lesson_id = EXCLUDED.stopped_lesson_id,
+             curriculum_covered_html = EXCLUDED.curriculum_covered_html,
+             summary_html = EXCLUDED.summary_html,
              challenges_html = EXCLUDED.challenges_html,
              suggestions_html = EXCLUDED.suggestions_html,
              final_comments_html = EXCLUDED.final_comments_html,
              updated_at = NOW()
-       RETURNING summary_html, challenges_html, suggestions_html, final_comments_html, updated_at`,
-      [classroomId, termId, scope.schoolId, instructorId, summary || "", challenges || "", suggestions || "", finalComments || ""]
+       RETURNING course_id, stopped_lesson_id, curriculum_covered_html,
+                 summary_html, challenges_html, suggestions_html, final_comments_html, updated_at`,
+      [classroomId, termId, scope.schoolId, instructorId, courseId, stoppedLessonId,
+        curriculumCovered || "", summary || "", challenges || "", suggestions || "", finalComments || ""]
     );
 
     res.json({ success: true, report: result.rows[0] });
   } catch (err) {
     console.error("Save final report error:", err);
     res.status(500).json({ success: false, message: "Server error saving the final report." });
+  }
+};
+
+// Branded PDF export — reflects whatever is currently SAVED (the UI tells
+// the user to Save first), same "download what's persisted" convention
+// every other PDF export in this app already follows (invoices, quiz
+// reports, portfolios).
+exports.getFinalReportPdf = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+
+    const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
+    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
+
+    const [reportRes, classroomRes] = await Promise.all([
+      pool.query(
+        `SELECT curriculum_covered_html, summary_html, challenges_html, suggestions_html, final_comments_html
+         FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
+        [classroomId, termId]
+      ),
+      pool.query("SELECT name FROM classrooms WHERE id = $1", [classroomId]),
+    ]);
+
+    if (!reportRes.rowCount) {
+      return res.status(404).send("No final report has been saved for this classroom and term yet.");
+    }
+
+    const pdfBuffer = await classFinalReportPdfService.buildFinalReportPdfBuffer({
+      classroomId,
+      classroomName: classroomRes.rows[0]?.name || "Classroom",
+      termName: scope.term.name,
+      report: reportRes.rows[0],
+    });
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename=final-report-${classroomId}-${termId}.pdf`);
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error("Get final report PDF error:", err);
+    res.status(500).send("Server error generating the PDF.");
   }
 };
 

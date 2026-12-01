@@ -18,6 +18,7 @@ let adminFinalReportHasExisting = false;
 function ensureAdminFinalReportEditors() {
   if (adminFinalReportEditors) return;
   adminFinalReportEditors = {
+    curriculum: CKEDITOR.replace("adminFinalReportCurriculumField", { height: 140, versionCheck: false }),
     summary: CKEDITOR.replace("adminFinalReportSummaryField", { height: 220, versionCheck: false }),
     challenges: CKEDITOR.replace("adminFinalReportChallengesField", { height: 140, versionCheck: false }),
     suggestions: CKEDITOR.replace("adminFinalReportSuggestionsField", { height: 140, versionCheck: false }),
@@ -34,9 +35,11 @@ function currentAdminFinalReportScope() {
 async function onAdminFinalReportScopeChange() {
   const { classroomId, termId } = currentAdminFinalReportScope();
   const btn = document.getElementById("adminFinalReportActionBtn");
+  const pdfBtn = document.getElementById("adminFinalReportPdfBtn");
   const status = document.getElementById("adminFinalReportStatus");
   if (!classroomId || !termId) {
     btn.disabled = true;
+    pdfBtn.style.display = "none";
     status.textContent = "";
     return;
   }
@@ -47,12 +50,14 @@ async function onAdminFinalReportScopeChange() {
     if (!data.success) {
       status.textContent = "Couldn't check this classroom/term.";
       btn.disabled = true;
+      pdfBtn.style.display = "none";
       return;
     }
     adminFinalReportHasExisting = !!data.report;
     btn.innerHTML = adminFinalReportHasExisting
       ? '<i class="fa-solid fa-wand-magic-sparkles"></i> View / Regenerate Final Report'
       : '<i class="fa-solid fa-wand-magic-sparkles"></i> Create Final Report';
+    pdfBtn.style.display = adminFinalReportHasExisting ? "" : "none";
 
     if (!adminFinalReportHasExisting && data.rawReportCount === 0) {
       btn.disabled = true;
@@ -67,6 +72,70 @@ async function onAdminFinalReportScopeChange() {
     console.error("Admin final report scope check error:", err);
     status.textContent = "Server error checking this classroom/term.";
     btn.disabled = true;
+    pdfBtn.style.display = "none";
+  }
+}
+
+async function populateAdminFinalReportCourseSelect(existingCourseId, existingStopLessonId) {
+  const { classroomId, termId } = currentAdminFinalReportScope();
+  const select = document.getElementById("adminFinalReportCourseSelect");
+  select.innerHTML = '<option value="">— No course / skip curriculum tracking —</option>';
+
+  try {
+    const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/courses`);
+    const data = await res.json();
+    if (!data.success) return;
+    data.courses.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = c.title;
+      select.appendChild(opt);
+    });
+
+    const toSelect = existingCourseId || (data.courses.length === 1 ? data.courses[0].id : "");
+    if (toSelect) {
+      select.value = toSelect;
+      await onAdminFinalReportCourseChange(existingStopLessonId);
+    }
+  } catch (err) {
+    console.error("Load classroom courses error:", err);
+  }
+}
+
+async function onAdminFinalReportCourseChange(existingStopLessonId) {
+  const { classroomId, termId } = currentAdminFinalReportScope();
+  const courseId = document.getElementById("adminFinalReportCourseSelect").value;
+  const stopSelect = document.getElementById("adminFinalReportStopLessonSelect");
+
+  if (!courseId) {
+    stopSelect.innerHTML = '<option value="">Select a course first…</option>';
+    stopSelect.disabled = true;
+    return;
+  }
+
+  try {
+    const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/courses/${courseId}/curriculum`);
+    const data = await res.json();
+    if (!data.success) return;
+
+    stopSelect.innerHTML = "";
+    data.modules.forEach((mod) => {
+      const group = document.createElement("optgroup");
+      group.label = mod.title;
+      mod.lessons.forEach((lesson) => {
+        const opt = document.createElement("option");
+        opt.value = lesson.id;
+        opt.textContent = lesson.title;
+        group.appendChild(opt);
+      });
+      stopSelect.appendChild(group);
+    });
+    stopSelect.disabled = false;
+
+    const toSelect = existingStopLessonId || data.suggestedStopLessonId;
+    if (toSelect) stopSelect.value = toSelect;
+  } catch (err) {
+    console.error("Load course curriculum error:", err);
   }
 }
 
@@ -90,23 +159,25 @@ async function openAdminFinalReportModal(classroomId, termId) {
   const applyWhenReady = async (report) => {
     const ready = (ed) => (ed.status === "ready" ? Promise.resolve() : new Promise((r) => ed.once("instanceReady", r)));
     await Promise.all(Object.values(adminFinalReportEditors).map(ready));
+    adminFinalReportEditors.curriculum.setData(report?.curriculum_covered_html || "");
     adminFinalReportEditors.summary.setData(report?.summary_html || "");
     adminFinalReportEditors.challenges.setData(report?.challenges_html || "");
     adminFinalReportEditors.suggestions.setData(report?.suggestions_html || "");
     adminFinalReportEditors.finalComments.setData(report?.final_comments_html || "");
   };
 
+  let report = null;
   if (adminFinalReportHasExisting) {
     try {
       const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report`);
       const data = await res.json();
-      await applyWhenReady(data.success ? data.report : null);
+      report = data.success ? data.report : null;
     } catch (err) {
       console.error("Load admin final report error:", err);
     }
-  } else {
-    await applyWhenReady(null);
   }
+  await applyWhenReady(report);
+  await populateAdminFinalReportCourseSelect(report?.course_id, report?.stopped_lesson_id);
 
   document.getElementById("adminFinalReportModal").style.display = "flex";
 }
@@ -114,10 +185,13 @@ async function openAdminFinalReportModal(classroomId, termId) {
 function readAdminFinalReportFields() {
   Object.values(adminFinalReportEditors).forEach((ed) => ed.updateElement());
   return {
+    curriculumCovered: adminFinalReportEditors.curriculum.getData(),
     summary: adminFinalReportEditors.summary.getData(),
     challenges: adminFinalReportEditors.challenges.getData(),
     suggestions: adminFinalReportEditors.suggestions.getData(),
     finalComments: adminFinalReportEditors.finalComments.getData(),
+    courseId: document.getElementById("adminFinalReportCourseSelect").value || null,
+    stoppedLessonId: document.getElementById("adminFinalReportStopLessonSelect").value || null,
   };
 }
 
@@ -133,19 +207,21 @@ async function regenerateAdminFinalReport() {
     const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ current }),
+      body: JSON.stringify({ current, courseId: current.courseId, stoppedLessonId: current.stoppedLessonId }),
     });
     const data = await res.json();
     if (!data.success) {
       showAlert(data.message || "Couldn't generate the final report.", "error");
       return;
     }
+    adminFinalReportEditors.curriculum.setData(data.report.curriculum_covered_html || "");
     adminFinalReportEditors.summary.setData(data.report.summary_html || "");
     adminFinalReportEditors.challenges.setData(data.report.challenges_html || "");
     adminFinalReportEditors.suggestions.setData(data.report.suggestions_html || "");
     adminFinalReportEditors.finalComments.setData(data.report.final_comments_html || "");
     adminFinalReportHasExisting = true;
     document.getElementById("adminFinalReportRegenerateLabel").textContent = "Regenerate";
+    document.getElementById("adminFinalReportPdfBtn").style.display = "";
     showAlert("Final report generated!", "success");
   } catch (err) {
     console.error("Regenerate admin final report error:", err);
@@ -176,6 +252,7 @@ async function saveAdminFinalReportManually() {
       return;
     }
     adminFinalReportHasExisting = true;
+    document.getElementById("adminFinalReportPdfBtn").style.display = "";
     showAlert("Final report saved!", "success");
   } catch (err) {
     console.error("Save admin final report error:", err);
@@ -184,4 +261,10 @@ async function saveAdminFinalReportManually() {
     btn.disabled = false;
     btn.textContent = originalText;
   }
+}
+
+function downloadAdminFinalReportPdf() {
+  const { classroomId, termId } = currentAdminFinalReportScope();
+  if (!classroomId || !termId) return;
+  window.open(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/pdf`, "_blank");
 }

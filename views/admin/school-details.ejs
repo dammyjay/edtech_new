@@ -605,6 +605,9 @@
     <button id="adminFinalReportActionBtn" class="jk-btn-dark" disabled onclick="openAdminFinalReportModal()">
       <i class="fa-solid fa-wand-magic-sparkles"></i> Create Final Report
     </button>
+    <button id="adminFinalReportPdfBtn" class="jk-btn-outline" style="display:none;" onclick="downloadAdminFinalReportPdf()">
+      <i class="fa-solid fa-file-pdf"></i> Export PDF
+    </button>
     <span id="adminFinalReportStatus" style="font-size:12.5px; color:#8A7B55;"></span>
   </div>
 
@@ -632,7 +635,17 @@
         <button class="jk-modal-close" onclick="document.getElementById('adminFinalReportModal').style.display='none'" aria-label="Close">&times;</button>
       </div>
       <div class="jk-modal-body">
-        <label style="font-weight:600; font-size:13px;">Summary</label>
+        <label style="font-weight:600; font-size:13px;">Course</label>
+        <select id="adminFinalReportCourseSelect" class="jk-select" style="width:100%; margin-bottom:10px;" onchange="onAdminFinalReportCourseChange()">
+          <option value="">— No course / skip curriculum tracking —</option>
+        </select>
+        <label style="font-weight:600; font-size:13px;">Curriculum stopped at</label>
+        <select id="adminFinalReportStopLessonSelect" class="jk-select" style="width:100%; margin-bottom:14px;" disabled>
+          <option value="">Select a course first…</option>
+        </select>
+        <label style="font-weight:600; font-size:13px;">Curriculum Covered</label>
+        <textarea id="adminFinalReportCurriculumField"></textarea>
+        <label style="font-weight:600; font-size:13px; margin-top:14px; display:block;">Summary</label>
         <textarea id="adminFinalReportSummaryField"></textarea>
         <label style="font-weight:600; font-size:13px; margin-top:14px; display:block;">Challenges</label>
         <textarea id="adminFinalReportChallengesField"></textarea>

@@ -22,10 +22,13 @@
     <button id="finalReportActionBtn" class="jk-btn-dark" disabled onclick="openFinalReportModal()">
       <i class="fa-solid fa-wand-magic-sparkles"></i> Create Final Report
     </button>
+    <button id="finalReportPdfBtn" class="jk-btn-outline" style="display:none;" onclick="downloadFinalReportPdf()">
+      <i class="fa-solid fa-file-pdf"></i> Export PDF
+    </button>
   </div>
 </div>
 
-<!-- Final Report modal: 4 CKEditor fields -->
+<!-- Final Report modal: curriculum selects + 5 CKEditor fields -->
 <div id="finalReportModal" class="jk-modal-overlay" style="display:none;">
   <div class="jk-modal jk-modal--wide">
     <div class="jk-modal-head">
@@ -33,7 +36,20 @@
       <button class="jk-modal-close" onclick="closeFinalReportModal()" aria-label="Close">&times;</button>
     </div>
     <div class="jk-modal-body">
-      <label style="font-size:13px; font-weight:600;">Summary / Overview</label>
+      <label style="font-size:13px; font-weight:600;">Course</label>
+      <select id="finalReportCourseSelect" class="jk-select" style="width:100%; margin-bottom:10px;" onchange="onFinalReportCourseChange()">
+        <option value="">— No course / skip curriculum tracking —</option>
+      </select>
+
+      <label style="font-size:13px; font-weight:600;">Curriculum stopped at</label>
+      <select id="finalReportStopLessonSelect" class="jk-select" style="width:100%; margin-bottom:14px;" disabled>
+        <option value="">Select a course first…</option>
+      </select>
+
+      <label style="font-size:13px; font-weight:600;">Curriculum Covered</label>
+      <textarea id="finalReportCurriculumField" rows="5"></textarea>
+
+      <label style="font-size:13px; font-weight:600; margin-top:12px; display:block;">Summary / Overview</label>
       <textarea id="finalReportSummaryField" rows="8"></textarea>
 
       <label style="font-size:13px; font-weight:600; margin-top:12px; display:block;">Challenges</label>
