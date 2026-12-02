@@ -8,7 +8,7 @@
 // uses for invoices, rather than inventing a second PDF pipeline.
 const pool = require("../models/db");
 const generatePdf = require("../utils/generatePdf");
-const { getAttendanceSummary, getAttendanceRegister } = require("./attendanceGridService");
+const { getAttendanceSummary, buildTermAttendanceGrid } = require("./attendanceGridService");
 
 function escapeHtml(str) {
   return String(str || "")
@@ -39,42 +39,67 @@ async function getBranding() {
   };
 }
 
-const SESSION_STATUS_LABELS = {
-  held: "Held",
-  holiday: "Holiday",
-  no_class: "No Class",
-  cancelled: "Cancelled",
-};
+const NONHELD_LABELS = { holiday: "Holiday", no_class: "No Class", cancelled: "Cancelled" };
 
 function formatSessionDate(date) {
-  return new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return new Date(date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function buildAttendanceRegisterHtml(sessionRows) {
-  if (!sessionRows || !sessionRows.length) {
-    return "<p style='color:#999;'>(No attendance sessions have been recorded yet for this classroom and term.)</p>";
+function attendanceCellHtml(status, sessionStatus) {
+  if (sessionStatus !== "held") {
+    return `<span class="att-cell att-cell--nonheld" title="${escapeHtml(NONHELD_LABELS[sessionStatus] || sessionStatus)}">–</span>`;
   }
-  const rowsHtml = sessionRows
-    .map((s) => {
-      const statusLabel = SESSION_STATUS_LABELS[s.sessionStatus] || s.sessionStatus;
-      const isHeld = s.sessionStatus === "held";
-      return `<tr>
-        <td>${escapeHtml(formatSessionDate(s.date))}</td>
-        <td>${escapeHtml(String(s.weekNumber))}</td>
-        <td>${escapeHtml(statusLabel)}</td>
-        <td>${isHeld ? s.present : "—"}</td>
-        <td>${isHeld ? s.absent : "—"}</td>
-        <td>${isHeld ? s.late : "—"}</td>
-        <td>${isHeld && s.percent !== null ? s.percent + "%" : "—"}</td>
-      </tr>`;
+  if (status === "present") return '<span class="att-cell att-cell--present">&#10003;</span>';
+  if (status === "absent") return '<span class="att-cell att-cell--absent">&#10007;</span>';
+  if (status === "late") return '<span class="att-cell att-cell--late">L</span>';
+  return '<span class="att-cell att-cell--unmarked">–</span>';
+}
+
+// Mirrors public/js/attendanceGridRenderer.js's web grid exactly (same
+// data shape from attendanceGridService.buildTermAttendanceGrid, same
+// week/date column grouping, same per-student rows) so the PDF's register
+// never visually drifts from what Instructor/Admin already see on the
+// Attendance tab — plain check/cross glyphs instead of color emoji, since
+// the server's headless Chromium has no guaranteed color-emoji font.
+function buildAttendanceGridHtml({ weeks, rows }) {
+  const totalSessions = weeks.reduce((sum, w) => sum + w.sessions.length, 0);
+  if (!rows.length || !totalSessions) {
+    return "<p style='color:#999;'>(No attendance has been taken yet for this classroom and term.)</p>";
+  }
+
+  const weekHeaderCells = weeks
+    .map((w) => `<th colspan="${w.sessions.length}">Week ${escapeHtml(String(w.weekNumber))}</th>`)
+    .join("");
+
+  const dateHeaderCells = weeks
+    .flatMap((w) => w.sessions.map((s) => `<th>${escapeHtml(formatSessionDate(s.date))}</th>`))
+    .join("");
+
+  const bodyRows = rows
+    .map((row) => {
+      const cells = weeks
+        .flatMap((w) => w.sessions.map((s) => `<td>${attendanceCellHtml(row.cellsBySessionId[s.id], s.sessionStatus)}</td>`))
+        .join("");
+      return `<tr><td class="att-student-name">${escapeHtml(row.fullname)}</td>${cells}<td class="att-percent">${
+        row.percent === null ? "–" : row.percent + "%"
+      }</td></tr>`;
     })
     .join("");
+
   return `
-    <table class="register-table">
+    <div class="att-legend">
+      <span class="att-cell att-cell--present">&#10003;</span> Present &nbsp;
+      <span class="att-cell att-cell--absent">&#10007;</span> Absent &nbsp;
+      <span class="att-cell att-cell--late">L</span> Late &nbsp;
+      <span class="att-cell att-cell--unmarked">–</span> Not marked &nbsp;
+      <span class="att-cell att-cell--nonheld">–</span> Holiday / No Class / Cancelled
+    </div>
+    <table class="att-grid-table">
       <thead>
-        <tr><th>Date</th><th>Week</th><th>Status</th><th>Present</th><th>Absent</th><th>Late</th><th>Attendance %</th></tr>
+        <tr><th rowspan="2" class="att-student-name">Student</th>${weekHeaderCells}<th rowspan="2">%</th></tr>
+        <tr>${dateHeaderCells}</tr>
       </thead>
-      <tbody>${rowsHtml}</tbody>
+      <tbody>${bodyRows}</tbody>
     </table>`;
 }
 
@@ -102,7 +127,7 @@ function section(title, html) {
     </div>`;
 }
 
-function buildHtml({ branding, classroomName, termName, generatedAt, report, instructorNames, attendance, attendanceRegister }) {
+function buildHtml({ branding, classroomName, schoolName, termName, generatedAt, report, instructorNames, attendance, attendanceGrid }) {
   const attendanceLine =
     attendance && attendance.sessionsHeld
       ? `<strong>Attendance:</strong> ${attendance.sessionsHeld} session(s) held, ${
@@ -129,18 +154,28 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
     .section-body ul { margin: 4px 0; padding-left: 20px; }
     .section-body li { margin-bottom: 4px; }
     .section-body p { margin: 0 0 8px; }
-    .register-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .register-table th, .register-table td { border: 1px solid #ddd; padding: 5px 8px; text-align: center; }
-    .register-table th { background: #f4f0e6; color: #4c3802; }
-    .register-table td:first-child, .register-table th:first-child { text-align: left; }
+    .att-legend { font-size: 10.5px; color: #6e6350; margin-bottom: 8px; }
+    .att-grid-table { width: 100%; border-collapse: collapse; font-size: 10.5px; table-layout: auto; }
+    .att-grid-table th, .att-grid-table td { border: 1px solid #ddd; padding: 4px 5px; text-align: center; }
+    .att-grid-table th { background: #f4f0e6; color: #4c3802; font-size: 10px; }
+    .att-student-name { text-align: left !important; font-weight: 600; white-space: nowrap; }
+    .att-percent { font-weight: 700; }
+    .att-cell { font-weight: 700; }
+    .att-cell--present { color: #1a7f37; }
+    .att-cell--absent { color: #c0362c; }
+    .att-cell--late { color: #b36b00; }
+    .att-cell--unmarked, .att-cell--nonheld { color: #999; }
     .signatures { margin-top: 50px; padding-top: 20px; border-top: 1px solid #ddd; }
     .sig-block { width: 220px; text-align: center; }
     .sig-block img { height: 50px; margin-bottom: 6px; }
     .sig-line { border-top: 1px solid #2b2b2b; margin-top: 46px; padding-top: 6px; font-weight: 600; font-size: 13px; }
     .sig-role { font-size: 11px; color: #6e6350; }
+    .watermark { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; z-index: -1; }
+    .watermark img { width: 320px; opacity: 0.07; }
   </style>
   </head>
   <body>
+    ${branding.logoUrl ? `<div class="watermark"><img src="${escapeHtml(branding.logoUrl)}" /></div>` : ""}
     <div class="header">
       ${branding.logoUrl ? `<img src="${escapeHtml(branding.logoUrl)}" />` : ""}
       <div class="header-text">
@@ -150,6 +185,7 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
     </div>
 
     <div class="meta">
+      <strong>School:</strong> ${escapeHtml(schoolName)} &nbsp;·&nbsp;
       <strong>Classroom:</strong> ${escapeHtml(classroomName)} &nbsp;·&nbsp;
       <strong>Term:</strong> ${escapeHtml(termName)} &nbsp;·&nbsp;
       <strong>Generated:</strong> ${escapeHtml(generatedAt)}
@@ -164,7 +200,7 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
     ${section("Challenges", report.challenges_html)}
     ${section("Suggestions for Next Time", report.suggestions_html)}
     ${section("Final Comments", report.final_comments_html)}
-    ${section("Attendance Register", buildAttendanceRegisterHtml(attendanceRegister))}
+    ${section("Attendance Register", buildAttendanceGridHtml(attendanceGrid))}
 
     <div class="signatures">
       <div class="sig-block">
@@ -177,23 +213,24 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
   </html>`;
 }
 
-async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, termName, report }) {
-  const [branding, instructorNames, attendance, attendanceRegister] = await Promise.all([
+async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, schoolName, termName, report }) {
+  const [branding, instructorNames, attendance, attendanceGrid] = await Promise.all([
     getBranding(),
     getClassroomInstructorNames(classroomId),
     getAttendanceSummary(classroomId, termId),
-    getAttendanceRegister(classroomId, termId),
+    buildTermAttendanceGrid(classroomId, termId),
   ]);
 
   const html = buildHtml({
     branding,
     classroomName,
+    schoolName: schoolName || "—",
     termName,
     generatedAt: new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
     report,
     instructorNames,
     attendance,
-    attendanceRegister: attendanceRegister.sessionRows,
+    attendanceGrid,
   });
 
   return generatePdf(html, { margin: { top: "0.4in", bottom: "0.4in", left: "0.4in", right: "0.4in" } });

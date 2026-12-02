@@ -4064,29 +4064,41 @@ exports.getFinalReportPdf = async (req, res) => {
     const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
     if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
 
-    const [reportRes, classroomRes] = await Promise.all([
+    const [reportRes, classroomRes, schoolRes] = await Promise.all([
       pool.query(
         `SELECT curriculum_covered_html, summary_html, challenges_html, suggestions_html, final_comments_html
          FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
         [classroomId, termId]
       ),
       pool.query("SELECT name FROM classrooms WHERE id = $1", [classroomId]),
+      pool.query("SELECT name FROM schools WHERE id = $1", [scope.schoolId]),
     ]);
 
     if (!reportRes.rowCount) {
       return res.status(404).send("No final report has been saved for this classroom and term yet.");
     }
 
+    const classroomName = classroomRes.rows[0]?.name || "Classroom";
+    const schoolName = schoolRes.rows[0]?.name || "School";
+
     const pdfBuffer = await classFinalReportPdfService.buildFinalReportPdfBuffer({
       classroomId,
       termId,
-      classroomName: classroomRes.rows[0]?.name || "Classroom",
+      classroomName,
+      schoolName,
       termName: scope.term.name,
       report: reportRes.rows[0],
     });
 
+    // Filename carries the school, classroom and term so a batch of
+    // downloaded reports is tellable apart at a glance — a bare
+    // "final-report-100-59.pdf" meant nothing once more than one was on disk.
+    const filenamePart = (s) =>
+      String(s).trim().replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "report";
+    const filename = `final-report-${filenamePart(schoolName)}-${filenamePart(classroomName)}-${filenamePart(scope.term.name)}.pdf`;
+
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename=final-report-${classroomId}-${termId}.pdf`);
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.send(pdfBuffer);
   } catch (err) {
     console.error("Get final report PDF error:", err);
