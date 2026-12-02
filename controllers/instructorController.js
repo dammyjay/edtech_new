@@ -17,6 +17,7 @@ const classFinalReportAIService = require("../services/classFinalReportAIService
 const classroomCurriculumService = require("../services/classroomCurriculumService");
 const classFinalReportPdfService = require("../services/classFinalReportPdfService");
 const attendanceGridService = require("../services/attendanceGridService");
+const classFinalReportProgressService = require("../services/classFinalReportProgressService");
 const adminReminderService = require("../services/adminReminderService");
 const { computeClassroomTermAnalytics } = require("../services/classroomTermAnalyticsService");
 const lessonTaskService = require("../services/lessonTaskService");
@@ -3967,6 +3968,9 @@ exports.generateFinalReport = async (req, res) => {
     }
 
     const attendanceContext = await attendanceGridService.getAttendanceSummary(classroomId, termId);
+    const progressTable = await classFinalReportProgressService.getStudentProgressTable({
+      classroomId, termId, courseId, stoppedLessonId,
+    });
 
     const sections = await classFinalReportAIService.generateFinalReportSections({
       classroomName,
@@ -3983,6 +3987,7 @@ exports.generateFinalReport = async (req, res) => {
       },
       curriculumContext,
       attendanceContext,
+      progressContext: progressTable,
     });
 
     const result = await pool.query(
@@ -4066,7 +4071,8 @@ exports.getFinalReportPdf = async (req, res) => {
 
     const [reportRes, classroomRes, schoolRes] = await Promise.all([
       pool.query(
-        `SELECT curriculum_covered_html, summary_html, challenges_html, suggestions_html, final_comments_html
+        `SELECT course_id, stopped_lesson_id, curriculum_covered_html, summary_html, challenges_html,
+                suggestions_html, final_comments_html
          FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
         [classroomId, termId]
       ),
@@ -4080,6 +4086,14 @@ exports.getFinalReportPdf = async (req, res) => {
 
     const classroomName = classroomRes.rows[0]?.name || "Classroom";
     const schoolName = schoolRes.rows[0]?.name || "School";
+    const savedReport = reportRes.rows[0];
+
+    const progressTable = await classFinalReportProgressService.getStudentProgressTable({
+      classroomId,
+      termId,
+      courseId: savedReport.course_id,
+      stoppedLessonId: savedReport.stopped_lesson_id,
+    });
 
     const pdfBuffer = await classFinalReportPdfService.buildFinalReportPdfBuffer({
       classroomId,
@@ -4087,7 +4101,8 @@ exports.getFinalReportPdf = async (req, res) => {
       classroomName,
       schoolName,
       termName: scope.term.name,
-      report: reportRes.rows[0],
+      report: savedReport,
+      progressTable,
     });
 
     // Filename carries the school, classroom and term so a batch of

@@ -103,6 +103,50 @@ function buildAttendanceGridHtml({ weeks, rows }) {
     </table>`;
 }
 
+function progressScoreHtml(score) {
+  if (score === null || score === undefined) return '<span class="prog-cell prog-cell--unmarked">–</span>';
+  const cls = score >= 80 ? "prog-cell--high" : score >= 50 ? "prog-cell--mid" : "prog-cell--low";
+  return `<span class="prog-cell ${cls}">${score}%</span>`;
+}
+
+// Per-student academic progress for the lessons covered so far (same
+// "course + stopped-lesson" scope as the Curriculum Covered section) —
+// mirrors the attendance grid's table shape (services/classFinalReportProgressService.js
+// builds the data; reuses the att-grid-table styling here) so the two
+// register-style tables read as one consistent system rather than two
+// different designs. Lesson columns are abbreviated (L1, L2, ...) with a
+// key printed underneath, since a lesson title is usually too long to fit
+// a column header at this density.
+function buildStudentProgressHtml({ lessons, rows }) {
+  if (!lessons.length || !rows.length) {
+    return "<p style='color:#999;'>(No course/stopping point has been selected for this report yet, or no students are enrolled for this term.)</p>";
+  }
+
+  const lessonHeaderCells = lessons.map((l) => `<th>${escapeHtml(l.label)}</th>`).join("");
+  const legendItems = lessons.map((l) => `${escapeHtml(l.label)}: ${escapeHtml(l.lessonTitle)}`).join(" &nbsp;·&nbsp; ");
+
+  const bodyRows = rows
+    .map((row) => {
+      const cells = row.lessonScores.map((score) => `<td>${progressScoreHtml(score)}</td>`).join("");
+      const avgHtml = row.quizAverage === null ? "–" : `${row.quizAverage}%`;
+      const badgesHtml = row.badges.length ? escapeHtml(row.badges.join(", ")) : "–";
+      const certHtml = row.certified
+        ? '<span class="prog-cell prog-cell--high">Yes</span>'
+        : '<span class="prog-cell prog-cell--unmarked">No</span>';
+      return `<tr><td class="att-student-name">${escapeHtml(row.fullname)}</td>${cells}<td class="att-percent">${avgHtml}</td><td class="prog-badges">${badgesHtml}</td><td>${certHtml}</td></tr>`;
+    })
+    .join("");
+
+  return `
+    <table class="att-grid-table">
+      <thead>
+        <tr><th class="att-student-name">Student</th>${lessonHeaderCells}<th>Quiz Avg</th><th>Badges</th><th>Certificate</th></tr>
+      </thead>
+      <tbody>${bodyRows}</tbody>
+    </table>
+    <div class="att-legend" style="margin-top:6px;">${legendItems}</div>`;
+}
+
 // The classroom's actual teaching instructor(s) — independent of who
 // clicked Generate/Save (which could be an admin impersonating no one in
 // particular) — so the footer always credits the real instructor(s).
@@ -127,7 +171,7 @@ function section(title, html) {
     </div>`;
 }
 
-function buildHtml({ branding, classroomName, schoolName, termName, generatedAt, report, instructorNames, attendance, attendanceGrid }) {
+function buildHtml({ branding, classroomName, schoolName, termName, generatedAt, report, instructorNames, attendance, attendanceGrid, progressTable }) {
   const attendanceLine =
     attendance && attendance.sessionsHeld
       ? `<strong>Attendance:</strong> ${attendance.sessionsHeld} session(s) held, ${
@@ -165,6 +209,12 @@ function buildHtml({ branding, classroomName, schoolName, termName, generatedAt,
     .att-cell--absent { color: #c0362c; }
     .att-cell--late { color: #b36b00; }
     .att-cell--unmarked, .att-cell--nonheld { color: #999; }
+    .prog-cell { font-weight: 700; }
+    .prog-cell--high { color: #1a7f37; }
+    .prog-cell--mid { color: #b36b00; }
+    .prog-cell--low { color: #c0362c; }
+    .prog-cell--unmarked { color: #999; font-weight: 400; }
+    .prog-badges { font-size: 10px; max-width: 140px; }
     .signatures { margin-top: 50px; padding-top: 20px; border-top: 1px solid #ddd; }
     .sig-block { width: 220px; text-align: center; }
     .sig-block img { height: 50px; margin-bottom: 6px; }
@@ -201,6 +251,7 @@ function buildHtml({ branding, classroomName, schoolName, termName, generatedAt,
     ${section("Suggestions for Next Time", report.suggestions_html)}
     ${section("Final Comments", report.final_comments_html)}
     ${section("Attendance Register", buildAttendanceGridHtml(attendanceGrid))}
+    ${section("Student Progress", buildStudentProgressHtml(progressTable))}
 
     <div class="signatures">
       <div class="sig-block">
@@ -213,7 +264,7 @@ function buildHtml({ branding, classroomName, schoolName, termName, generatedAt,
   </html>`;
 }
 
-async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, schoolName, termName, report }) {
+async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, schoolName, termName, report, progressTable }) {
   const [branding, instructorNames, attendance, attendanceGrid] = await Promise.all([
     getBranding(),
     getClassroomInstructorNames(classroomId),
@@ -231,6 +282,7 @@ async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, s
     instructorNames,
     attendance,
     attendanceGrid,
+    progressTable: progressTable || { lessons: [], rows: [] },
   });
 
   return generatePdf(html, { margin: { top: "0.4in", bottom: "0.4in", left: "0.4in", right: "0.4in" } });

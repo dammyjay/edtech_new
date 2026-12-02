@@ -57,6 +57,18 @@ async function getSuggestedStopLessonId(classroomId, courseId) {
   return res.rows[0]?.lesson_id || null;
 }
 
+// Every lesson up to and including stoppedLessonId, in curriculum order,
+// each still carrying its lesson_id/module_id — the flat list other
+// features (the AI curriculum context below, and the Final Report's
+// student progress table in classFinalReportProgressService.js) build on
+// so "where the class stopped" has exactly one definition platform-wide.
+async function getCoveredLessons(courseId, stoppedLessonId) {
+  const all = await getCourseCurriculumList(courseId);
+  if (!stoppedLessonId) return [];
+  const stopIndex = all.findIndex((row) => row.lesson_id === stoppedLessonId);
+  return stopIndex === -1 ? all : all.slice(0, stopIndex + 1);
+}
+
 // Every lesson up to and including stoppedLessonId, grouped by module, in
 // curriculum order — the ground truth fed to the AI (and used as a plain
 // fallback list if the AI call fails) so the "what's been covered"
@@ -67,10 +79,8 @@ async function getSuggestedStopLessonId(classroomId, courseId) {
 // feature) so the AI can describe concrete outcomes and projects instead
 // of just listing lesson titles.
 async function getLessonsUpToStop(courseId, stoppedLessonId) {
-  const all = await getCourseCurriculumList(courseId);
-  if (!stoppedLessonId) return [];
-  const stopIndex = all.findIndex((row) => row.lesson_id === stoppedLessonId);
-  const covered = stopIndex === -1 ? all : all.slice(0, stopIndex + 1);
+  const covered = await getCoveredLessons(courseId, stoppedLessonId);
+  if (!covered.length) return [];
   const moduleIds = [...new Set(covered.map((row) => row.module_id))];
 
   const [moduleDetailsRes, projectsRes] = await Promise.all([
@@ -108,5 +118,6 @@ module.exports = {
   getClassroomCourses,
   getCourseCurriculumList,
   getSuggestedStopLessonId,
+  getCoveredLessons,
   getLessonsUpToStop,
 };
