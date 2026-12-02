@@ -24,6 +24,32 @@
   <button class="jk-btn-outline" onclick="loadAttendanceHistory()"><i class="fa-solid fa-arrows-rotate"></i> Refresh</button>
 </div>
 
+<div class="jk-header-card" style="margin-top:16px;">
+  <div>
+    <h3 style="margin:0;"><i class="fa-solid fa-calendar-week"></i> Term Attendance Overview</h3>
+    <p style="font-size:13px; color:#6E6350; margin:4px 0 0;">Pick a classroom and term to see every week's attendance, at a glance.</p>
+  </div>
+</div>
+<div class="jk-toolbar">
+  <div>
+    <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px; color:#4C3802;">Classroom</label>
+    <select id="attendanceGridClassroomSelect" class="jk-select">
+      <option value="">Select classroom…</option>
+      <% classes.forEach(c => { %><option value="<%= c.id %>"><%= c.name %></option><% }) %>
+    </select>
+  </div>
+  <div>
+    <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px; color:#4C3802;">Term</label>
+    <select id="attendanceGridTermSelect" class="jk-select">
+      <% (school?.terms || []).forEach(t => { %><option value="<%= t.term_id %>"><%= t.term_name %></option><% }) %>
+    </select>
+  </div>
+  <button class="jk-btn-dark" onclick="loadAttendanceGrid({ classroomSelectId: 'attendanceGridClassroomSelect', termSelectId: 'attendanceGridTermSelect', containerId: 'attendanceGridContainer', endpoint: '/instructor/attendance/term-grid' })">
+    <i class="fa-solid fa-table"></i> View
+  </button>
+</div>
+<div id="attendanceGridContainer" style="margin-bottom:20px;"></div>
+
 <div id="studentList" style="margin-top:15px;"></div>
 <div class="jk-table-wrap">
   <table class="jk-table sortable-table">

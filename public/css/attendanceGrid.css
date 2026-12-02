@@ -1,0 +1,71 @@
+/* public/css/attendanceGrid.css
+   "Whole term at a glance" attendance grid — shared by the instructor and
+   admin Attendance tabs (see public/js/attendanceGridRenderer.js). */
+
+.att-grid-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #6e6350;
+  margin: 10px 0;
+}
+
+.att-grid-scroll {
+  overflow-x: auto;
+  border: 1px solid #e5decf;
+  border-radius: 8px;
+}
+
+.att-grid-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+
+.att-grid-table th,
+.att-grid-table td {
+  border: 1px solid #eee;
+  padding: 6px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.att-week-header {
+  background: #f7f1e3;
+  color: #4c3802;
+  font-weight: 700;
+}
+
+.att-date-header {
+  background: #fbf8f0;
+  color: #8a7b55;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.att-student-name,
+.att-student-name-header {
+  position: sticky;
+  left: 0;
+  background: #fff;
+  text-align: left;
+  font-weight: 600;
+  z-index: 1;
+}
+
+.att-week-header,
+.att-date-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.att-cell {
+  display: inline-block;
+}
+
+.att-cell--nonheld,
+.att-cell--unmarked {
+  color: #999;
+}

@@ -16,6 +16,7 @@ const { generateUniqueStudentEmail, generateStudentPinAndAvatar } = require("../
 const classFinalReportAIService = require("../services/classFinalReportAIService");
 const classroomCurriculumService = require("../services/classroomCurriculumService");
 const classFinalReportPdfService = require("../services/classFinalReportPdfService");
+const attendanceGridService = require("../services/attendanceGridService");
 const adminReminderService = require("../services/adminReminderService");
 const { computeClassroomTermAnalytics } = require("../services/classroomTermAnalyticsService");
 const lessonTaskService = require("../services/lessonTaskService");
@@ -3088,6 +3089,34 @@ exports.getAttendanceHistory = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).send("Error loading attendance history");
+  }
+};
+
+// "Whole term at a glance" attendance grid — one row per student, one
+// column per session taken that term grouped by week. Shared assembly
+// logic lives in services/attendanceGridService.js (adminController.js's
+// own getTermAttendanceGrid calls the same function, admin-unrestricted).
+exports.getTermAttendanceGrid = async (req, res) => {
+  try {
+    const classroomId = parseInt(req.query.classroom_id, 10);
+    const termId = parseInt(req.query.term_id, 10);
+    if (!classroomId || !termId) {
+      return res.status(400).json({ success: false, message: "classroom_id and term_id are required" });
+    }
+
+    if (req.user.role !== "admin") {
+      const owns = await pool.query(
+        `SELECT 1 FROM classroom_instructors WHERE classroom_id = $1 AND instructor_id = $2`,
+        [classroomId, req.user.id]
+      );
+      if (!owns.rowCount) return res.status(403).json({ success: false, message: "Not your classroom" });
+    }
+
+    const grid = await attendanceGridService.buildTermAttendanceGrid(classroomId, termId);
+    res.json({ success: true, ...grid });
+  } catch (err) {
+    console.error("Get term attendance grid error:", err);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 

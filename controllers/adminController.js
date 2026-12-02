@@ -29,6 +29,7 @@ const analyticsAggregationService = require("../services/analyticsAggregationSer
 const { generateClassReport, generateStudentReport } = require("../services/reportGeneratorService");
 const { saveReport } = require("../services/classTermReportStore");
 const { getStudentStreak } = require("../services/streakService");
+const attendanceGridService = require("../services/attendanceGridService");
 const { getLevelForXp } = require("../utils/xpLevels");
 const portfolioService = require("../services/portfolioService");
 const generateThumbnail = require("../utils/generateThumbnail");
@@ -12224,6 +12225,26 @@ exports.getAttendanceHistory = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).send("Error loading attendance history");
+  }
+};
+
+// "Whole term at a glance" attendance grid — see
+// services/attendanceGridService.js for the shared assembly logic
+// (instructorController.js's own getTermAttendanceGrid calls the same
+// function, scoped to classrooms the instructor teaches). No ownership
+// check needed here — this router is already admin-only.
+exports.getTermAttendanceGrid = async (req, res) => {
+  try {
+    const classroomId = parseInt(req.query.classroom_id, 10);
+    const termId = parseInt(req.query.term_id, 10);
+    if (!classroomId || !termId) {
+      return res.status(400).json({ success: false, message: "classroom_id and term_id are required" });
+    }
+    const grid = await attendanceGridService.buildTermAttendanceGrid(classroomId, termId);
+    res.json({ success: true, ...grid });
+  } catch (err) {
+    console.error("Get term attendance grid error:", err);
+    res.status(500).json({ success: false, message: "Server error" });
   }
 };
 

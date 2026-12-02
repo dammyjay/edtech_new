@@ -823,6 +823,10 @@ router.get(
   "/attendance/stats/weekly",
   adminController.getWeeklyAttendanceStats,
 );
+router.get(
+  "/attendance/term-grid",
+  adminController.getTermAttendanceGrid,
+);
 
 // EXPORTS
 router.get(

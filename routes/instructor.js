@@ -92,6 +92,7 @@ router.post("/reminders/:id/close", instructorController.closeReminder);
 router.post("/attendance/save", instructorController.saveAttendance);
 
 router.get("/attendance/history", instructorController.getAttendanceHistory);
+router.get("/attendance/term-grid", instructorController.getTermAttendanceGrid);
 
 router.get("/attendance/session/:id", instructorController.getAttendanceSessionDetails);
 

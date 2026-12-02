@@ -5,6 +5,8 @@
      "Chart is not defined" the moment it ran and the whole Attendance
      tab silently never rendered anything past the static placeholder. -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="/css/attendanceGrid.css" />
+<script src="/js/attendanceGridRenderer.js"></script>
 
 
 
@@ -506,6 +508,33 @@
     <canvas id="attendanceChart" height="90"></canvas>
     <div id="attendanceSummary" style="margin-top:10px;"></div>
   </div>
+
+  <div class="jk-header-card" style="margin-top:4px;">
+    <div>
+      <h3 style="margin-bottom:4px;"><i class="fa-solid fa-calendar-week"></i> Term Attendance Overview</h3>
+      <p style="font-size:13px; color:#6E6350; margin:0;">Pick a classroom and term to see every week's attendance, at a glance.</p>
+    </div>
+  </div>
+  <div class="jk-toolbar">
+    <label style="font-size:13px; font-weight:600;">Classroom</label>
+    <select id="attendanceGridClassroomSelect" class="jk-select">
+      <option value="">Select classroom…</option>
+      <% school.classrooms.forEach(c => { %>
+        <option value="<%= c.id %>"><%= c.name %></option>
+      <% }) %>
+    </select>
+    <label style="font-size:13px; font-weight:600;">Term</label>
+    <select id="attendanceGridTermSelect" class="jk-select">
+      <option value="">Select term…</option>
+      <% school.terms.forEach(t => { %>
+        <option value="<%= t.term_id %>"><%= t.term_name %></option>
+      <% }) %>
+    </select>
+    <button class="jk-btn-dark" onclick="loadAttendanceGrid({ classroomSelectId: 'attendanceGridClassroomSelect', termSelectId: 'attendanceGridTermSelect', containerId: 'attendanceGridContainer', endpoint: '/admin/attendance/term-grid' })">
+      <i class="fa-solid fa-table"></i> View
+    </button>
+  </div>
+  <div id="attendanceGridContainer" style="margin-bottom:20px;"></div>
 
   <div class="jk-toolbar">
     <label style="font-size:13px; font-weight:600;">Term</label>

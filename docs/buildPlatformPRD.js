@@ -234,6 +234,7 @@ const FEATURE_MODULES = [
         "Record attendance per session (present/absent/late per student; session marked held/cancelled/holiday/no-class) — Admin, School Admin, Teacher and Instructor, each scoped to their own classrooms.",
         "Edit or delete a session or an individual record; view history and weekly statistics.",
         "Export a session as PDF or a whole term as Excel.",
+        "Term Attendance Overview (Instructor, Platform Admin): pick one classroom and term to see every session taken that term at a glance in one grid — a row per student, columns grouped by week, each cell the student's present/absent/late mark (or the session's holiday/no-class/cancelled status), with a running attendance percentage per student.",
       ]},
       { category: "Login Cards", items: [
         "Download printable, branded student login-card PDFs for a school, optionally filtered to one term (Admin).",
