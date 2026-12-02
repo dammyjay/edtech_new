@@ -8,6 +8,10 @@
 // used by services/classroomPacingService.js.
 const pool = require("../models/db");
 
+function stripHtml(html) {
+  return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
 async function getClassroomCourses(classroomId) {
   const res = await pool.query(
     `SELECT c.id, c.title
@@ -57,17 +61,42 @@ async function getSuggestedStopLessonId(classroomId, courseId) {
 // curriculum order — the ground truth fed to the AI (and used as a plain
 // fallback list if the AI call fails) so the "what's been covered"
 // section can never invent a topic that wasn't actually in the course.
+// Each module group also carries its real objectives/learning_outcomes
+// (modules table) and the title of its project, if one exists
+// (module_assignments — the platform's actual "project per module"
+// feature) so the AI can describe concrete outcomes and projects instead
+// of just listing lesson titles.
 async function getLessonsUpToStop(courseId, stoppedLessonId) {
   const all = await getCourseCurriculumList(courseId);
   if (!stoppedLessonId) return [];
   const stopIndex = all.findIndex((row) => row.lesson_id === stoppedLessonId);
   const covered = stopIndex === -1 ? all : all.slice(0, stopIndex + 1);
+  const moduleIds = [...new Set(covered.map((row) => row.module_id))];
+
+  const [moduleDetailsRes, projectsRes] = await Promise.all([
+    pool.query(`SELECT id, objectives, learning_outcomes FROM modules WHERE id = ANY($1::int[])`, [moduleIds]),
+    pool.query(`SELECT module_id, title FROM module_assignments WHERE module_id = ANY($1::int[]) ORDER BY id ASC`, [moduleIds]),
+  ]);
+  const moduleDetailMap = new Map(moduleDetailsRes.rows.map((m) => [m.id, m]));
+  const projectsByModule = new Map();
+  projectsRes.rows.forEach((p) => {
+    if (!projectsByModule.has(p.module_id)) projectsByModule.set(p.module_id, []);
+    projectsByModule.get(p.module_id).push(p.title);
+  });
 
   const byModule = [];
   for (const row of covered) {
     let group = byModule.find((g) => g.moduleId === row.module_id);
     if (!group) {
-      group = { moduleId: row.module_id, moduleTitle: row.module_title, lessons: [] };
+      const detail = moduleDetailMap.get(row.module_id) || {};
+      group = {
+        moduleId: row.module_id,
+        moduleTitle: row.module_title,
+        objectives: stripHtml(detail.objectives),
+        learningOutcomes: stripHtml(detail.learning_outcomes),
+        projects: projectsByModule.get(row.module_id) || [],
+        lessons: [],
+      };
       byModule.push(group);
     }
     group.lessons.push(row.lesson_title);

@@ -91,4 +91,35 @@ async function buildTermAttendanceGrid(classroomId, termId) {
   return { students, sessions, weeks, rows };
 }
 
-module.exports = { buildTermAttendanceGrid };
+// Condensed, factual attendance summary for a classroom+term — used both
+// as real ground-truth context fed to the Final Report AI (so it can
+// reference actual attendance figures instead of guessing) and as a
+// printed fact line in the exported PDF (services/classFinalReportPdfService.js).
+// Computed live from the same grid data every time rather than snapshotted
+// onto the report row, since attendance keeps accumulating all term.
+async function getAttendanceSummary(classroomId, termId) {
+  const { sessions, rows } = await buildTermAttendanceGrid(classroomId, termId);
+  const heldSessions = sessions.filter((s) => s.session_status === "held");
+
+  if (!heldSessions.length || !rows.length) {
+    return { sessionsHeld: heldSessions.length, averagePercent: null, lowAttendanceStudents: [] };
+  }
+
+  const withPercent = rows.filter((r) => r.percent !== null);
+  const averagePercent = withPercent.length
+    ? Math.round(withPercent.reduce((sum, r) => sum + r.percent, 0) / withPercent.length)
+    : null;
+
+  // Flagged for the AI/PDF as a concrete, named concern — not just an
+  // aggregate number — capped at 5 so one badly-attending class doesn't
+  // blow out the prompt.
+  const lowAttendanceStudents = withPercent
+    .filter((r) => r.percent < 70)
+    .sort((a, b) => a.percent - b.percent)
+    .slice(0, 5)
+    .map((r) => ({ fullname: r.fullname, percent: r.percent }));
+
+  return { sessionsHeld: heldSessions.length, averagePercent, lowAttendanceStudents };
+}
+
+module.exports = { buildTermAttendanceGrid, getAttendanceSummary };

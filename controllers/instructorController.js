@@ -3966,6 +3966,8 @@ exports.generateFinalReport = async (req, res) => {
       curriculumContext = { courseName: courseRes.rows[0]?.title || "this course", groups };
     }
 
+    const attendanceContext = await attendanceGridService.getAttendanceSummary(classroomId, termId);
+
     const sections = await classFinalReportAIService.generateFinalReportSections({
       classroomName,
       termName: scope.term.name,
@@ -3980,6 +3982,7 @@ exports.generateFinalReport = async (req, res) => {
         finalComments: current.finalComments || "",
       },
       curriculumContext,
+      attendanceContext,
     });
 
     const result = await pool.query(
@@ -4076,6 +4079,7 @@ exports.getFinalReportPdf = async (req, res) => {
 
     const pdfBuffer = await classFinalReportPdfService.buildFinalReportPdfBuffer({
       classroomId,
+      termId,
       classroomName: classroomRes.rows[0]?.name || "Classroom",
       termName: scope.term.name,
       report: reportRes.rows[0],

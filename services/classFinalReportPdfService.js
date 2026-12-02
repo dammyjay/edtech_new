@@ -9,6 +9,7 @@
 const pool = require("../models/db");
 const generatePdf = require("../utils/generatePdf");
 const { getActiveCertificateTemplate } = require("./issueCertificate");
+const { getAttendanceSummary } = require("./attendanceGridService");
 
 function escapeHtml(str) {
   return String(str || "")
@@ -59,7 +60,14 @@ function section(title, html) {
     </div>`;
 }
 
-function buildHtml({ branding, classroomName, termName, generatedAt, report, instructorNames }) {
+function buildHtml({ branding, classroomName, termName, generatedAt, report, instructorNames, attendance }) {
+  const attendanceLine =
+    attendance && attendance.sessionsHeld
+      ? `<strong>Attendance:</strong> ${attendance.sessionsHeld} session(s) held, ${
+          attendance.averagePercent === null ? "not enough data" : attendance.averagePercent + "% average"
+        }`
+      : null;
+
   return `
   <html>
   <head>
@@ -70,16 +78,17 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
     .header img { height: 56px; }
     .header-text .company { font-size: 13px; color: #6e6350; letter-spacing: 0.5px; text-transform: uppercase; }
     .header-text .title { font-size: 22px; font-weight: 700; color: #4c3802; margin-top: 2px; }
-    .meta { font-size: 13px; color: #6e6350; margin-bottom: 28px; }
+    .meta { font-size: 13px; color: #6e6350; margin-bottom: 8px; }
     .meta strong { color: #2b2b2b; }
+    .prepared-by { font-size: 13px; color: #6e6350; margin-bottom: 28px; }
     .section { margin-bottom: 22px; }
     .section h2 { font-size: 15px; color: #4c3802; border-left: 4px solid #b89b5e; padding-left: 10px; margin: 0 0 8px; }
     .section-body { font-size: 13.5px; line-height: 1.6; }
     .section-body ul { margin: 4px 0; padding-left: 20px; }
     .section-body li { margin-bottom: 4px; }
     .section-body p { margin: 0 0 8px; }
-    .signatures { display: flex; justify-content: space-between; margin-top: 50px; padding-top: 20px; border-top: 1px solid #ddd; }
-    .sig-block { width: 46%; text-align: center; }
+    .signatures { margin-top: 50px; padding-top: 20px; border-top: 1px solid #ddd; }
+    .sig-block { width: 220px; text-align: center; }
     .sig-block img { height: 50px; margin-bottom: 6px; }
     .sig-line { border-top: 1px solid #2b2b2b; margin-top: 46px; padding-top: 6px; font-weight: 600; font-size: 13px; }
     .sig-role { font-size: 11px; color: #6e6350; }
@@ -98,6 +107,10 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
       <strong>Classroom:</strong> ${escapeHtml(classroomName)} &nbsp;·&nbsp;
       <strong>Term:</strong> ${escapeHtml(termName)} &nbsp;·&nbsp;
       <strong>Generated:</strong> ${escapeHtml(generatedAt)}
+      ${attendanceLine ? ` &nbsp;·&nbsp; ${attendanceLine}` : ""}
+    </div>
+    <div class="prepared-by">
+      <strong>Prepared by:</strong> ${escapeHtml(instructorNames.length ? instructorNames.join(", ") : "—")}
     </div>
 
     ${section("Curriculum Covered", report.curriculum_covered_html)}
@@ -112,19 +125,16 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
         <div class="sig-line">${escapeHtml(branding.signeeName || branding.companyName)}</div>
         <div class="sig-role">Platform Admin — ${escapeHtml(branding.companyName)}</div>
       </div>
-      <div class="sig-block">
-        <div class="sig-line">${escapeHtml(instructorNames.length ? instructorNames.join(", ") : "—")}</div>
-        <div class="sig-role">Class Instructor</div>
-      </div>
     </div>
   </body>
   </html>`;
 }
 
-async function buildFinalReportPdfBuffer({ classroomId, classroomName, termName, report }) {
-  const [branding, instructorNames] = await Promise.all([
+async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, termName, report }) {
+  const [branding, instructorNames, attendance] = await Promise.all([
     getBranding(),
     getClassroomInstructorNames(classroomId),
+    getAttendanceSummary(classroomId, termId),
   ]);
 
   const html = buildHtml({
@@ -134,6 +144,7 @@ async function buildFinalReportPdfBuffer({ classroomId, classroomName, termName,
     generatedAt: new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
     report,
     instructorNames,
+    attendance,
   });
 
   return generatePdf(html, { margin: { top: "0.4in", bottom: "0.4in", left: "0.4in", right: "0.4in" } });
