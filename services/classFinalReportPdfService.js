@@ -8,8 +8,7 @@
 // uses for invoices, rather than inventing a second PDF pipeline.
 const pool = require("../models/db");
 const generatePdf = require("../utils/generatePdf");
-const { getActiveCertificateTemplate } = require("./issueCertificate");
-const { getAttendanceSummary } = require("./attendanceGridService");
+const { getAttendanceSummary, getAttendanceRegister } = require("./attendanceGridService");
 
 function escapeHtml(str) {
   return String(str || "")
@@ -18,22 +17,65 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
-// Admin's signature reuses the same company_info/template-library-backed
-// signature image + signee name the Certificate feature already uses
-// (getActiveCertificateTemplate) — one consistent "official" signature
-// across the platform instead of a second, separately-configured one.
+// Admin's signature comes straight from company_info's own signature columns
+// — the same ones the Company Details page (controllers/companyController.js /
+// views/admin/company.ejs) edits directly — NOT from
+// issueCertificate.js's getActiveCertificateTemplate(), which can be
+// overridden by an active certificate_templates row that has no signature
+// of its own (confirmed live: the platform's active template has
+// signature_url/signee_name both null, which silently blanked this PDF's
+// signature when it went through that lookup instead).
 async function getBranding() {
   const companyRes = await pool.query(
-    "SELECT logo_url, company_name FROM company_info ORDER BY id DESC LIMIT 1"
+    `SELECT logo_url, company_name, certificate_signature_url, certificate_signee_name
+     FROM company_info ORDER BY id DESC LIMIT 1`
   );
-  const certTemplate = await getActiveCertificateTemplate();
   const company = companyRes.rows[0] || {};
   return {
     logoUrl: company.logo_url || "",
     companyName: company.company_name || "JKT Hub",
-    signatureUrl: certTemplate.certificate_signature_url || "",
-    signeeName: certTemplate.certificate_signee_name || "",
+    signatureUrl: company.certificate_signature_url || "",
+    signeeName: company.certificate_signee_name || "",
   };
+}
+
+const SESSION_STATUS_LABELS = {
+  held: "Held",
+  holiday: "Holiday",
+  no_class: "No Class",
+  cancelled: "Cancelled",
+};
+
+function formatSessionDate(date) {
+  return new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function buildAttendanceRegisterHtml(sessionRows) {
+  if (!sessionRows || !sessionRows.length) {
+    return "<p style='color:#999;'>(No attendance sessions have been recorded yet for this classroom and term.)</p>";
+  }
+  const rowsHtml = sessionRows
+    .map((s) => {
+      const statusLabel = SESSION_STATUS_LABELS[s.sessionStatus] || s.sessionStatus;
+      const isHeld = s.sessionStatus === "held";
+      return `<tr>
+        <td>${escapeHtml(formatSessionDate(s.date))}</td>
+        <td>${escapeHtml(String(s.weekNumber))}</td>
+        <td>${escapeHtml(statusLabel)}</td>
+        <td>${isHeld ? s.present : "—"}</td>
+        <td>${isHeld ? s.absent : "—"}</td>
+        <td>${isHeld ? s.late : "—"}</td>
+        <td>${isHeld && s.percent !== null ? s.percent + "%" : "—"}</td>
+      </tr>`;
+    })
+    .join("");
+  return `
+    <table class="register-table">
+      <thead>
+        <tr><th>Date</th><th>Week</th><th>Status</th><th>Present</th><th>Absent</th><th>Late</th><th>Attendance %</th></tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>`;
 }
 
 // The classroom's actual teaching instructor(s) — independent of who
@@ -60,7 +102,7 @@ function section(title, html) {
     </div>`;
 }
 
-function buildHtml({ branding, classroomName, termName, generatedAt, report, instructorNames, attendance }) {
+function buildHtml({ branding, classroomName, termName, generatedAt, report, instructorNames, attendance, attendanceRegister }) {
   const attendanceLine =
     attendance && attendance.sessionsHeld
       ? `<strong>Attendance:</strong> ${attendance.sessionsHeld} session(s) held, ${
@@ -87,6 +129,10 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
     .section-body ul { margin: 4px 0; padding-left: 20px; }
     .section-body li { margin-bottom: 4px; }
     .section-body p { margin: 0 0 8px; }
+    .register-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .register-table th, .register-table td { border: 1px solid #ddd; padding: 5px 8px; text-align: center; }
+    .register-table th { background: #f4f0e6; color: #4c3802; }
+    .register-table td:first-child, .register-table th:first-child { text-align: left; }
     .signatures { margin-top: 50px; padding-top: 20px; border-top: 1px solid #ddd; }
     .sig-block { width: 220px; text-align: center; }
     .sig-block img { height: 50px; margin-bottom: 6px; }
@@ -118,6 +164,7 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
     ${section("Challenges", report.challenges_html)}
     ${section("Suggestions for Next Time", report.suggestions_html)}
     ${section("Final Comments", report.final_comments_html)}
+    ${section("Attendance Register", buildAttendanceRegisterHtml(attendanceRegister))}
 
     <div class="signatures">
       <div class="sig-block">
@@ -131,10 +178,11 @@ function buildHtml({ branding, classroomName, termName, generatedAt, report, ins
 }
 
 async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, termName, report }) {
-  const [branding, instructorNames, attendance] = await Promise.all([
+  const [branding, instructorNames, attendance, attendanceRegister] = await Promise.all([
     getBranding(),
     getClassroomInstructorNames(classroomId),
     getAttendanceSummary(classroomId, termId),
+    getAttendanceRegister(classroomId, termId),
   ]);
 
   const html = buildHtml({
@@ -145,6 +193,7 @@ async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, t
     report,
     instructorNames,
     attendance,
+    attendanceRegister: attendanceRegister.sessionRows,
   });
 
   return generatePdf(html, { margin: { top: "0.4in", bottom: "0.4in", left: "0.4in", right: "0.4in" } });
