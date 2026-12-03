@@ -4336,13 +4336,26 @@ exports.getFinalReportPdf = async (req, res) => {
 // two-step "draft, then confirm" shape real estate PdfService's PDF
 // export already proved out, just with a pause for a human to read the
 // AI's wording before it reaches a real school inbox.
+// A school's admin is primarily resolved via schools.created_by (the
+// same lookup middlewares/auth.js's requireSchoolAdmin uses to decide
+// which school a school_admin account manages) — NOT user_school,
+// which most schools never get a 'school_admin' row in at all (that
+// table is populated for this role only incidentally, e.g. by the
+// admin-created-account flow in adminController.js). Checking both and
+// deduping covers every school admin either path can produce.
 async function getSchoolAdminRecipients(schoolId) {
   const res = await pool.query(
-    `SELECT DISTINCT u.email, u.fullname
-     FROM users2 u
-     JOIN user_school us ON us.user_id = u.id
-     WHERE us.school_id = $1 AND us.role_in_school = 'school_admin' AND us.approved = true
-       AND u.email IS NOT NULL AND u.email <> ''`,
+    `SELECT DISTINCT email, fullname FROM (
+       SELECT u.email, u.fullname
+       FROM schools s JOIN users2 u ON u.id = s.created_by
+       WHERE s.id = $1 AND u.role = 'school_admin'
+         AND u.email IS NOT NULL AND u.email <> ''
+       UNION
+       SELECT u.email, u.fullname
+       FROM user_school us JOIN users2 u ON u.id = us.user_id
+       WHERE us.school_id = $1 AND us.role_in_school = 'school_admin' AND us.approved = true
+         AND u.email IS NOT NULL AND u.email <> ''
+     ) admins`,
     [schoolId]
   );
   return res.rows;
