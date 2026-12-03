@@ -2938,6 +2938,119 @@ exports.saveAttendance = async (req, res) => {
   }
 };
 
+// "Duplicate Attendance" — copies one existing HELD session's per-student
+// statuses into any number of other (week_number, date) slots in one go,
+// for the common case where the same students keep the same status across
+// several sessions (e.g. the whole class was present for weeks 3-6) and
+// re-marking each one by hand in the Take Attendance modal would be
+// needless repetition. Each target is upserted exactly like saveAttendance
+// already does (ON CONFLICT (term_id, classroom_id, date)), so duplicating
+// onto a date that already has a session safely overwrites it rather than
+// erroring or duplicating rows.
+exports.duplicateAttendance = async (req, res) => {
+  const { term_id, classroom_id, source_session_id, targets } = req.body;
+  const userId = req.session.user.id;
+  const schoolId = req.session.activeSchoolId;
+
+  if (!term_id || !classroom_id || !source_session_id) {
+    return res.status(400).json({ success: false, message: "Please select a term, classroom and source session." });
+  }
+  if (!Array.isArray(targets) || !targets.length) {
+    return res.status(400).json({ success: false, message: "Add at least one week/date to duplicate to." });
+  }
+  if (targets.length > 20) {
+    return res.status(400).json({ success: false, message: "Please duplicate to 20 sessions or fewer at a time." });
+  }
+  for (const t of targets) {
+    if (!t || !t.date || !t.week_number) {
+      return res.status(400).json({ success: false, message: "Every target needs a week number and a date." });
+    }
+  }
+
+  try {
+    // Non-admin instructors may only duplicate within a classroom they
+    // actually teach — same role-aware check getTermAttendanceGrid above
+    // already uses, rather than trusting the classroom_id the client sent.
+    if (req.user.role !== "admin") {
+      const owns = await pool.query(
+        `SELECT 1 FROM classroom_instructors WHERE classroom_id = $1 AND instructor_id = $2`,
+        [classroom_id, userId]
+      );
+      if (!owns.rowCount) {
+        return res.status(403).json({ success: false, message: "Not your classroom" });
+      }
+    }
+
+    const sourceRes = await pool.query(
+      `SELECT id, session_status FROM attendance_sessions
+       WHERE id = $1 AND term_id = $2 AND classroom_id = $3`,
+      [source_session_id, term_id, classroom_id]
+    );
+    if (!sourceRes.rowCount) {
+      return res.status(400).json({ success: false, message: "Source session not found for this term/classroom." });
+    }
+    if (sourceRes.rows[0].session_status !== "held") {
+      return res.status(400).json({ success: false, message: "Only a session marked \"Class Held\" has attendance to duplicate." });
+    }
+
+    const sourceRecordsRes = await pool.query(
+      `SELECT student_id, status FROM attendance_records WHERE session_id = $1`,
+      [source_session_id]
+    );
+    if (!sourceRecordsRes.rowCount) {
+      return res.status(400).json({ success: false, message: "The source session has no attendance recorded yet." });
+    }
+    const sourceRecords = sourceRecordsRes.rows;
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+
+      let duplicatedCount = 0;
+      for (const t of targets) {
+        const sessionResult = await client.query(
+          `INSERT INTO attendance_sessions
+           (school_id, term_id, classroom_id, taken_by, date, session_status, note, week_number)
+           VALUES ($1,$2,$3,$4,$5,'held',NULL,$6)
+           ON CONFLICT (term_id, classroom_id, date)
+           DO UPDATE SET
+             taken_by = EXCLUDED.taken_by,
+             session_status = 'held',
+             week_number = EXCLUDED.week_number
+           RETURNING id`,
+          [schoolId, term_id, classroom_id, userId, t.date, t.week_number]
+        );
+        const targetSessionId = sessionResult.rows[0].id;
+
+        await client.query(`DELETE FROM attendance_records WHERE session_id = $1`, [targetSessionId]);
+        for (const r of sourceRecords) {
+          await client.query(
+            `INSERT INTO attendance_records (session_id, student_id, status) VALUES ($1, $2, $3)`,
+            [targetSessionId, r.student_id, r.status]
+          );
+        }
+        duplicatedCount++;
+      }
+
+      await client.query("COMMIT");
+
+      schoolEventNotifier
+        .notifyAttendanceTaken({ classroomId: classroom_id, actorId: userId, date: targets[targets.length - 1].date })
+        .catch((err) => console.error("Attendance notify failed:", err.message));
+
+      res.json({ success: true, duplicatedCount });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error("Duplicate attendance error:", err);
+    res.status(500).json({ success: false, message: "Server error duplicating attendance." });
+  }
+};
+
 exports.getWeeklyAttendanceStats = async (req, res) => {
   const { term_id, classroom_id } = req.query;
 
@@ -3056,17 +3169,18 @@ exports.getAttendanceHistory = async (req, res) => {
 
     const result = await pool.query(
       `
-      SELECT 
+      SELECT
         s.id,
         s.date,
         s.session_status,
+        s.week_number,
         c.name AS classroom,
         u.fullname AS taken_by,
         COUNT(ar.id) AS student_count
 
       FROM attendance_sessions s
 
-      JOIN classroom_instructors ci 
+      JOIN classroom_instructors ci
         ON ci.classroom_id = s.classroom_id
 
       LEFT JOIN classrooms c ON s.classroom_id = c.id
@@ -3078,7 +3192,7 @@ exports.getAttendanceHistory = async (req, res) => {
       AND s.school_id = $3
       ${classroom_id ? "AND s.classroom_id = $4" : ""}
 
-      GROUP BY s.id, c.name, u.fullname
+      GROUP BY s.id, c.name, u.fullname, s.week_number
       ORDER BY s.date DESC
       `,
       classroom_id

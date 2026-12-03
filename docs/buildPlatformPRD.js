@@ -235,6 +235,7 @@ const FEATURE_MODULES = [
         "Edit or delete a session or an individual record; view history and weekly statistics.",
         "Export a session as PDF or a whole term as Excel.",
         "Term Attendance Overview (Instructor, Platform Admin): pick one classroom and term to see every session taken that term at a glance in one grid — a row per student, columns grouped by week, each cell the student's present/absent/late mark (or the session's holiday/no-class/cancelled status), with a running attendance percentage per student.",
+        "Duplicate Attendance (Instructor): copy one existing held session's per-student present/absent/late marks onto any number of other week-number/date slots in a single action, for when the same students will keep the same status across several sessions — avoids re-marking each date by hand in the Take Attendance modal. Each target is created or safely overwritten (never duplicated) if a session already exists for that date.",
         "This same attendance register feeds the Class Reports module's Final Report (see §3.2): real session/attendance figures ground the AI's narrative instead of it ever inventing one.",
       ]},
       { category: "Login Cards", items: [

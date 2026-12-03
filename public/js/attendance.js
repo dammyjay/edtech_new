@@ -298,6 +298,133 @@ async function toggleAttendanceDetails(sessionId) {
   }
 }
 
+async function openDuplicateAttendanceModal() {
+  const classroom_id = document.getElementById("attendanceFilterClassroom").value;
+  if (!classroom_id) {
+    showAlert("Pick a classroom first (in the filter above).", "error");
+    return;
+  }
+
+  document.getElementById("duplicateAttendanceModal").style.display = "flex";
+
+  const rowsContainer = document.getElementById("duplicateTargetRows");
+  rowsContainer.innerHTML = "";
+  addDuplicateTargetRow();
+
+  const sourceSelect = document.getElementById("duplicateSourceSession");
+  sourceSelect.innerHTML = `<option value="">Loading sessions…</option>`;
+
+  const term_id = document.getElementById("attendanceFilterTerm").value;
+  let data;
+  try {
+    const res = await fetch(`/instructor/attendance/history?term_id=${term_id}&classroom_id=${classroom_id}`);
+    data = await res.json();
+  } catch (err) {
+    console.error("Load duplicate-source sessions error:", err);
+    sourceSelect.innerHTML = `<option value="">Failed to load sessions — try again</option>`;
+    return;
+  }
+
+  const heldSessions = (Array.isArray(data) ? data : []).filter((s) => s.session_status === "held");
+  if (!heldSessions.length) {
+    sourceSelect.innerHTML = `<option value="">No held session with attendance yet for this classroom/term</option>`;
+    return;
+  }
+
+  sourceSelect.innerHTML =
+    `<option value="">Select a session…</option>` +
+    heldSessions
+      .map(
+        (s) =>
+          `<option value="${s.id}">${new Date(s.date).toDateString()}${s.week_number ? ` — Week ${s.week_number}` : ""} (${s.student_count} student${s.student_count === "1" ? "" : "s"})</option>`
+      )
+      .join("");
+}
+
+function duplicateTargetRowHtml() {
+  let weekOptions = "";
+  for (let i = 1; i <= 10; i++) weekOptions += `<option value="${i}">Week ${i}</option>`;
+  return `
+    <div class="duplicate-target-row" style="display:flex; gap:8px; align-items:center; margin-bottom:6px;">
+      <select class="jk-select duplicate-target-week" style="flex:1;">${weekOptions}</select>
+      <input type="date" class="jk-select duplicate-target-date" style="flex:1;" />
+      <button type="button" class="jk-modal-close" onclick="removeDuplicateTargetRow(this)" aria-label="Remove" style="position:static;">&times;</button>
+    </div>
+  `;
+}
+
+function addDuplicateTargetRow() {
+  document.getElementById("duplicateTargetRows").insertAdjacentHTML("beforeend", duplicateTargetRowHtml());
+}
+
+function removeDuplicateTargetRow(btn) {
+  const rows = document.querySelectorAll("#duplicateTargetRows .duplicate-target-row");
+  if (rows.length <= 1) {
+    showAlert("At least one week/date is needed.", "error");
+    return;
+  }
+  btn.closest(".duplicate-target-row").remove();
+}
+
+async function submitDuplicateAttendance() {
+  const term_id = document.getElementById("attendanceFilterTerm").value;
+  const classroom_id = document.getElementById("attendanceFilterClassroom").value;
+  const source_session_id = document.getElementById("duplicateSourceSession").value;
+
+  if (!source_session_id) {
+    showAlert("Pick a session to duplicate from.", "error");
+    return;
+  }
+
+  const targets = [];
+  let missingDate = false;
+  document.querySelectorAll("#duplicateTargetRows .duplicate-target-row").forEach((row) => {
+    const week_number = row.querySelector(".duplicate-target-week").value;
+    const date = row.querySelector(".duplicate-target-date").value;
+    if (!date) {
+      missingDate = true;
+      return;
+    }
+    targets.push({ week_number, date });
+  });
+
+  if (missingDate || !targets.length) {
+    showAlert("Give every row a date.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("duplicateAttendanceBtn");
+  const originalLabel = btn ? btn.textContent : null;
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="instructor-spinner small" style="border-color:rgba(255,255,255,0.4); border-top-color:#fff; vertical-align:middle; margin-right:6px;"></span> Duplicating…`;
+  }
+
+  try {
+    const res = await fetch("/instructor/attendance/duplicate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ term_id, classroom_id, source_session_id, targets }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      showAlert(`Duplicated attendance to ${data.duplicatedCount} session(s)!`, "success");
+      closeModal("duplicateAttendanceModal");
+      loadAttendanceHistory();
+    } else {
+      showAlert(data.message || "Error duplicating attendance", "error");
+    }
+  } catch (err) {
+    console.error("Duplicate attendance error:", err);
+    showAlert("Server error duplicating attendance.", "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = originalLabel;
+    }
+  }
+}
+
 function formatStatus(status) {
   if (status === "present") return "✅ Present";
   if (status === "absent") return "❌ Absent";

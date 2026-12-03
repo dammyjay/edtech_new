@@ -90,6 +90,7 @@ router.post("/reminders", express.json(), instructorController.createReminder);
 router.post("/reminders/:id/close", instructorController.closeReminder);
 
 router.post("/attendance/save", instructorController.saveAttendance);
+router.post("/attendance/duplicate", instructorController.duplicateAttendance);
 
 router.get("/attendance/history", instructorController.getAttendanceHistory);
 router.get("/attendance/term-grid", instructorController.getTermAttendanceGrid);
