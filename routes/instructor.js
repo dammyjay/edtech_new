@@ -123,6 +123,7 @@ router.post("/class-reports", ensureInstructorOrAdmin, instructorController.crea
 router.get("/class-reports/:id", ensureInstructorOrAdmin, instructorController.getClassReport);
 router.post("/class-reports/:id/edit", ensureInstructorOrAdmin, instructorController.updateClassReport);
 router.post("/class-reports/:id/delete", ensureInstructorOrAdmin, instructorController.deleteClassReport);
+router.get("/class-reports/:id/pdf", ensureInstructorOrAdmin, instructorController.exportClassReportPdf);
 
 // Final Report — AI-synthesized, editable per (classroom, term),
 // aggregated from classroom_reports. See services/classFinalReportAIService.js.
@@ -132,6 +133,11 @@ router.get("/classrooms/:classroomId/terms/:termId/courses/:courseId/curriculum"
 router.post("/classrooms/:classroomId/terms/:termId/final-report/generate", ensureInstructorOrAdmin, instructorController.generateFinalReport);
 router.post("/classrooms/:classroomId/terms/:termId/final-report/save", ensureInstructorOrAdmin, instructorController.saveFinalReport);
 router.get("/classrooms/:classroomId/terms/:termId/final-report/pdf", ensureInstructorOrAdmin, instructorController.getFinalReportPdf);
+
+// Email Final Report to School — Platform Admin only (checked inside the
+// controller, since this router is shared with the instructor UI).
+router.post("/classrooms/:classroomId/terms/:termId/final-report/email/draft", ensureInstructorOrAdmin, instructorController.generateFinalReportEmailDraft);
+router.post("/classrooms/:classroomId/terms/:termId/final-report/email/send", ensureInstructorOrAdmin, instructorController.sendFinalReportEmail);
 
 // Courses
 router.post(

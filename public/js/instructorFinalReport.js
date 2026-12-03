@@ -90,6 +90,16 @@ async function onFinalReportScopeChange() {
   }
 }
 
+// Click-through from the "every final report at a glance" browsing grid
+// — sets the scope selects to match the clicked card, then opens it
+// exactly as if the instructor had picked that classroom/term by hand.
+async function openExistingFinalReport(classroomId, termId) {
+  document.getElementById("finalReportClassroomSelect").value = classroomId;
+  document.getElementById("finalReportTermSelect").value = termId;
+  await onFinalReportScopeChange();
+  await openFinalReportModal();
+}
+
 async function populateFinalReportCourseSelect(existingCourseId, existingStopLessonId) {
   const { classroomId, termId } = currentFinalReportScope();
   const select = document.getElementById("finalReportCourseSelect");

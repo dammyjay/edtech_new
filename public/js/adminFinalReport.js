@@ -36,10 +36,12 @@ async function onAdminFinalReportScopeChange() {
   const { classroomId, termId } = currentAdminFinalReportScope();
   const btn = document.getElementById("adminFinalReportActionBtn");
   const pdfBtn = document.getElementById("adminFinalReportPdfBtn");
+  const emailBtn = document.getElementById("adminFinalReportEmailBtn");
   const status = document.getElementById("adminFinalReportStatus");
   if (!classroomId || !termId) {
     btn.disabled = true;
     pdfBtn.style.display = "none";
+    emailBtn.style.display = "none";
     status.textContent = "";
     return;
   }
@@ -51,6 +53,7 @@ async function onAdminFinalReportScopeChange() {
       status.textContent = "Couldn't check this classroom/term.";
       btn.disabled = true;
       pdfBtn.style.display = "none";
+      emailBtn.style.display = "none";
       return;
     }
     adminFinalReportHasExisting = !!data.report;
@@ -58,6 +61,7 @@ async function onAdminFinalReportScopeChange() {
       ? '<i class="fa-solid fa-wand-magic-sparkles"></i> View / Regenerate Final Report'
       : '<i class="fa-solid fa-wand-magic-sparkles"></i> Create Final Report';
     pdfBtn.style.display = adminFinalReportHasExisting ? "" : "none";
+    emailBtn.style.display = adminFinalReportHasExisting ? "" : "none";
 
     if (!adminFinalReportHasExisting && data.rawReportCount === 0) {
       btn.disabled = true;
@@ -73,6 +77,7 @@ async function onAdminFinalReportScopeChange() {
     status.textContent = "Server error checking this classroom/term.";
     btn.disabled = true;
     pdfBtn.style.display = "none";
+    emailBtn.style.display = "none";
   }
 }
 
@@ -222,6 +227,7 @@ async function regenerateAdminFinalReport() {
     adminFinalReportHasExisting = true;
     document.getElementById("adminFinalReportRegenerateLabel").textContent = "Regenerate";
     document.getElementById("adminFinalReportPdfBtn").style.display = "";
+    document.getElementById("adminFinalReportEmailBtn").style.display = "";
     showAlert("Final report generated!", "success");
   } catch (err) {
     console.error("Regenerate admin final report error:", err);
@@ -253,6 +259,7 @@ async function saveAdminFinalReportManually() {
     }
     adminFinalReportHasExisting = true;
     document.getElementById("adminFinalReportPdfBtn").style.display = "";
+    document.getElementById("adminFinalReportEmailBtn").style.display = "";
     showAlert("Final report saved!", "success");
   } catch (err) {
     console.error("Save admin final report error:", err);
@@ -267,4 +274,71 @@ function downloadAdminFinalReportPdf() {
   const { classroomId, termId } = currentAdminFinalReportScope();
   if (!classroomId || !termId) return;
   window.open(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/pdf`, "_blank");
+}
+
+// Email Final Report to School — the AI drafts subject+body, shown here
+// for the admin to read/edit before anything actually sends (see the
+// "Send flow" decision in instructorController.js's generateFinalReportEmailDraft/
+// sendFinalReportEmail: a preview step, not a one-click blind send, since
+// this reaches a real school inbox).
+async function openEmailFinalReportModal() {
+  const { classroomId, termId } = currentAdminFinalReportScope();
+  if (!classroomId || !termId) return;
+
+  document.getElementById("emailFinalReportModal").style.display = "flex";
+  document.getElementById("emailFinalReportLoading").style.display = "";
+  document.getElementById("emailFinalReportForm").style.display = "none";
+
+  try {
+    const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/email/draft`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    if (!data.success) {
+      showAlert(data.message || "Couldn't draft the email.", "error");
+      document.getElementById("emailFinalReportModal").style.display = "none";
+      return;
+    }
+    document.getElementById("emailFinalReportRecipients").textContent =
+      data.recipients.map((r) => `${r.fullname} <${r.email}>`).join(", ");
+    document.getElementById("emailFinalReportSubject").value = data.subject;
+    document.getElementById("emailFinalReportBodyField").value = data.bodyHtml;
+    document.getElementById("emailFinalReportLoading").style.display = "none";
+    document.getElementById("emailFinalReportForm").style.display = "";
+  } catch (err) {
+    console.error("Draft final report email error:", err);
+    showAlert("Server error drafting the email.", "error");
+    document.getElementById("emailFinalReportModal").style.display = "none";
+  }
+}
+
+async function sendFinalReportEmailConfirmed() {
+  const { classroomId, termId } = currentAdminFinalReportScope();
+  const subject = document.getElementById("emailFinalReportSubject").value;
+  const bodyHtml = document.getElementById("emailFinalReportBodyField").value;
+  const btn = document.getElementById("emailFinalReportSendBtn");
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = "Sending…";
+
+  try {
+    const res = await fetch(`/instructor/classrooms/${classroomId}/terms/${termId}/final-report/email/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subject, bodyHtml }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      showAlert(data.message || "Couldn't send the email.", "error");
+      return;
+    }
+    showAlert(`Final report emailed to ${data.sentCount} school admin(s)!`, "success");
+    document.getElementById("emailFinalReportModal").style.display = "none";
+  } catch (err) {
+    console.error("Send final report email error:", err);
+    showAlert("Server error sending the email.", "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
 }

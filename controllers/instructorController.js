@@ -22,6 +22,8 @@ const adminReminderService = require("../services/adminReminderService");
 const { computeClassroomTermAnalytics } = require("../services/classroomTermAnalyticsService");
 const lessonTaskService = require("../services/lessonTaskService");
 const { redirectToLogin } = require("../middlewares/auth");
+const sendEmailWithAttachment = require("../utils/sendEmailWithAttachment");
+const classReportPdfService = require("../services/classReportPdfService");
 
 // Thin wrapper over computeClassroomTermAnalytics, scoped to ONE school —
 // mirrors teacherController.js's getTeacherClassroomAnalytics (same shared
@@ -1018,6 +1020,7 @@ exports.loadSection = async (req, res) => {
     let progressDist = { low: 0, mid: 0, high: 0 };
     let selectedClassroomId = null;
     let classReports = [];
+    let classroomFinalReports = [];
     let classroomAnalytics = null;
     // Dashboard "Top Students" — top 3 per classroom, for the active
     // school only (see the section === "dashboard" block below).
@@ -1345,6 +1348,23 @@ exports.loadSection = async (req, res) => {
         const classReportsRes = await pool.query(reportsQuery, reportsParams);
         classReports = classReportsRes.rows;
         selectedClassroomId = reportsClassroomId || selectedClassroomId;
+
+        // Final Report browsing grid — same "every report at a glance,
+        // click to open" convenience admin's School Details page already
+        // has (views/admin/school-details.ejs), scoped to classrooms this
+        // instructor actually teaches rather than a whole school.
+        const finalReportsRes = await pool.query(
+          `SELECT fr.classroom_id, fr.term_id, fr.updated_at,
+                  c.name AS classroom_name, t.name AS term_name
+           FROM classroom_final_reports fr
+           JOIN classrooms c ON c.id = fr.classroom_id
+           JOIN classroom_instructors ci ON ci.classroom_id = c.id
+           LEFT JOIN academic_terms t ON t.id = fr.term_id
+           WHERE ci.instructor_id = $1 AND fr.school_id = $2
+           ORDER BY fr.updated_at DESC`,
+          [instructorId, activeSchoolId]
+        );
+        classroomFinalReports = finalReportsRes.rows;
       }
     }
 
@@ -1480,6 +1500,7 @@ exports.loadSection = async (req, res) => {
       progressDist,
       selectedClassroomId,
       classReports,
+      classroomFinalReports,
       classroomAnalytics,
       lessonTasks,
       taskableCourses,
@@ -3926,6 +3947,57 @@ exports.deleteClassReport = async (req, res) => {
   }
 };
 
+// Branded PDF export for one raw, dated class report — available to both
+// the instructor who teaches the classroom and Platform Admin (role-aware
+// check below, same pattern getTermAttendanceGrid above already uses),
+// unlike getClassReport/updateClassReport/deleteClassReport which are
+// strictly author/ownership-scoped because those mutate or expose the
+// editable draft, not just a read-only export.
+exports.exportClassReportPdf = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user.id;
+
+    const reportRes = await pool.query(
+      `SELECT cr.id, cr.title, cr.content, cr.report_date,
+              c.name AS classroom_name, c.id AS classroom_id, t.name AS term_name,
+              u.fullname AS author_name
+       FROM classroom_reports cr
+       JOIN classrooms c ON c.id = cr.classroom_id
+       JOIN users2 u ON u.id = cr.instructor_id
+       LEFT JOIN academic_terms t ON t.id = cr.term_id
+       WHERE cr.id = $1`,
+      [id]
+    );
+    if (!reportRes.rowCount) {
+      return res.status(404).send("Report not found.");
+    }
+    const report = reportRes.rows[0];
+
+    if (req.user.role !== "admin") {
+      const owns = await pool.query(
+        `SELECT 1 FROM classroom_instructors WHERE classroom_id = $1 AND instructor_id = $2`,
+        [report.classroom_id, userId]
+      );
+      if (!owns.rowCount) {
+        return res.status(403).send("Not authorized to export this report.");
+      }
+    }
+
+    const pdfBuffer = await classReportPdfService.buildClassReportPdfBuffer({ report });
+
+    const filenamePart = (s) => String(s).trim().replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "report";
+    const filename = `class-report-${filenamePart(report.classroom_name)}-${filenamePart(new Date(report.report_date).toISOString().slice(0, 10))}.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error("Export class report PDF error:", err);
+    res.status(500).send("Server error generating the PDF.");
+  }
+};
+
 // =====================================================================
 // FINAL REPORT — one AI-synthesized, editable document per
 // (classroom, term), aggregated from every classroom_reports row in
@@ -4174,40 +4246,67 @@ exports.saveFinalReport = async (req, res) => {
 // the user to Save first), same "download what's persisted" convention
 // every other PDF export in this app already follows (invoices, quiz
 // reports, portfolios).
+// Shared by getFinalReportPdf, generateFinalReportEmailDraft and
+// sendFinalReportEmail — all three need the exact same "load the saved
+// report + classroom/school names + progress table, or explain why not"
+// logic, previously duplicated only in getFinalReportPdf. Returns
+// { error, message } on failure (same shape validateClassroomTermScope
+// uses, so callers can share one `if (loaded.error)` check) or the full
+// export bundle on success.
+async function loadFinalReportForExport(classroomId, termId, userId, role) {
+  const scope = await validateClassroomTermScope(classroomId, termId, userId, role);
+  if (scope.error) return scope;
+
+  const [reportRes, classroomRes, schoolRes] = await Promise.all([
+    pool.query(
+      `SELECT course_id, stopped_lesson_id, curriculum_covered_html, summary_html, challenges_html,
+              suggestions_html, final_comments_html
+       FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
+      [classroomId, termId]
+    ),
+    pool.query("SELECT name FROM classrooms WHERE id = $1", [classroomId]),
+    pool.query("SELECT name FROM schools WHERE id = $1", [scope.schoolId]),
+  ]);
+
+  if (!reportRes.rowCount) {
+    return { error: 404, message: "No final report has been saved for this classroom and term yet." };
+  }
+
+  const classroomName = classroomRes.rows[0]?.name || "Classroom";
+  const schoolName = schoolRes.rows[0]?.name || "School";
+  const savedReport = reportRes.rows[0];
+
+  const [progressTable, attendance] = await Promise.all([
+    classFinalReportProgressService.getStudentProgressTable({
+      classroomId,
+      termId,
+      courseId: savedReport.course_id,
+      stoppedLessonId: savedReport.stopped_lesson_id,
+    }),
+    attendanceGridService.getAttendanceSummary(classroomId, termId),
+  ]);
+
+  return { scope, savedReport, classroomName, schoolName, progressTable, attendance };
+}
+
+function finalReportFilename(schoolName, classroomName, termName) {
+  // Carries the school, classroom and term so a batch of downloaded
+  // reports is tellable apart at a glance — a bare "final-report-100-59.pdf"
+  // meant nothing once more than one was on disk.
+  const filenamePart = (s) =>
+    String(s).trim().replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "report";
+  return `final-report-${filenamePart(schoolName)}-${filenamePart(classroomName)}-${filenamePart(termName)}.pdf`;
+}
+
 exports.getFinalReportPdf = async (req, res) => {
   try {
     const instructorId = req.user.id;
     const classroomId = parseInt(req.params.classroomId, 10);
     const termId = parseInt(req.params.termId, 10);
 
-    const scope = await validateClassroomTermScope(classroomId, termId, instructorId, req.user.role);
-    if (scope.error) return res.status(scope.error).json({ success: false, message: scope.message });
-
-    const [reportRes, classroomRes, schoolRes] = await Promise.all([
-      pool.query(
-        `SELECT course_id, stopped_lesson_id, curriculum_covered_html, summary_html, challenges_html,
-                suggestions_html, final_comments_html
-         FROM classroom_final_reports WHERE classroom_id = $1 AND term_id = $2`,
-        [classroomId, termId]
-      ),
-      pool.query("SELECT name FROM classrooms WHERE id = $1", [classroomId]),
-      pool.query("SELECT name FROM schools WHERE id = $1", [scope.schoolId]),
-    ]);
-
-    if (!reportRes.rowCount) {
-      return res.status(404).send("No final report has been saved for this classroom and term yet.");
-    }
-
-    const classroomName = classroomRes.rows[0]?.name || "Classroom";
-    const schoolName = schoolRes.rows[0]?.name || "School";
-    const savedReport = reportRes.rows[0];
-
-    const progressTable = await classFinalReportProgressService.getStudentProgressTable({
-      classroomId,
-      termId,
-      courseId: savedReport.course_id,
-      stoppedLessonId: savedReport.stopped_lesson_id,
-    });
+    const loaded = await loadFinalReportForExport(classroomId, termId, instructorId, req.user.role);
+    if (loaded.error) return res.status(loaded.error).json({ success: false, message: loaded.message });
+    const { scope, savedReport, classroomName, schoolName, progressTable } = loaded;
 
     const pdfBuffer = await classFinalReportPdfService.buildFinalReportPdfBuffer({
       classroomId,
@@ -4219,19 +4318,119 @@ exports.getFinalReportPdf = async (req, res) => {
       progressTable,
     });
 
-    // Filename carries the school, classroom and term so a batch of
-    // downloaded reports is tellable apart at a glance — a bare
-    // "final-report-100-59.pdf" meant nothing once more than one was on disk.
-    const filenamePart = (s) =>
-      String(s).trim().replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "report";
-    const filename = `final-report-${filenamePart(schoolName)}-${filenamePart(classroomName)}-${filenamePart(scope.term.name)}.pdf`;
-
+    const filename = finalReportFilename(schoolName, classroomName, scope.term.name);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.send(pdfBuffer);
   } catch (err) {
     console.error("Get final report PDF error:", err);
     res.status(500).send("Server error generating the PDF.");
+  }
+};
+
+// =====================================================================
+// EMAIL FINAL REPORT TO SCHOOL — Platform Admin only. The AI drafts a
+// short covering-note body (services/classFinalReportAIService.js); the
+// admin previews/edits it, then sends it with the Final Report PDF
+// attached via the platform's existing Brevo-backed email sender — same
+// two-step "draft, then confirm" shape real estate PdfService's PDF
+// export already proved out, just with a pause for a human to read the
+// AI's wording before it reaches a real school inbox.
+async function getSchoolAdminRecipients(schoolId) {
+  const res = await pool.query(
+    `SELECT DISTINCT u.email, u.fullname
+     FROM users2 u
+     JOIN user_school us ON us.user_id = u.id
+     WHERE us.school_id = $1 AND us.role_in_school = 'school_admin' AND us.approved = true
+       AND u.email IS NOT NULL AND u.email <> ''`,
+    [schoolId]
+  );
+  return res.rows;
+}
+
+exports.generateFinalReportEmailDraft = async (req, res) => {
+  try {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ success: false, message: "Only a platform admin can email a Final Report to a school." });
+    }
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+
+    const loaded = await loadFinalReportForExport(classroomId, termId, req.user.id, req.user.role);
+    if (loaded.error) return res.status(loaded.error).json({ success: false, message: loaded.message });
+    const { scope, savedReport, classroomName, schoolName, progressTable, attendance } = loaded;
+
+    const recipients = await getSchoolAdminRecipients(scope.schoolId);
+    if (!recipients.length) {
+      return res.status(400).json({ success: false, message: "No approved School Admin with an email address was found for this school." });
+    }
+
+    const bodyHtml = await classFinalReportAIService.generateFinalReportEmailBody({
+      schoolName,
+      classroomName,
+      termName: scope.term.name,
+      report: savedReport,
+      attendanceContext: attendance,
+      progressContext: progressTable,
+    });
+
+    res.json({
+      success: true,
+      subject: `${classroomName} Final Report — ${scope.term.name}`,
+      bodyHtml,
+      recipients,
+    });
+  } catch (err) {
+    console.error("Generate final report email draft error:", err);
+    res.status(500).json({ success: false, message: "Server error drafting the email." });
+  }
+};
+
+exports.sendFinalReportEmail = async (req, res) => {
+  try {
+    if (req.user.role !== "admin") {
+      return res.status(403).json({ success: false, message: "Only a platform admin can email a Final Report to a school." });
+    }
+    const classroomId = parseInt(req.params.classroomId, 10);
+    const termId = parseInt(req.params.termId, 10);
+    const { subject, bodyHtml } = req.body;
+    if (!subject || !bodyHtml) {
+      return res.status(400).json({ success: false, message: "Subject and body are required." });
+    }
+
+    const loaded = await loadFinalReportForExport(classroomId, termId, req.user.id, req.user.role);
+    if (loaded.error) return res.status(loaded.error).json({ success: false, message: loaded.message });
+    const { scope, savedReport, classroomName, schoolName, progressTable } = loaded;
+
+    // Recipients are re-resolved server-side rather than trusted from the
+    // client, so the preview step can never be used to redirect the send
+    // to an arbitrary address.
+    const recipients = await getSchoolAdminRecipients(scope.schoolId);
+    if (!recipients.length) {
+      return res.status(400).json({ success: false, message: "No approved School Admin with an email address was found for this school." });
+    }
+
+    const pdfBuffer = await classFinalReportPdfService.buildFinalReportPdfBuffer({
+      classroomId,
+      termId,
+      classroomName,
+      schoolName,
+      termName: scope.term.name,
+      report: savedReport,
+      progressTable,
+    });
+    const filename = finalReportFilename(schoolName, classroomName, scope.term.name);
+
+    // sendEmailWithAttachment only accepts one "to" address (it wraps it
+    // directly as `to: [{email: to}]`, not an array) — every other
+    // recipient goes on bcc, which that function already maps correctly.
+    const [primaryEmail, ...restEmails] = recipients.map((r) => r.email);
+    await sendEmailWithAttachment(primaryEmail, subject, bodyHtml, filename, pdfBuffer, restEmails);
+
+    res.json({ success: true, sentCount: recipients.length });
+  } catch (err) {
+    console.error("Send final report email error:", err);
+    res.status(500).json({ success: false, message: "Server error sending the email." });
   }
 };
 

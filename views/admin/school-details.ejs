@@ -637,7 +637,42 @@
     <button id="adminFinalReportPdfBtn" class="jk-btn-outline" style="display:none;" onclick="downloadAdminFinalReportPdf()">
       <i class="fa-solid fa-file-pdf"></i> Export PDF
     </button>
+    <button id="adminFinalReportEmailBtn" class="jk-btn-outline" style="display:none;" onclick="openEmailFinalReportModal()">
+      <i class="fa-solid fa-paper-plane"></i> Email to School
+    </button>
     <span id="adminFinalReportStatus" style="font-size:12.5px; color:#8A7B55;"></span>
+  </div>
+
+  <!-- Email Final Report to School — AI drafts the body, admin previews/
+       edits it, then confirms the send (see controllers/instructorController.js's
+       generateFinalReportEmailDraft/sendFinalReportEmail). -->
+  <div id="emailFinalReportModal" class="jk-modal-overlay" style="display:none;">
+    <div class="jk-modal jk-modal--wide">
+      <div class="jk-modal-head">
+        <h4><i class="fa-solid fa-paper-plane"></i> Email Final Report to School</h4>
+        <button class="jk-modal-close" onclick="document.getElementById('emailFinalReportModal').style.display='none'" aria-label="Close">&times;</button>
+      </div>
+      <div class="jk-modal-body">
+        <div id="emailFinalReportLoading" style="padding:20px 0; text-align:center; color:#8A7B55;">Drafting the email…</div>
+        <div id="emailFinalReportForm" style="display:none;">
+          <label style="font-weight:600; font-size:13px;">To</label>
+          <p id="emailFinalReportRecipients" style="font-size:13px; color:#6E6350; margin:4px 0 12px;"></p>
+
+          <label style="font-weight:600; font-size:13px;">Subject</label>
+          <input type="text" id="emailFinalReportSubject" class="jk-select" style="width:100%; margin-bottom:12px;" />
+
+          <label style="font-weight:600; font-size:13px;">Body</label>
+          <textarea id="emailFinalReportBodyField" rows="10" style="width:100%;"></textarea>
+
+          <div style="display:flex; gap:10px; margin-top:16px;">
+            <button id="emailFinalReportSendBtn" class="jk-btn-dark" onclick="sendFinalReportEmailConfirmed()">
+              <i class="fa-solid fa-paper-plane"></i> Send
+            </button>
+            <button class="jk-btn-outline" onclick="document.getElementById('emailFinalReportModal').style.display='none'">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <% if (!classroomFinalReports || classroomFinalReports.length === 0) { %>
@@ -707,7 +742,12 @@
             <i class="fa-solid fa-school"></i> <%= r.classroom_name %>
             <% if (r.term_name) { %>&nbsp;·&nbsp;<%= r.term_name %><% } %>
           </p>
-          <p style="font-size:12px; color:#8A7B55;"><%= new Date(r.report_date).toLocaleDateString() %></p>
+          <p style="font-size:12px; color:#8A7B55; display:flex; align-items:center; justify-content:space-between;">
+            <span><%= new Date(r.report_date).toLocaleDateString() %></span>
+            <button class="jk-btn-outline-sm" onclick="event.stopPropagation(); window.open('/instructor/class-reports/<%= r.id %>/pdf', '_blank')">
+              <i class="fa-solid fa-file-pdf"></i> PDF
+            </button>
+          </p>
         </div>
         <div id="classroomReportData-<%= r.id %>" hidden><%- r.content %></div>
       <% }) %>

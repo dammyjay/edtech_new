@@ -288,4 +288,4 @@ async function buildFinalReportPdfBuffer({ classroomId, termId, classroomName, s
   return generatePdf(html, { margin: { top: "0.4in", bottom: "0.4in", left: "0.4in", right: "0.4in" } });
 }
 
-module.exports = { buildFinalReportPdfBuffer };
+module.exports = { buildFinalReportPdfBuffer, getBranding };

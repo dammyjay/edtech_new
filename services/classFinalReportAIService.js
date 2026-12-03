@@ -172,4 +172,44 @@ Return ONLY JSON in this exact shape, with no other text:
   return parseJsonResponse(result, fallbackFrom(current));
 }
 
-module.exports = { generateFinalReportSections };
+// Used by the Platform Admin's "Email Final Report to School" action
+// (controllers/instructorController.js) — a short, warm covering note for
+// the PDF attachment, not a restatement of the whole report (the PDF
+// itself has that). Plain HTML <p> paragraphs, same convention as the
+// five report sections, and grounded only in the report's own saved
+// content plus the real attendance/progress figures already computed
+// elsewhere — never invented numbers.
+async function generateFinalReportEmailBody({ schoolName, classroomName, termName, report, attendanceContext, progressContext }) {
+  const attendanceText = formatAttendanceContext(attendanceContext);
+  const progressText = formatProgressContext(progressContext);
+
+  const prompt = `
+Write a short, warm, professional email body for a school's administration, sent by the training platform's team, enclosing that classroom's Final Term Report as a PDF attachment.
+
+SCHOOL: ${schoolName}
+CLASSROOM: ${classroomName}
+TERM: ${termName}
+
+THE FINAL REPORT'S OWN CONTENT (the factual basis — summarize/highlight from this, don't repeat it in full):
+Summary: ${stripHtml(report.summary_html)}
+Challenges: ${stripHtml(report.challenges_html)}
+Suggestions for next time: ${stripHtml(report.suggestions_html)}
+
+ATTENDANCE THIS TERM (ground truth — never invent or round these differently):
+${attendanceText}
+
+ACADEMIC PERFORMANCE THIS TERM (ground truth — never invent or round these differently):
+${progressText}
+
+Write 3-4 short paragraphs: a warm opening naming the classroom and term, a brief highlight of how the term went (referencing real attendance/performance figures when they exist), one specific point worth the school's attention (a challenge or a suggestion from the report, if any are substantive), and a closing line pointing them to the attached PDF for the full report. Keep it concise and professional — a covering note, not the report itself.
+
+Output plain HTML paragraphs only (<p> tags), no markdown, no subject line, no signature block (one is appended separately).
+
+Return ONLY the HTML, no other text, no JSON.
+`;
+
+  const result = await askTutor({ question: prompt, maxTokens: 700 });
+  return result && result.trim() ? result.trim() : `<p>Please find attached the Final Report for ${classroomName} (${termName}).</p>`;
+}
+
+module.exports = { generateFinalReportSections, generateFinalReportEmailBody };
