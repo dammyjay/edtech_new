@@ -7322,28 +7322,21 @@ exports.addPayment = async (req, res) => {
       [school_id, quote_id, amountValue],
     );
 
-    // 2. Get updated total paid
-    const paidRes = await pool.query(
-      `SELECT COALESCE(SUM(amount), 0) AS total_paid
-       FROM school_payments
-       WHERE quote_id = $1`,
-      [quote_id],
-    );
+    // 2/3/4. Recompute the quote's total against the CURRENT billed
+    // student count (not quotes.total_amount, which can go stale —
+    // e.g. a student later marked exempt_from_billing or removed from
+    // the term after the quote was first priced). Comparing a new
+    // payment against a stale, too-high total could leave a bill
+    // that's actually now fully paid stuck showing "Part Payment"
+    // forever, since nothing else ever re-derives status afterward.
+    // recalcAndPersistQuoteTotal also persists total_students/
+    // total_amount/balance and returns totalPaid freshly summed from
+    // school_payments, which already includes the row just inserted.
+    const calc = await recalcAndPersistQuoteTotal(quote_id);
+    const totalPaid = calc.totalPaid;
+    const totalAmount = calc.totalAmount;
 
-    const totalPaid = Number(paidRes.rows[0].total_paid);
-
-    // 3. Get quote total
-    const quoteRes = await pool.query(
-      `SELECT total_amount FROM quotes WHERE id = $1`,
-      [quote_id],
-    );
-
-    const totalAmount = Number(quoteRes.rows[0].total_amount);
-
-    // 4. Calculate balance
-    const balance = totalAmount - totalPaid;
     let status = "unpaid";
-
     if (totalPaid <= 0) {
       status = "unpaid";
     } else if (totalPaid < totalAmount) {
@@ -7352,13 +7345,7 @@ exports.addPayment = async (req, res) => {
       status = "paid";
     }
 
-    // ✅ 6. SAVE EVERYTHING INTO QUOTES
-    await pool.query(
-      `UPDATE quotes 
-       SET total_paid = $1, balance = $2, status = $3
-       WHERE id = $4`,
-      [totalPaid, balance, status, quote_id],
-    );
+    await pool.query(`UPDATE quotes SET status = $1 WHERE id = $2`, [status, quote_id]);
 
     res.redirect("/admin/quotes");
   } catch (err) {
