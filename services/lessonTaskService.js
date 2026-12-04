@@ -224,7 +224,12 @@ async function getPendingTasksForSchool(schoolId, upcomingClassDate) {
      FROM classroom_lesson_tasks t
      JOIN classrooms c ON c.id = t.classroom_id
      WHERE c.school_id = $1
-       AND (t.last_reminder_sent_for_date IS NULL OR t.last_reminder_sent_for_date <> $2)`,
+       AND c.archived_at IS NULL
+       AND (t.last_reminder_sent_for_date IS NULL OR t.last_reminder_sent_for_date <> $2)
+       AND NOT EXISTS (
+         SELECT 1 FROM academic_terms at
+         WHERE at.school_id = c.school_id AND at.is_active = true AND at.archived_at IS NULL AND at.is_ended = true
+       )`,
     [schoolId, upcomingClassDate]
   );
 

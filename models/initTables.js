@@ -1432,6 +1432,7 @@ async function createTables() {
       ALTER TABLE academic_terms ADD COLUMN IF NOT EXISTS report_generation_total INTEGER DEFAULT 0;
       ALTER TABLE academic_terms ADD COLUMN IF NOT EXISTS report_generation_completed INTEGER DEFAULT 0;
       ALTER TABLE academic_terms ADD COLUMN IF NOT EXISTS report_generation_errors TEXT[] DEFAULT '{}';
+      ALTER TABLE academic_terms ADD COLUMN IF NOT EXISTS report_generation_ready_names TEXT[] DEFAULT '{}';
     `)
 
         await pool.query(`

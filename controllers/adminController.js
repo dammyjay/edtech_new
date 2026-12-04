@@ -6241,6 +6241,7 @@ exports.getSchoolDetails = async (req, res) => {
         t.report_generation_status,
         t.report_generation_total,
         t.report_generation_completed,
+        t.report_generation_ready_names,
         COUNT(ts.student_id) AS student_count
       FROM academic_terms t
       LEFT JOIN student_term_enrollments ts ON ts.term_id = t.id
@@ -11346,22 +11347,39 @@ async function runEndTermJob(termId, schoolId, userId) {
        SET report_generation_status = 'in_progress',
            report_generation_total = $1,
            report_generation_completed = 0,
-           report_generation_errors = '{}'
+           report_generation_errors = '{}',
+           report_generation_ready_names = '{}'
        WHERE id = $2`,
       [total, termId],
     );
 
     const errors = [];
     let completed = 0;
-    const bumpProgress = async () => {
+    // `label` is only passed once a report actually generated
+    // successfully — the admin UI's "ready so far" list is meant to show
+    // what's actually ready to view, not items that failed (those still
+    // count toward `completed`/progress via the errors array above, just
+    // not toward this list).
+    const bumpProgress = async (label) => {
       completed += 1;
-      await pool.query(
-        `UPDATE academic_terms SET report_generation_completed = $1 WHERE id = $2`,
-        [completed, termId],
-      );
+      if (label) {
+        await pool.query(
+          `UPDATE academic_terms
+           SET report_generation_completed = $1,
+               report_generation_ready_names = array_append(report_generation_ready_names, $2)
+           WHERE id = $3`,
+          [completed, label, termId],
+        );
+      } else {
+        await pool.query(
+          `UPDATE academic_terms SET report_generation_completed = $1 WHERE id = $2`,
+          [completed, termId],
+        );
+      }
     };
 
     for (const classroom of classroomsRes.rows) {
+      let classReportLabel = null;
       try {
         const classReport = await generateClassReport(schoolId, classroom.id, termId);
         await saveReport({
@@ -11373,18 +11391,23 @@ async function runEndTermJob(termId, schoolId, userId) {
           filename: path.basename(classReport.pdf),
           generatedByUserId: userId,
         });
+        classReportLabel = `${classroom.name} — Class Report`;
       } catch (err) {
         console.error(`endTerm: failed to generate class report for classroom ${classroom.id}:`, err);
         errors.push(`Classroom "${classroom.name}": ${err.message}`);
       }
-      await bumpProgress();
+      await bumpProgress(classReportLabel);
 
       const studentsRes = await pool.query(
-        `SELECT student_id FROM student_term_enrollments WHERE term_id = $1 AND classroom_id = $2`,
+        `SELECT ste.student_id, u.fullname
+         FROM student_term_enrollments ste
+         JOIN users2 u ON u.id = ste.student_id
+         WHERE ste.term_id = $1 AND ste.classroom_id = $2`,
         [termId, classroom.id],
       );
 
-      for (const { student_id: studentId } of studentsRes.rows) {
+      for (const { student_id: studentId, fullname } of studentsRes.rows) {
+        let studentLabel = null;
         try {
           const studentReport = await generateStudentReport(schoolId, classroom.id, termId, studentId);
           await saveReport({
@@ -11396,11 +11419,12 @@ async function runEndTermJob(termId, schoolId, userId) {
             filename: path.basename(studentReport.pdf),
             generatedByUserId: userId,
           });
+          studentLabel = fullname;
         } catch (err) {
           console.error(`endTerm: failed to generate student report for student ${studentId}:`, err);
           errors.push(`Student ID ${studentId}: ${err.message}`);
         }
-        await bumpProgress();
+        await bumpProgress(studentLabel);
       }
     }
 
@@ -11461,6 +11485,7 @@ exports.getEndTermStatus = async (req, res) => {
     const result = await pool.query(
       `SELECT report_generation_status AS status, report_generation_total AS total,
               report_generation_completed AS completed, report_generation_errors AS errors,
+              report_generation_ready_names AS "readyNames",
               is_ended, ended_at
        FROM academic_terms WHERE id = $1`,
       [termId],
