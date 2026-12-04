@@ -501,9 +501,11 @@ const FEATURE_MODULES = [
       { category: "Notifications", items: [
         "Shared notifier delivers every event as an in-app notification plus a browser push; important types (link requests, at-risk alerts, wallet receipts) also send email.",
         "Notification centre with unread count and mark-as-read/mark-all-read; dead push subscriptions are cleaned up automatically.",
+        "AI Companion: a proactive, AI-written congratulations/nudge lands in the student's own notification bell at genuinely exciting moments — a badge earned, an exceptional (90%+) quiz score, or a streak milestone/about-to-lapse — rather than only responding when a student asks the tutor something. Throttled per moment type (at most one of each kind every 12 hours per student) so different real milestones on the same day can all still reach the student, while repeats of the same kind of event don't spam them.",
       ]},
       { category: "Scheduled Nudges", items: [
         "Daily lesson reminders, periodic assignment reminders, spaced-review nudges, weekly leaderboard coin awards, weekly parent digest and at-risk alerts, monthly/yearly analytics reports, and a minute-by-minute newsletter send queue.",
+        "Daily AI Companion streak check (8pm): celebrates hitting a streak milestone (3/7/14/30/60/100 days) and nudges a student whose streak is about to lapse today.",
       ]},
     ],
   },

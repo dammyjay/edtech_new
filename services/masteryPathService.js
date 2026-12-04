@@ -14,6 +14,7 @@
 const pool = require("../models/db");
 const { askTutor } = require("../utils/ai");
 const { notifyUser } = require("../utils/notify");
+const { sendCompanionMessage } = require("./aiCompanionDispatcher");
 
 // Matches the existing at-risk convention already used for the teacher
 // analytics/report pipeline (services/classroomTermAnalyticsService.js:
@@ -139,6 +140,16 @@ async function generateMasterySignal({ studentId, lessonId, source, sourceId, sc
 
   if (signalType === "remedial" && isNewSignal) {
     notifyTeachers(studentId, lessonId, lessonTitle, score);
+  }
+
+  // AI Companion: an exceptional score is exactly the kind of moment it
+  // should celebrate — reuse the stretch-challenge message already
+  // generated above instead of a second AI call for the same event.
+  if (signalType === "bonus" && isNewSignal) {
+    sendCompanionMessage(studentId, "quiz_bonus", null, {
+      title: "🌟 Great job!",
+      message,
+    }).catch((err) => console.error("Quiz bonus AI Companion message failed:", err.message));
   }
 
   return { id: signalId, signalType, message };

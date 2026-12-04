@@ -4,6 +4,7 @@
 const pool = require("../models/db");
 const { awardCoins } = require("./coinService");
 const { notifyPortfolioUpdate } = require("./portfolioUpdateNotifier");
+const { sendCompanionMessage } = require("./aiCompanionDispatcher");
 
 async function checkAndCompleteModule(studentId, moduleId) {
   try {
@@ -94,6 +95,11 @@ async function checkAndCompleteModule(studentId, moduleId) {
     // parent/school-admin/platform-admins — see services/portfolioUpdateNotifier.js.
     notifyPortfolioUpdate(studentId, { kind: "badge", title: badgeName }).catch((err) =>
       console.error("Badge portfolio-update notify failed:", err.message)
+    );
+    // AI Companion: a short, upbeat, AI-written congratulations in the
+    // student's own notification bell — see services/aiCompanionService.js.
+    sendCompanionMessage(studentId, "badge", { badgeName }).catch((err) =>
+      console.error("Badge AI Companion message failed:", err.message)
     );
 
     return {
