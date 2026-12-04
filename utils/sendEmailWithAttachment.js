@@ -28,8 +28,6 @@ async function sendEmailWithAttachment(
 
       to: [{ email: to }],
 
-      bcc: bcc.map(email => ({ email })),
-
       subject,
 
       htmlContent,
@@ -41,6 +39,13 @@ async function sendEmailWithAttachment(
         },
       ],
     };
+
+    // Brevo's API rejects an empty bcc array outright ("bcc is missing")
+    // rather than treating it as "no bcc" — only include the key when
+    // there's actually someone to put in it.
+    if (bcc && bcc.length > 0) {
+      sendSmtpEmail.bcc = bcc.map(email => ({ email }));
+    }
 
     const data = await apiInstance.sendTransacEmail(sendSmtpEmail);
 
@@ -79,8 +84,6 @@ async function sendEmailWithAttachments(to, subject, htmlContent, attachments, b
 
       to: [{ email: to }],
 
-      bcc: bcc.map(email => ({ email })),
-
       subject,
 
       htmlContent,
@@ -90,6 +93,10 @@ async function sendEmailWithAttachments(to, subject, htmlContent, attachments, b
         content: Buffer.from(a.buffer).toString("base64"),
       })),
     };
+
+    if (bcc && bcc.length > 0) {
+      sendSmtpEmail.bcc = bcc.map(email => ({ email }));
+    }
 
     const data = await apiInstance.sendTransacEmail(sendSmtpEmail);
 
