@@ -3686,14 +3686,19 @@ document.addEventListener("DOMContentLoaded", () => {
   // and polls for progress instead of holding one request open for
   // however long every classroom + student report takes to render.
   async function endTerm(event, termId, alreadyEnded) {
+    // Captured synchronously, before any await — the browser resets
+    // event.currentTarget to null as soon as the click event finishes
+    // dispatching (i.e. immediately, well before the confirm popup is
+    // even answered), so reading it after an await silently throws and
+    // the whole function dies with no visible feedback at all.
+    const btn = event.currentTarget;
+    const originalHTML = btn.innerHTML;
+
     const message = alreadyEnded
       ? "This term was already marked ended. Regenerate every class and student report for it? This can take a while for a school with many classrooms."
       : "Mark this term ended? This generates a full-class report and an individual report for every enrolled student, and makes them all visible to the school admin. This can take a while for a school with many classrooms.";
 
     if (!(await showConfirm(message))) return;
-
-    const btn = event.currentTarget;
-    const originalHTML = btn.innerHTML;
 
     try {
       const res = await fetch(`/admin/terms/${termId}/end`, { method: "POST" });
