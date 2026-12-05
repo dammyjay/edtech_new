@@ -31,16 +31,36 @@ const ROLE_SUGGESTIONS = {
     { label: "Shop", url: "/student/dashboard?section=shop" },
     { label: "Leaderboard", url: "/student/dashboard?section=leaderboard" },
   ],
+  // Parent genuinely has only one addressable destination without
+  // already knowing a specific child/quiz/assignment id — every other
+  // parent route takes a :childId or similar, confirmed by reading
+  // routes/userRoutes.js, not assumed.
   parent: [{ label: "Open Dashboard", url: "/parent/dashboard" }],
-  teacher: [{ label: "Open Dashboard", url: "/teacher/dashboard" }],
-  instructor: [{ label: "Open Dashboard", url: "/instructor/dashboard" }],
+  teacher: [
+    { label: "Open Dashboard", url: "/teacher/dashboard" },
+    { label: "Grading Queue", url: "/teacher/grading" },
+  ],
+  instructor: [
+    { label: "Open Dashboard", url: "/instructor/dashboard" },
+    { label: "Students", url: "/instructor/students" },
+    { label: "Reports", url: "/instructor/reports" },
+    { label: "Grading Queue", url: "/instructor/grading" },
+  ],
   school_admin: [
-    { label: "Pending Approvals", url: "/school-admin/dashboard?section=approvals" },
-    { label: "Classrooms", url: "/school-admin/dashboard?section=classrooms" },
+    { label: "Classrooms", url: "/school-admin/classrooms" },
+    { label: "Terms", url: "/school-admin/terms" },
+    { label: "Quotes", url: "/school-admin/quotes" },
+    { label: "Term Analytics", url: "/school-admin/term-analytics" },
   ],
   admin: [
     { label: "Schools Overview", url: "/admin/schools" },
     { label: "Reminders", url: "/admin/reminders" },
+    { label: "Students", url: "/admin/students" },
+    { label: "Quotes", url: "/admin/quotes" },
+    { label: "Pricing Plans", url: "/admin/pricing-plans" },
+    { label: "Newsletters", url: "/admin/newsletters" },
+    { label: "FAQs", url: "/admin/faqs" },
+    { label: "Analytics", url: "/admin/analytics" },
   ],
 };
 
