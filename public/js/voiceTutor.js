@@ -42,10 +42,45 @@
       .trim();
   }
 
+  // --- Voice selection ---------------------------------------------
+  // getVoices() is often empty until the browser asynchronously
+  // populates its voice list (same quirk already handled elsewhere in
+  // this codebase for Blockly's "Text to Speech" blocks,
+  // public/labs/js/blockly/engine.js). onVoicesReady fires immediately
+  // if voices are already available, and again once they load.
+  function getAvailableVoices() {
+    return isSpeechSynthesisSupported() ? window.speechSynthesis.getVoices() : [];
+  }
+
+  function onVoicesReady(callback) {
+    if (!isSpeechSynthesisSupported()) return;
+    const existing = getAvailableVoices();
+    if (existing.length) callback(existing);
+    window.speechSynthesis.addEventListener("voiceschanged", () => callback(getAvailableVoices()));
+  }
+
+  const VOICE_PREF_KEY = "aiVoiceURI";
+  function getPreferredVoiceURI() {
+    try {
+      return localStorage.getItem(VOICE_PREF_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+  function setPreferredVoiceURI(voiceURI) {
+    try {
+      localStorage.setItem(VOICE_PREF_KEY, voiceURI || "");
+    } catch {
+      /* ignore */
+    }
+  }
+
   // Same utterance config as views/student/dashboard.ejs's existing
   // speakText (lang/rate/pitch, cancel-before-speak) — that function
-  // stays as-is for the dashboard's own call sites; this is for the lab
-  // tutor, which has no local equivalent to call.
+  // stays as-is for its own quiz-review call site; every tutor-chat
+  // response (greeting, voice-assistant fallback, per-message playback)
+  // goes through this one instead, so the chosen voice preference
+  // applies everywhere consistently.
   // opts.onend (optional) fires once speech playback actually finishes —
   // used to auto-start listening right after a spoken greeting, so a
   // user can just start talking instead of having to click the mic.
@@ -59,8 +94,66 @@
     utterance.lang = (opts && opts.lang) || "en-US";
     utterance.rate = (opts && opts.rate) || 1;
     utterance.pitch = (opts && opts.pitch) || 1.5;
+
+    const preferredURI = getPreferredVoiceURI();
+    if (preferredURI) {
+      const voice = getAvailableVoices().find((v) => v.voiceURI === preferredURI);
+      if (voice) utterance.voice = voice;
+    }
+
     if (opts && opts.onend) utterance.onend = opts.onend;
     window.speechSynthesis.speak(utterance);
+  }
+
+  // Drives one 🔊 button through idle -> playing -> paused -> playing...
+  // states for a SPECIFIC piece of text (one per chat message), using
+  // real pause()/resume() (not re-synthesizing) so playback picks up
+  // where it left off. Clicking a different message's button stops
+  // whatever else is playing first — only one utterance plays at a
+  // time, same as speak() already assumes everywhere else.
+  function attachVoiceButton(btn, getText) {
+    if (!isSpeechSynthesisSupported()) {
+      btn.style.display = "none";
+      return;
+    }
+    btn.classList.add("ai-voice-btn");
+    btn.dataset.state = "idle";
+
+    btn.onclick = () => {
+      const state = btn.dataset.state;
+
+      if (state === "playing") {
+        window.speechSynthesis.pause();
+        btn.textContent = "▶️";
+        btn.dataset.state = "paused";
+        return;
+      }
+      if (state === "paused") {
+        window.speechSynthesis.resume();
+        btn.textContent = "⏸️";
+        btn.dataset.state = "playing";
+        return;
+      }
+
+      // idle -> start playing this message; reset every other message's
+      // button back to idle first, since starting a new utterance
+      // always cancels whatever was playing.
+      document.querySelectorAll(".ai-voice-btn").forEach((other) => {
+        if (other !== btn) {
+          other.textContent = "🔊";
+          other.dataset.state = "idle";
+        }
+      });
+
+      btn.textContent = "⏸️";
+      btn.dataset.state = "playing";
+      speak(getText(), {
+        onend: () => {
+          btn.textContent = "🔊";
+          btn.dataset.state = "idle";
+        },
+      });
+    };
   }
 
   // One-shot listen: press, speak, auto-stops on the first final result.
@@ -107,5 +200,10 @@
     stripMarkdownForSpeech,
     speak,
     startListening,
+    getAvailableVoices,
+    onVoicesReady,
+    getPreferredVoiceURI,
+    setPreferredVoiceURI,
+    attachVoiceButton,
   };
 })();

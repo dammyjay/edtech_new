@@ -35,6 +35,7 @@
       <div class="ai-tutor-header">
         <span>${title}</span>
         <div class="ai-controls">
+          <select id="labAiVoiceSelect" class="ai-voice-select" title="Choose a voice" style="display:none; font-size:11px; max-width:100px;"></select>
           <button type="button" id="labAiAutoRead" class="ai-circle-btn" title="Read answers aloud" style="display:none;">🔊</button>
           <button type="button" id="labAiFullscreen" class="ai-circle-btn" title="Fullscreen">⛶</button>
           <button type="button" id="labAiToggle" class="ai-circle-btn" title="Minimize">–</button>
@@ -69,6 +70,7 @@
     const fullscreenBtn = wrap.querySelector("#labAiFullscreen");
     const micBtn = wrap.querySelector("#labAiMic");
     const autoReadBtn = wrap.querySelector("#labAiAutoRead");
+    const voiceSelect = wrap.querySelector("#labAiVoiceSelect");
 
     // Voice I/O — same shared helper and localStorage key convention as
     // views/student/dashboard.ejs's lesson tutor (public/js/voiceTutor.js).
@@ -89,6 +91,20 @@
         renderAutoReadBtn();
         if (!autoReadOn) window.speechSynthesis.cancel();
       };
+
+      // Voice picker — filtered to English voices since every utterance's
+      // lang is fixed to en-US; shares the same localStorage preference
+      // key as the dashboard's lesson tutor (public/js/voiceTutor.js),
+      // so picking a voice here also applies there and vice versa.
+      voiceSelect.style.display = "";
+      VoiceTutor.onVoicesReady((voices) => {
+        const englishVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+        const preferred = VoiceTutor.getPreferredVoiceURI();
+        voiceSelect.innerHTML = englishVoices
+          .map((v) => `<option value="${v.voiceURI}" ${v.voiceURI === preferred ? "selected" : ""}>${v.name}</option>`)
+          .join("");
+      });
+      voiceSelect.onchange = () => VoiceTutor.setPreferredVoiceURI(voiceSelect.value);
     }
 
     if (window.VoiceTutor && VoiceTutor.isSpeechRecognitionSupported()) {
@@ -111,10 +127,22 @@
       };
     }
 
-    function pushMsg(html, who) {
+    // `rawTextForSpeech` (bot messages only) adds a small 🔊 button driven
+    // by VoiceTutor.attachVoiceButton, letting this specific message be
+    // played/paused/stopped independently of any other.
+    function pushMsg(html, who, rawTextForSpeech) {
       const msg = document.createElement("div");
       msg.className = "ai-msg " + who;
       msg.innerHTML = html;
+      if (who === "bot" && rawTextForSpeech && window.VoiceTutor && VoiceTutor.isSpeechSynthesisSupported()) {
+        const voiceBtn = document.createElement("button");
+        voiceBtn.type = "button";
+        voiceBtn.textContent = "🔊";
+        voiceBtn.title = "Play this response";
+        voiceBtn.style.cssText = "margin-left:6px; border:none; background:none; cursor:pointer; font-size:14px; vertical-align:middle;";
+        VoiceTutor.attachVoiceButton(voiceBtn, () => VoiceTutor.stripMarkdownForSpeech(rawTextForSpeech));
+        msg.appendChild(voiceBtn);
+      }
       messages.appendChild(msg);
       messages.scrollTop = messages.scrollHeight;
       return msg;
@@ -147,9 +175,13 @@
         thinking.remove();
 
         if (data.ok) {
-          pushMsg(renderMarkdown(data.answer), "bot");
-          if (autoReadOn && window.VoiceTutor) {
-            VoiceTutor.speak(VoiceTutor.stripMarkdownForSpeech(data.answer));
+          const botMsgEl = pushMsg(renderMarkdown(data.answer), "bot", data.answer);
+          // Auto-read == automatically "click" this message's own voice
+          // button, so manual playback and auto-read share one code path
+          // and one visual state instead of two separate ones.
+          if (autoReadOn) {
+            const voiceBtn = botMsgEl.querySelector(".ai-voice-btn");
+            if (voiceBtn) voiceBtn.click();
           }
           if (data.coinsSpent && typeof window.showToast === "function") {
             window.showToast(`💰 -${data.coinsSpent} coins — extra question`, "info");

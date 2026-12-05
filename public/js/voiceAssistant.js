@@ -138,9 +138,14 @@
   }
 
   async function handleCommand(transcript) {
-    const ctx = window.__assistantContext || { suggestions: [], role: null };
+    // Matching reaches against the COMPREHENSIVE per-role destination
+    // list (every verified-real page, not just the small greeting-popup
+    // list) — "go to any page" means checking against everywhere the
+    // user can actually go, not a handful of highlights.
+    const ctx = window.__assistantContext || { suggestions: [], allDestinations: [], role: null };
+    const destinations = ctx.allDestinations && ctx.allDestinations.length ? ctx.allDestinations : ctx.suggestions;
 
-    let match = matchSuggestion(transcript, ctx.suggestions);
+    let match = matchSuggestion(transcript, destinations);
     if (!match) {
       showTranscript(`"${transcript}" — thinking…`, { dim: true });
       match = await matchViaAI(transcript);
@@ -156,6 +161,9 @@
     if (ctx.role === "student" || ctx.role === "user" || ctx.role === "individual_student") {
       askStudentTutor(transcript);
     } else {
+      // The "I'm not sure" fallback still shows only the small curated
+      // list, not all 28 admin pages at once — a wall of buttons isn't
+      // actually more helpful than a short, scannable short list.
       showSuggestionsFallback(ctx.suggestions);
     }
   }

@@ -6,8 +6,11 @@
 // `greeting` is only non-null on the first page any given user loads
 // each day (services/dailyGreetingService.js's claimDailyGreeting).
 //
-// Shares its fetched { suggestions, role } with public/js/voiceAssistant.js
-// via window.__assistantContext so both scripts only need one request.
+// Shares its fetched { suggestions, allDestinations, role } with
+// public/js/voiceAssistant.js via window.__assistantContext so both
+// scripts only need one request. `suggestions` (small, curated) powers
+// ONLY this file's own greeting popup; voiceAssistant.js matches spoken
+// commands against the much larger `allDestinations` instead.
 (function () {
   async function init() {
     let data;
@@ -20,7 +23,11 @@
     }
     if (!data || !data.success) return;
 
-    window.__assistantContext = { suggestions: data.suggestions || [], role: data.role };
+    window.__assistantContext = {
+      suggestions: data.suggestions || [],
+      allDestinations: data.allDestinations || data.suggestions || [],
+      role: data.role,
+    };
     window.dispatchEvent(new CustomEvent("assistant-context-ready"));
 
     if (!data.greeting) return;

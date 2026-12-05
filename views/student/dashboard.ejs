@@ -1768,6 +1768,7 @@
     <div class="ai-tutor-header">
       🤖 <%= (info?.company_name || 'JKT Hub').trim() %> AI Tutor
       <div class="ai-controls">
+        <select id="ai-voice-select" class="ai-voice-select" title="Choose a voice" style="display:none; font-size:11px; max-width:100px;"></select>
         <button id="ai-autoread" class="ai-circle-btn" title="Read answers aloud" style="display:none;">🔊</button>
         <button id="ai-fullscreen" class="ai-circle-btn">⛶</button>
         <button id="ai-toggle" class="ai-circle-btn">–</button>
@@ -2425,6 +2426,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const fullscreenBtn = document.getElementById("ai-fullscreen");
   const micBtn = document.getElementById("ai-mic");
   const autoReadBtn = document.getElementById("ai-autoread");
+  const voiceSelect = document.getElementById("ai-voice-select");
 
   // The AI tutor widget only renders when section === 'module' (viewing a
   // lesson) — on every other dashboard section these are all null.
@@ -2450,6 +2452,19 @@ document.addEventListener("DOMContentLoaded", () => {
       renderAutoReadBtn();
       if (!autoReadOn) window.speechSynthesis.cancel();
     };
+
+    // Voice picker — filtered to English voices since every utterance's
+    // lang is fixed to en-US; a non-English voice would mispronounce
+    // this platform's content rather than just sounding accented.
+    voiceSelect.style.display = "";
+    VoiceTutor.onVoicesReady((voices) => {
+      const englishVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+      const preferred = VoiceTutor.getPreferredVoiceURI();
+      voiceSelect.innerHTML = englishVoices
+        .map((v) => `<option value="${v.voiceURI}" ${v.voiceURI === preferred ? "selected" : ""}>${v.name}</option>`)
+        .join("");
+    });
+    voiceSelect.onchange = () => VoiceTutor.setPreferredVoiceURI(voiceSelect.value);
   }
 
   if (window.VoiceTutor && VoiceTutor.isSpeechRecognitionSupported()) {
@@ -2472,13 +2487,25 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   }
 
-  // ✅ Push message helper
-  function pushMsg(text, who = "user") {
+  // ✅ Push message helper — `rawTextForSpeech` (bot messages only) adds a
+  // small 🔊 button driven by VoiceTutor.attachVoiceButton, letting this
+  // specific message be played/paused/stopped independently of any other.
+  function pushMsg(text, who = "user", rawTextForSpeech) {
     const msg = document.createElement("div");
     msg.className = "ai-msg " + who;
     msg.innerHTML = text;
+    if (who === "bot" && rawTextForSpeech && window.VoiceTutor && VoiceTutor.isSpeechSynthesisSupported()) {
+      const voiceBtn = document.createElement("button");
+      voiceBtn.type = "button";
+      voiceBtn.textContent = "🔊";
+      voiceBtn.title = "Play this response";
+      voiceBtn.style.cssText = "margin-left:6px; border:none; background:none; cursor:pointer; font-size:14px; vertical-align:middle;";
+      VoiceTutor.attachVoiceButton(voiceBtn, () => VoiceTutor.stripMarkdownForSpeech(rawTextForSpeech));
+      msg.appendChild(voiceBtn);
+    }
     messages.appendChild(msg);
     messages.scrollTop = messages.scrollHeight;
+    return msg;
   }
 
   // ✅ Send message to backend
@@ -2499,9 +2526,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
       if (data.ok) {
         const html = MarkdownLite.render(data.answer); // ✅ Convert Markdown → HTML
-        pushMsg(html, "bot");
-        if (autoReadOn && window.VoiceTutor) {
-          speakText(VoiceTutor.stripMarkdownForSpeech(data.answer));
+        const botMsgEl = pushMsg(html, "bot", data.answer);
+        // Auto-read == automatically "click" this message's own voice
+        // button, so manual playback and auto-read share one code path
+        // and one visual state instead of two separate ones.
+        if (autoReadOn) {
+          const voiceBtn = botMsgEl.querySelector(".ai-voice-btn");
+          if (voiceBtn) voiceBtn.click();
         }
         if (data.coinsSpent) {
           updateCoinsDisplay(data.coins);

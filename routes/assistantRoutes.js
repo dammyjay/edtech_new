@@ -8,6 +8,7 @@ const {
   getContextLine,
   generateGreetingText,
   getSuggestionsForRole,
+  getAllDestinationsForRole,
 } = require("../services/dailyGreetingService");
 const { matchVoiceCommand } = require("../services/voiceCommandAIService");
 
@@ -24,6 +25,7 @@ router.get("/assistant/context", async (req, res) => {
   try {
     const { id: userId, role } = req.user;
     const suggestions = getSuggestionsForRole(role);
+    const allDestinations = getAllDestinationsForRole(role);
 
     let greeting = null;
     if (await claimDailyGreeting(userId)) {
@@ -34,7 +36,7 @@ router.get("/assistant/context", async (req, res) => {
       greeting = { text };
     }
 
-    res.json({ success: true, greeting, suggestions, role });
+    res.json({ success: true, greeting, suggestions, allDestinations, role });
   } catch (err) {
     console.error("Assistant context error:", err.message);
     res.status(500).json({ success: false, greeting: null, suggestions: [] });
@@ -42,10 +44,12 @@ router.get("/assistant/context", async (req, res) => {
 });
 
 // Called by public/js/voiceAssistant.js only when its own plain keyword
-// match against the role's real destinations found nothing — handles
+// match against the role's COMPREHENSIVE real destination list
+// (getAllDestinationsForRole — every verified-real page for this role,
+// not just the small greeting-popup list) found nothing — handles
 // speech-to-text typos/mis-hearings and phrasing with no literal
 // word-overlap. The AI is only ever allowed to pick one of the exact
-// labels in `suggestions`; re-validated here (not just trusted from the
+// labels it's given; re-validated here (not just trusted from the
 // service) before ever being treated as a real match, so a malformed AI
 // reply can never resolve to a URL that isn't one of this role's real,
 // already-verified destinations.
@@ -55,9 +59,9 @@ router.post("/assistant/match-command", async (req, res) => {
     const transcript = String(req.body.transcript || "").slice(0, 300);
     if (!transcript.trim()) return res.json({ success: true, match: null });
 
-    const suggestions = getSuggestionsForRole(role);
-    const matchedLabel = await matchVoiceCommand({ transcript, suggestions });
-    const match = matchedLabel ? suggestions.find((s) => s.label === matchedLabel) : null;
+    const allDestinations = getAllDestinationsForRole(role);
+    const matchedLabel = await matchVoiceCommand({ transcript, suggestions: allDestinations });
+    const match = matchedLabel ? allDestinations.find((s) => s.label === matchedLabel) : null;
 
     res.json({ success: true, match: match || null });
   } catch (err) {
