@@ -22,6 +22,7 @@ const {
   reactivateTerm,
 } = require("../services/termReactivationService");
 const { notifyUser } = require("../utils/notify");
+const { getOrCreateReferralLink } = require("../services/referralService");
 
 exports.showSignup = (req, res) => {
   // res.sendFile(path.join(__dirname, 'signup.html'));
@@ -633,19 +634,11 @@ exports.getParentDashboard = async (req, res) => {
     // view needs it (PARENT_NAME, used as the Paystack "Funded By" label),
     // so fetch it here rather than passing the bare session user through.
     const parentFullnameRes = await pool.query(
-      "SELECT fullname, referral_code FROM users2 WHERE id = $1",
+      "SELECT fullname FROM users2 WHERE id = $1",
       [user.id]
     );
-    let referralCode = parentFullnameRes.rows[0]?.referral_code;
-    if (!referralCode) {
-      // Lazily generated on first dashboard visit, same pattern as
-      // public_profile_slug — every parent can always share one, no
-      // opt-in/off state needed since it's just an invite code, not PII.
-      referralCode = crypto.randomBytes(6).toString("hex");
-      await pool.query(`UPDATE users2 SET referral_code = $1 WHERE id = $2`, [referralCode, user.id]);
-    }
     const parent = { ...user, fullname: parentFullnameRes.rows[0]?.fullname || "" };
-    const referralLink = `https://acad.jkthub.com/signup?role=parent&ref=${referralCode}`;
+    const referralLink = await getOrCreateReferralLink(user.id);
 
     const childrenRes = await pool.query(
       `SELECT u.id, u.fullname, u.email, u.profile_picture, u.wallet_balance2,

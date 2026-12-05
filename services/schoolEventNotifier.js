@@ -46,14 +46,14 @@ function emailBody({ recipientName, message, url }) {
   `;
 }
 
-async function dispatch({ recipients, excludeUserId, title, message, urlFor }) {
+async function dispatch({ recipients, excludeUserId, title, message, urlFor, type = "school_oversight" }) {
   const seen = new Set();
   for (const recipient of recipients) {
     if (!recipient || recipient.id === excludeUserId || seen.has(recipient.id)) continue;
     seen.add(recipient.id);
     const url = urlFor(recipient);
 
-    notifyUser(recipient.id, { type: "school_oversight", title, message, url }).catch((err) =>
+    notifyUser(recipient.id, { type, title, message, url }).catch((err) =>
       console.error("schoolEventNotifier: in-app notify failed:", err.message)
     );
     if (recipient.email) {
@@ -126,4 +126,4 @@ async function notifyClassReportSubmitted({ classroomId, authorId, reportTitle }
   }
 }
 
-module.exports = { notifyAttendanceTaken, notifyClassReportSubmitted };
+module.exports = { notifyAttendanceTaken, notifyClassReportSubmitted, dispatch, getPlatformAdmins };

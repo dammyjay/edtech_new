@@ -104,6 +104,21 @@ exports.getDashboard = async (req, res) => {
     [schoolDbId]
   );
 
+  // Latest proactive AI insight (cron/schoolInsightsWeeklyJob.js) — looked
+  // up by the school's REAL admin (schools.created_by), not
+  // req.session.user.id, so this still shows correctly when a platform
+  // admin is "acting as" this school's admin (see middlewares/auth.js's
+  // requireSchoolAdmin).
+  const weeklyInsightRes = await pool.query(
+    `SELECT n.title, n.message, n.created_at
+     FROM notifications n
+     JOIN schools s ON s.created_by = n.user_id
+     WHERE s.id = $1 AND n.type = 'school_weekly_insight'
+     ORDER BY n.created_at DESC LIMIT 1`,
+    [schoolDbId]
+  );
+  const weeklyInsight = weeklyInsightRes.rows[0] || null;
+
   // Classrooms — student_count reflects the selected term's actual
   // enrollment (student_term_enrollments, a historical per-term
   // snapshot) rather than today's live user_school.classroom_id when a
@@ -297,6 +312,7 @@ ORDER BY engagement_rate DESC;
     classrooms: classrooms.rows,
     teachers: teachers.rows,
     students: students.rows,
+    weeklyInsight,
     recentActivities: recentActivities.rows, // ✅ pass it
     teacherPerformance: teacherPerformance.rows, // ✅ add this
     studentEngagement: studentEngagement.rows, // ✅ add this
@@ -686,6 +702,16 @@ exports.loadSection = async (req, res) => {
       [schoolId]
     );
 
+    const weeklyInsightRes = await pool.query(
+      `SELECT n.title, n.message, n.created_at
+       FROM notifications n
+       JOIN schools s ON s.created_by = n.user_id
+       WHERE s.id = $1 AND n.type = 'school_weekly_insight'
+       ORDER BY n.created_at DESC LIMIT 1`,
+      [schoolId]
+    );
+    const weeklyInsight = weeklyInsightRes.rows[0] || null;
+
     const classrooms = await pool.query(
       termId
         ? `SELECT c.id, c.name, c.arcade_enabled,
@@ -862,6 +888,7 @@ ORDER BY engagement_rate DESC;
       school: { id: schoolId, name: schoolName },
       pendingUsers: pendingUsers.rows,
       classrooms: classrooms.rows,
+      weeklyInsight,
       teachers: teachers.rows,
       students: students.rows,
       recentActivities: recentActivities.rows, // ✅ pass it

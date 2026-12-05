@@ -18,6 +18,7 @@ require("./cron/lessonTaskReminderJobs");
 require("./cron/adminReminderJobs");
 require("./cron/weeklyArcadeChampion");
 require("./cron/aiCompanionStreakJob");
+require("./cron/schoolInsightsWeeklyJob");
 const notificationRoutes = require("./routes/notificationRoutes");
 // const runNewsletterScheduler = require("./cron/newsletterScheduler");
 // const runDevotionalScheduler = require("./cron/cronJobs");

@@ -10,6 +10,14 @@
      would just never fire anyway. See dashboard.ejs for the real ones. -->
 
 
+<% if (locals.weeklyInsight) { %>
+  <div class="kpi-card" style="margin-bottom:1rem; text-align:left; display:block;">
+    <p style="margin:0; font-weight:600; color:#333;"><%= weeklyInsight.title %></p>
+    <p style="margin:6px 0 0; font-size:13px; color:#666;"><%- weeklyInsight.message %></p>
+    <p style="margin:6px 0 0; font-size:11px; color:#999;"><%= new Date(weeklyInsight.created_at).toLocaleDateString() %></p>
+  </div>
+<% } %>
+
 <div class="kpi-row">
   <div class="kpi-card">
     👨‍🏫 <h3><%= teachers.length %></h3>

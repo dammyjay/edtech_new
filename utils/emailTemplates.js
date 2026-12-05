@@ -184,7 +184,7 @@ function buildChildStatBlock(child) {
   `;
 }
 
-function buildWeeklyDigestEmail({ parentName, children, company = {}, unsubscribeUrl }) {
+function buildWeeklyDigestEmail({ parentName, children, company = {}, unsubscribeUrl, openingHtml, referralNudgeHtml }) {
   const childBlocks = children.map(buildChildStatBlock).join("");
 
   return `
@@ -224,11 +224,15 @@ function buildWeeklyDigestEmail({ parentName, children, company = {}, unsubscrib
       <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
 
       <p style="font-size: 15px; color: #444;">
-        Hi <strong>${parentName}</strong>,<br><br>
-        Here's a quick look at how things went this week:
+        Hi <strong>${parentName}</strong>,
       </p>
+      <div style="font-size: 15px; color: #444;">
+        ${openingHtml || "<p>Here's a quick look at how things went this week:</p>"}
+      </div>
 
       ${childBlocks}
+
+      ${referralNudgeHtml || ""}
 
       <div style="text-align: center; margin-top: 25px;">
         <a href="https://acad.jkthub.com/parent/dashboard"

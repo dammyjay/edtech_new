@@ -29,6 +29,8 @@ const {
   getChildrenForParent,
   getWeeklyStatsForChild,
 } = require("../services/parentDigestService");
+const { generateDigestMessage } = require("../services/parentDigestAIService");
+const { getOrCreateReferralLink } = require("../services/referralService");
 
 // Leaves headroom under Brevo's 200/day cap for every other email this app
 // sends the same day. Revisit upward only alongside a higher Brevo plan.
@@ -63,10 +65,37 @@ async function runWeeklyDigestJob({ dayOverride } = {}) {
           kids.map(async (k) => ({ ...k, stats: await getWeeklyStatsForChild(k.id, since) }))
         );
 
+        const openingHtml = await generateDigestMessage({ parentName: parent.fullname, children });
+
+        // A "proud moment" worth inviting a friend over — a new badge, a
+        // strong quiz average, or a real streak. Simple, templated (no
+        // extra AI call — the opening paragraph above already carries the
+        // warm tone), referencing the parent's own real referral link.
+        const proudChild = children.find(
+          (c) =>
+            c.stats.newBadges.length > 0 ||
+            (c.stats.quizzes.avgScore !== null && c.stats.quizzes.avgScore >= 80) ||
+            c.stats.streak.currentStreak >= 3
+        );
+        let referralNudgeHtml = "";
+        if (proudChild) {
+          const referralLink = await getOrCreateReferralLink(parent.id);
+          referralNudgeHtml = `
+            <div style="background:#f5f7fb; border-radius:8px; padding:16px; margin-top:20px; text-align:center;">
+              <p style="font-size:14px; color:#444; margin:0 0 10px;">
+                🎁 ${proudChild.fullname} is doing great — know another parent whose child would enjoy this too?
+              </p>
+              <a href="${referralLink}" style="color:#4a76fd; font-size:13px; word-break:break-all;">${referralLink}</a>
+            </div>
+          `;
+        }
+
         const html = buildWeeklyDigestEmail({
           parentName: parent.fullname,
           children,
           company,
+          openingHtml,
+          referralNudgeHtml,
           unsubscribeUrl: `https://acad.jkthub.com/unsubscribe/weekly-digest/${parent.id}/${unsubscribeToken(parent.id)}`,
         });
 

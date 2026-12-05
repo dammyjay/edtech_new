@@ -506,6 +506,8 @@ const FEATURE_MODULES = [
       { category: "Scheduled Nudges", items: [
         "Daily lesson reminders, periodic assignment reminders, spaced-review nudges, weekly leaderboard coin awards, weekly parent digest and at-risk alerts, monthly/yearly analytics reports, and a minute-by-minute newsletter send queue.",
         "Daily AI Companion streak check (8pm): celebrates hitting a streak milestone (3/7/14/30/60/100 days) and nudges a student whose streak is about to lapse today.",
+        "The weekly parent digest email opens with an AI-written paragraph grounded in that child's real stats for the week (XP, lessons, quiz scores, badges, streak) instead of a static greeting; falls back to the original generic line if AI generation fails.",
+        "Weekly AI school insight (Monday 9am): flags students with zero quiz activity in the last 7 days to the school admin (in-app + email), with an AI-written headline and per-student note. Skipped automatically when 70%+ of a school's roster is flagged at once (a holiday/between-terms lull, not a targeted concern) so it stays a genuinely actionable signal rather than noise. Shown as a card at the top of the School Admin's Overview page.",
       ]},
     ],
   },
@@ -517,7 +519,7 @@ const FEATURE_MODULES = [
     groups: [
       { category: "Linking", items: [
         "Send a link request by the child's email; the child approves or declines from their own dashboard; track pending/approved/declined requests, with re-sends allowed.",
-        "A personal referral link rewards both families with a badge and bonus coins once a referred child finishes their first lesson.",
+        "A personal referral link rewards both families with a badge and bonus coins once a referred child finishes their first lesson. The weekly digest email (see Scheduled Nudges) proactively surfaces this link with a short note whenever a child had a genuinely good week (new badge, strong quiz average, or a real streak) — not shown otherwise.",
       ]},
       { category: "Dashboard", items: [
         "Per-child summary: level/XP, streak, badge count, courses completed, most recent badge.",
