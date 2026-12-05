@@ -35,12 +35,14 @@
       <div class="ai-tutor-header">
         <span>${title}</span>
         <div class="ai-controls">
+          <button type="button" id="labAiAutoRead" class="ai-circle-btn" title="Read answers aloud" style="display:none;">🔊</button>
           <button type="button" id="labAiFullscreen" class="ai-circle-btn" title="Fullscreen">⛶</button>
           <button type="button" id="labAiToggle" class="ai-circle-btn" title="Minimize">–</button>
         </div>
       </div>
       <div id="labAiMessages" class="ai-messages"></div>
       <div class="ai-input-row">
+        <button type="button" id="labAiMic" class="ai-circle-btn" title="Ask by voice" style="display:none;">🎤</button>
         <input id="labAiQuestion" type="text" placeholder="Ask about your code…" />
         <button type="button" id="labAiSend">Send</button>
       </div>
@@ -65,6 +67,49 @@
     const sendBtn = wrap.querySelector("#labAiSend");
     const toggleBtn = wrap.querySelector("#labAiToggle");
     const fullscreenBtn = wrap.querySelector("#labAiFullscreen");
+    const micBtn = wrap.querySelector("#labAiMic");
+    const autoReadBtn = wrap.querySelector("#labAiAutoRead");
+
+    // Voice I/O — same shared helper and localStorage key convention as
+    // views/student/dashboard.ejs's lesson tutor (public/js/voiceTutor.js).
+    const AUTO_READ_KEY = "aiTutorAutoRead";
+    let autoReadOn = localStorage.getItem(AUTO_READ_KEY) === "true";
+
+    function renderAutoReadBtn() {
+      autoReadBtn.textContent = autoReadOn ? "🔊" : "🔇";
+      autoReadBtn.title = autoReadOn ? "Auto-read answers: on" : "Auto-read answers: off";
+    }
+
+    if (window.VoiceTutor && VoiceTutor.isSpeechSynthesisSupported()) {
+      autoReadBtn.style.display = "";
+      renderAutoReadBtn();
+      autoReadBtn.onclick = () => {
+        autoReadOn = !autoReadOn;
+        localStorage.setItem(AUTO_READ_KEY, String(autoReadOn));
+        renderAutoReadBtn();
+        if (!autoReadOn) window.speechSynthesis.cancel();
+      };
+    }
+
+    if (window.VoiceTutor && VoiceTutor.isSpeechRecognitionSupported()) {
+      micBtn.style.display = "";
+      micBtn.onclick = () => {
+        micBtn.disabled = true;
+        micBtn.textContent = "🎙️";
+        VoiceTutor.startListening(
+          (transcript) => {
+            micBtn.disabled = false;
+            micBtn.textContent = "🎤";
+            input.value = transcript;
+            sendQuestion(transcript);
+          },
+          () => {
+            micBtn.disabled = false;
+            micBtn.textContent = "🎤";
+          }
+        );
+      };
+    }
 
     function pushMsg(html, who) {
       const msg = document.createElement("div");
@@ -103,6 +148,9 @@
 
         if (data.ok) {
           pushMsg(renderMarkdown(data.answer), "bot");
+          if (autoReadOn && window.VoiceTutor) {
+            VoiceTutor.speak(VoiceTutor.stripMarkdownForSpeech(data.answer));
+          }
           if (data.coinsSpent && typeof window.showToast === "function") {
             window.showToast(`💰 -${data.coinsSpent} coins — extra question`, "info");
           }

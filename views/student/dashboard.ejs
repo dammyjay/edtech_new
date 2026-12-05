@@ -1768,6 +1768,7 @@
     <div class="ai-tutor-header">
       🤖 <%= (info?.company_name || 'JKT Hub').trim() %> AI Tutor
       <div class="ai-controls">
+        <button id="ai-autoread" class="ai-circle-btn" title="Read answers aloud" style="display:none;">🔊</button>
         <button id="ai-fullscreen" class="ai-circle-btn">⛶</button>
         <button id="ai-toggle" class="ai-circle-btn">–</button>
       </div>
@@ -1776,6 +1777,7 @@
     <div id="ai-messages" class="ai-messages"></div>
 
     <div class="ai-input-row">
+      <button id="ai-mic" class="ai-circle-btn" title="Ask by voice" style="display:none;">🎤</button>
       <input id="ai-question" type="text" placeholder="Ask about your lesson…" />
       <button id="ai-send">Send</button>
     </div>
@@ -2411,6 +2413,7 @@
 </style>
 
 <script src="/js/markdownLite.js"></script>
+<script src="/js/voiceTutor.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const sendBtn = document.getElementById("ai-send");
@@ -2420,10 +2423,54 @@ document.addEventListener("DOMContentLoaded", () => {
   const aiFloat = document.getElementById("ai-float");
   const toggleBtn = document.getElementById("ai-toggle");
   const fullscreenBtn = document.getElementById("ai-fullscreen");
+  const micBtn = document.getElementById("ai-mic");
+  const autoReadBtn = document.getElementById("ai-autoread");
 
   // The AI tutor widget only renders when section === 'module' (viewing a
   // lesson) — on every other dashboard section these are all null.
   if (!sendBtn || !input || !messages || !aiTutor || !aiFloat || !toggleBtn || !fullscreenBtn) return;
+
+  // Voice I/O — mic button only shown where SpeechRecognition actually
+  // works (Chrome/Edge); auto-read persisted per-viewer in localStorage
+  // since this widget re-initializes on every lesson page load.
+  const AUTO_READ_KEY = "aiTutorAutoRead";
+  let autoReadOn = localStorage.getItem(AUTO_READ_KEY) === "true";
+
+  function renderAutoReadBtn() {
+    autoReadBtn.textContent = autoReadOn ? "🔊" : "🔇";
+    autoReadBtn.title = autoReadOn ? "Auto-read answers: on" : "Auto-read answers: off";
+  }
+
+  if (window.VoiceTutor && VoiceTutor.isSpeechSynthesisSupported()) {
+    autoReadBtn.style.display = "";
+    renderAutoReadBtn();
+    autoReadBtn.onclick = () => {
+      autoReadOn = !autoReadOn;
+      localStorage.setItem(AUTO_READ_KEY, String(autoReadOn));
+      renderAutoReadBtn();
+      if (!autoReadOn) window.speechSynthesis.cancel();
+    };
+  }
+
+  if (window.VoiceTutor && VoiceTutor.isSpeechRecognitionSupported()) {
+    micBtn.style.display = "";
+    micBtn.onclick = () => {
+      micBtn.disabled = true;
+      micBtn.textContent = "🎙️";
+      VoiceTutor.startListening(
+        (transcript) => {
+          micBtn.disabled = false;
+          micBtn.textContent = "🎤";
+          input.value = transcript;
+          sendQuestion(transcript);
+        },
+        () => {
+          micBtn.disabled = false;
+          micBtn.textContent = "🎤";
+        }
+      );
+    };
+  }
 
   // ✅ Push message helper
   function pushMsg(text, who = "user") {
@@ -2453,6 +2500,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (data.ok) {
         const html = MarkdownLite.render(data.answer); // ✅ Convert Markdown → HTML
         pushMsg(html, "bot");
+        if (autoReadOn && window.VoiceTutor) {
+          speakText(VoiceTutor.stripMarkdownForSpeech(data.answer));
+        }
         if (data.coinsSpent) {
           updateCoinsDisplay(data.coins);
           showToast(`💰 -${data.coinsSpent} coins — extra question`);

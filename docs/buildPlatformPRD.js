@@ -310,6 +310,7 @@ const FEATURE_MODULES = [
       { category: "AI Tutor", items: [
         "A chat assistant grounded in the current lesson's content and the student's own past reflections — 5 free questions/day, then 3 coins each.",
         "The same tutor is embedded in every coding lab, answering questions about the student's own code.",
+        "Voice I/O on both tutor chats: a mic button lets a student ask by speaking (Chrome/Edge — hidden automatically where the browser doesn't support it, e.g. Firefox/most iOS Safari), and an optional auto-read toggle has the answer read aloud (works in every major browser). No new AI calls or backend changes — purely alternate input/output on the existing chat.",
       ]},
       { category: "Other", items: [
         "Past-course view-only access after leaving a classroom, for review without new progress.",
