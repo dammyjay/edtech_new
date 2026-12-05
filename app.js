@@ -20,6 +20,7 @@ require("./cron/weeklyArcadeChampion");
 require("./cron/aiCompanionStreakJob");
 require("./cron/schoolInsightsWeeklyJob");
 const notificationRoutes = require("./routes/notificationRoutes");
+const assistantRoutes = require("./routes/assistantRoutes");
 // const runNewsletterScheduler = require("./cron/newsletterScheduler");
 // const runDevotionalScheduler = require("./cron/cronJobs");
 require("dotenv").config(); // Load .env variables
@@ -268,6 +269,7 @@ const instructorRoutes = require("./routes/instructor");
 app.use("/instructor", instructorRoutes);
 
 app.use("/", notificationRoutes);
+app.use("/", assistantRoutes);
 
 const messageRoutes = require("./routes/messageRoutes");
 app.use("/", messageRoutes);

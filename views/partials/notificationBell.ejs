@@ -265,3 +265,12 @@
 <% if (typeof showInstallPrompt !== 'undefined' && showInstallPrompt) { %>
   <script src="/js/installPrompt.js"></script>
 <% } %>
+
+<!-- Daily voice greeting + platform-wide tap-to-activate voice assistant —
+     loaded here since this partial is reached by every role's dashboard.
+     Harmless if voiceTutor.js is also already tagged directly on a
+     specific page (e.g. the student lesson view) — it just re-sets
+     window.VoiceTutor identically. -->
+<script src="/js/voiceTutor.js"></script>
+<script src="/js/dailyGreeting.js"></script>
+<script src="/js/voiceAssistant.js"></script>

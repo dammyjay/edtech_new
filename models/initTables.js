@@ -2481,6 +2481,7 @@ ALTER TABLE student_term_reactivations ADD CONSTRAINT student_term_reactivations
       ALTER TABLE users2 ADD COLUMN IF NOT EXISTS coins INTEGER DEFAULT 0;
       ALTER TABLE users2 ADD COLUMN IF NOT EXISTS last_streak_coin_date DATE;
       ALTER TABLE users2 ADD COLUMN IF NOT EXISTS equipped_avatar_frame TEXT;
+      ALTER TABLE users2 ADD COLUMN IF NOT EXISTS last_greeted_date DATE;
     `);
 
     await pool.query(`
