@@ -46,13 +46,20 @@
   // speakText (lang/rate/pitch, cancel-before-speak) — that function
   // stays as-is for the dashboard's own call sites; this is for the lab
   // tutor, which has no local equivalent to call.
+  // opts.onend (optional) fires once speech playback actually finishes —
+  // used to auto-start listening right after a spoken greeting, so a
+  // user can just start talking instead of having to click the mic.
   function speak(text, opts) {
-    if (!isSpeechSynthesisSupported() || !text) return;
+    if (!isSpeechSynthesisSupported() || !text) {
+      if (opts && opts.onend) opts.onend();
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = (opts && opts.lang) || "en-US";
     utterance.rate = (opts && opts.rate) || 1;
     utterance.pitch = (opts && opts.pitch) || 1.5;
+    if (opts && opts.onend) utterance.onend = opts.onend;
     window.speechSynthesis.speak(utterance);
   }
 

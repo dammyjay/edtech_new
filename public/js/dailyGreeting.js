@@ -25,8 +25,22 @@
 
     if (!data.greeting) return;
 
+    // Speak the greeting, then — once it actually finishes playing, not
+    // before — start listening automatically, so the user can just say
+    // what they want instead of having to click the mic button. (The
+    // very first time ever, the browser will still show its own
+    // one-time "allow microphone" permission prompt — unavoidable, not
+    // something this code can skip.)
+    const startAutoListen = () => {
+      if (window.VoiceAssistant && typeof VoiceAssistant.startListeningUI === "function") {
+        VoiceAssistant.startListeningUI();
+      }
+    };
+
     if (window.VoiceTutor && VoiceTutor.isSpeechSynthesisSupported()) {
-      VoiceTutor.speak(data.greeting.text);
+      VoiceTutor.speak(data.greeting.text, { onend: startAutoListen });
+    } else {
+      startAutoListen();
     }
 
     if (typeof window.showActionDialog === "function") {

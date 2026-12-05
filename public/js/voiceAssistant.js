@@ -95,25 +95,44 @@
     }
   }
 
+  let btnRef = null;
+
+  // Shared by the button's own click handler AND
+  // public/js/dailyGreeting.js (auto-triggered right after the daily
+  // greeting finishes speaking, so a user can just start talking instead
+  // of having to click anything) — exposed on window.VoiceAssistant
+  // below, defined synchronously (not gated behind DOMContentLoaded) so
+  // it's safe to call from the greeting's async flow regardless of
+  // which script's page-load handler happens to run first.
+  function startListeningUI() {
+    if (!window.VoiceTutor || !VoiceTutor.isSpeechRecognitionSupported()) return;
+    if (btnRef) {
+      btnRef.disabled = true;
+      btnRef.textContent = "🎙️…";
+    }
+    VoiceTutor.startListening(
+      (transcript) => {
+        if (btnRef) {
+          btnRef.disabled = false;
+          btnRef.textContent = "🎙️";
+        }
+        handleCommand(transcript);
+      },
+      () => {
+        if (btnRef) {
+          btnRef.disabled = false;
+          btnRef.textContent = "🎙️";
+        }
+      }
+    );
+  }
+
+  window.VoiceAssistant = { handleCommand, startListeningUI };
+
   function init() {
     if (!window.VoiceTutor || !VoiceTutor.isSpeechRecognitionSupported()) return;
-
-    const btn = buildButton();
-    btn.onclick = () => {
-      btn.disabled = true;
-      btn.textContent = "🎙️…";
-      VoiceTutor.startListening(
-        (transcript) => {
-          btn.disabled = false;
-          btn.textContent = "🎙️";
-          handleCommand(transcript);
-        },
-        () => {
-          btn.disabled = false;
-          btn.textContent = "🎙️";
-        }
-      );
-    };
+    btnRef = buildButton();
+    btnRef.onclick = startListeningUI;
   }
 
   if (document.readyState === "loading") {
