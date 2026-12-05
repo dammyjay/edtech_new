@@ -9,6 +9,16 @@
 // want, and it either navigates there or — for students, who already
 // have a real AI Q&A backend — asks the tutor directly.
 //
+// Matching is layered: (1) instant, free, plain keyword overlap against
+// the role's real destinations; (2) if that finds nothing, an AI call
+// (services/voiceCommandAIService.js, via POST /assistant/match-command)
+// that can handle speech-to-text typos/mis-hearings and phrasing with no
+// literal word overlap — still only ever allowed to return one of the
+// same real, already-verified destinations, never an invented one;
+// (3) for students only (who have a real AI Q&A backend), falling back
+// to asking the tutor the raw question; everyone else gets an honest
+// "here's what I can help you get to" rather than a guessed answer.
+//
 // Shares the suggestions/role fetched once by public/js/dailyGreeting.js
 // (window.__assistantContext) rather than making a second request.
 (function () {
@@ -26,10 +36,36 @@
     return btn;
   }
 
-  // Simple keyword-overlap match against each suggestion's label — this
-  // is intentionally a plain word match, not real NLU, so it only
-  // promises what it can actually do: get you to one of a short list of
-  // real destinations.
+  // Live "what you're saying" caption bubble, shown just above the mic
+  // button while listening — updated as interim speech-recognition
+  // results come in, then holds the final transcript briefly so the
+  // user can see exactly what was heard before it's acted on.
+  function buildTranscriptBubble() {
+    const el = document.createElement("div");
+    el.id = "voiceAssistantTranscript";
+    el.style.cssText =
+      "position:fixed; bottom:82px; left:20px; z-index:9998; max-width:280px; " +
+      "background:#fff; color:#2b2b2b; padding:10px 14px; border-radius:10px; " +
+      "font-size:14px; line-height:1.4; box-shadow:0 4px 14px rgba(0,0,0,0.25); " +
+      "display:none;";
+    document.body.appendChild(el);
+    return el;
+  }
+
+  let transcriptBubble = null;
+  function showTranscript(text, opts) {
+    if (!transcriptBubble) transcriptBubble = buildTranscriptBubble();
+    transcriptBubble.textContent = text;
+    transcriptBubble.style.display = text ? "block" : "none";
+    transcriptBubble.style.opacity = (opts && opts.dim) ? "0.6" : "1";
+  }
+  function hideTranscript() {
+    if (transcriptBubble) transcriptBubble.style.display = "none";
+  }
+
+  // Plain keyword-overlap match against each suggestion's label — fast,
+  // free, no network round-trip. The AI fallback below handles anything
+  // this misses.
   function matchSuggestion(transcript, suggestions) {
     const words = transcript.toLowerCase().split(/\W+/).filter(Boolean);
     let best = null;
@@ -43,6 +79,26 @@
       }
     }
     return bestScore > 0 ? best : null;
+  }
+
+  // Only called when the plain keyword match above finds nothing. Still
+  // only ever resolves to one of the same real `suggestions` — the
+  // server re-validates the AI's answer against that exact list too, so
+  // this can never return a URL that isn't a real, already-verified
+  // destination for this role.
+  async function matchViaAI(transcript) {
+    try {
+      const res = await fetch("/assistant/match-command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript }),
+      });
+      const data = await res.json();
+      return data && data.success ? data.match : null;
+    } catch (err) {
+      console.error("voiceAssistant: AI match request failed:", err);
+      return null;
+    }
   }
 
   async function askStudentTutor(question) {
@@ -81,13 +137,22 @@
       });
   }
 
-  function handleCommand(transcript) {
+  async function handleCommand(transcript) {
     const ctx = window.__assistantContext || { suggestions: [], role: null };
-    const match = matchSuggestion(transcript, ctx.suggestions);
+
+    let match = matchSuggestion(transcript, ctx.suggestions);
+    if (!match) {
+      showTranscript(`"${transcript}" — thinking…`, { dim: true });
+      match = await matchViaAI(transcript);
+    }
+
     if (match) {
+      hideTranscript();
       window.location.href = match.url;
       return;
     }
+
+    hideTranscript();
     if (ctx.role === "student" || ctx.role === "user" || ctx.role === "individual_student") {
       askStudentTutor(transcript);
     } else {
@@ -110,12 +175,15 @@
       btnRef.disabled = true;
       btnRef.textContent = "🎙️…";
     }
+    showTranscript("Listening…", { dim: true });
+
     VoiceTutor.startListening(
       (transcript) => {
         if (btnRef) {
           btnRef.disabled = false;
           btnRef.textContent = "🎙️";
         }
+        showTranscript(`"${transcript}"`);
         handleCommand(transcript);
       },
       () => {
@@ -123,6 +191,10 @@
           btnRef.disabled = false;
           btnRef.textContent = "🎙️";
         }
+        hideTranscript();
+      },
+      (interimTranscript) => {
+        showTranscript(`"${interimTranscript}"`, { dim: true });
       }
     );
   }

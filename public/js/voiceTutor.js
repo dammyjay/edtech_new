@@ -65,8 +65,10 @@
 
   // One-shot listen: press, speak, auto-stops on the first final result.
   // Not a toggle-to-mute mic — matches "press mic, ask a question" rather
-  // than a dictation-style continuous listen.
-  function startListening(onResult, onError) {
+  // than a dictation-style continuous listen. `onInterim` (optional) fires
+  // repeatedly with the in-progress, not-yet-final transcript, so a UI
+  // can show live "what you're saying" captions while listening.
+  function startListening(onResult, onError, onInterim) {
     if (!isSpeechRecognitionSupported()) {
       if (onError) onError(new Error("SpeechRecognition not supported"));
       return;
@@ -74,12 +76,17 @@
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const recognition = new Recognition();
     recognition.lang = "en-US";
-    recognition.interimResults = false;
+    recognition.interimResults = !!onInterim;
     recognition.maxAlternatives = 1;
 
     recognition.onresult = (event) => {
-      const transcript = event.results[0][0].transcript;
-      if (onResult) onResult(transcript);
+      const result = event.results[event.results.length - 1];
+      const transcript = result[0].transcript;
+      if (result.isFinal) {
+        if (onResult) onResult(transcript);
+      } else if (onInterim) {
+        onInterim(transcript);
+      }
     };
     recognition.onerror = (event) => {
       if (onError) onError(event.error);
