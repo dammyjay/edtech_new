@@ -461,6 +461,15 @@ async function createTables() {
         created_at TIMESTAMP DEFAULT NOW()
       );`
     );
+    // Admin-chosen display order (drag-to-reorder on the gallery admin
+    // page) — defaults existing rows to their id order via a one-time
+    // backfill below so older categories don't all collapse to position 0.
+    await pool.query(
+      `ALTER TABLE gallery_categories ADD COLUMN IF NOT EXISTS position INTEGER;`
+    );
+    await pool.query(
+      `UPDATE gallery_categories SET position = id WHERE position IS NULL;`
+    );
 
     // table for gallery images
     await pool.query(

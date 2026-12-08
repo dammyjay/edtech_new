@@ -21,85 +21,329 @@
      <!-- Header -->
     <%- include('./partials/userHeader', { title: 'Gallery Page' }) %>
 
-  <h2>📸Gallery</h2>
+    <section class="gallery-public-page">
+      <div class="gallery-hero">
+        <h1>📸 Gallery</h1>
+        <p>A look at our classes, events, and student work.</p>
+      </div>
 
-<!-- Filter Dropdown (optional if you want filtering too) -->
-<label for="categoryFilter"><strong>Filter by Category:</strong></label>
-<select id="categoryFilter" style="margin-bottom: 24px">
-  <option value="all">All Categories</option>
-  <% categories.forEach(cat => { %>
-    <option value="cat-<%= cat.id %>"><%= cat.name %></option>
-  <% }) %>
-</select>
+      <% if (!categories.length || !images.length) { %>
+        <div class="gallery-empty-state">
+          <p>No photos yet — check back soon!</p>
+        </div>
+      <% } else { %>
 
-<section class="section">
-  <% categories.forEach(cat => { %>
-    <div class="category-section" data-cat="cat-<%= cat.id %>">
-      <h3 style="margin-top: 2rem"><%= cat.name %></h3>
-      <div class="gallery-grid">
-        <% const catImages = images.filter(img => Number(img.category_id) === Number(cat.id)); %>
-        <% if (catImages.length === 0) { %>
-          <p style="color: #aaa">No images available in this category.</p>
-        <% } else { %>
+      <div class="gallery-filter-pills" id="galleryFilterPills">
+        <button type="button" class="gallery-pill is-active" data-cat="all">
+          All <span class="pill-count"><%= images.length %></span>
+        </button>
+        <% categories.forEach(cat => {
+             const count = images.filter(img => Number(img.category_id) === Number(cat.id)).length;
+             if (count === 0) return;
+        %>
+        <button type="button" class="gallery-pill" data-cat="cat-<%= cat.id %>">
+          <%= cat.name %> <span class="pill-count"><%= count %></span>
+        </button>
+        <% }) %>
+      </div>
+
+      <div class="gallery-public-grid" id="galleryPublicGrid">
+        <% categories.forEach(cat => {
+             const catImages = images.filter(img => Number(img.category_id) === Number(cat.id));
+        %>
           <% catImages.forEach(img => { %>
-            <div class="gallery-card">
-              <img src="<%= img.image_url %>" alt="<%= img.title %>" onclick="showModal('<%= img.image_url %>')" style="cursor: zoom-in;" />
-              <p><%= img.title %></p>
+            <div class="gallery-public-tile" data-cat="cat-<%= cat.id %>">
+              <img
+                src="<%= img.image_url %>"
+                alt="<%= img.title %>"
+                loading="lazy"
+                data-title="<%= img.title %>"
+                data-category="<%= cat.name %>"
+              />
+              <div class="gallery-public-overlay">
+                <span><%= img.title %></span>
+              </div>
             </div>
           <% }) %>
-        <% } %>
+        <% }) %>
       </div>
+
+      <% } %>
+    </section>
+
+    <!-- 🖼 Lightbox -->
+    <div id="imgModal" class="gallery-lightbox" style="display: none">
+      <span class="gallery-lightbox-close" id="closeModal">&times;</span>
+      <button type="button" class="gallery-lightbox-nav gallery-lightbox-prev" id="lightboxPrev" aria-label="Previous image">&#8249;</button>
+      <div class="gallery-lightbox-body">
+        <img class="gallery-lightbox-img" id="modalImg" />
+        <div class="gallery-lightbox-caption">
+          <span id="lightboxTitle"></span>
+          <span class="gallery-lightbox-counter" id="lightboxCounter"></span>
+        </div>
+      </div>
+      <button type="button" class="gallery-lightbox-nav gallery-lightbox-next" id="lightboxNext" aria-label="Next image">&#8250;</button>
     </div>
-  <% }) %>
-</section>
 
+    <style>
+      .gallery-public-page {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 24px 20px 60px;
+      }
+      .gallery-hero {
+        text-align: center;
+        margin-bottom: 26px;
+      }
+      .gallery-hero h1 {
+        font-size: 30px;
+        margin: 0 0 6px;
+      }
+      .gallery-hero p {
+        color: #6E6350;
+        margin: 0;
+        font-size: 15px;
+      }
+      .gallery-empty-state {
+        text-align: center;
+        color: #8A7B55;
+        padding: 60px 20px;
+        font-size: 15px;
+      }
+      .gallery-filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+        margin-bottom: 28px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+      }
+      .gallery-pill {
+        background: #fff;
+        border: 1px solid #E7E0CE;
+        color: #4C3802;
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-size: 13.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background 0.15s, color 0.15s, border-color 0.15s;
+      }
+      .gallery-pill .pill-count {
+        background: #F6F4EF;
+        color: #8A7B55;
+        border-radius: 999px;
+        padding: 1px 7px;
+        font-size: 11px;
+      }
+      .gallery-pill.is-active {
+        background: #201B12;
+        color: #EDE6D6;
+        border-color: #201B12;
+      }
+      .gallery-pill.is-active .pill-count {
+        background: rgba(255,255,255,0.15);
+        color: #EDE6D6;
+      }
+      .gallery-pill:hover:not(.is-active) {
+        border-color: #4C3802;
+      }
+      .gallery-public-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 18px;
+      }
+      .gallery-public-tile {
+        position: relative;
+        border-radius: 14px;
+        overflow: hidden;
+        aspect-ratio: 4 / 3;
+        background: #F6F4EF;
+        cursor: zoom-in;
+        box-shadow: 0 1px 4px rgba(26,21,16,0.06);
+      }
+      .gallery-public-tile img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 0.35s ease;
+      }
+      .gallery-public-tile:hover img {
+        transform: scale(1.08);
+      }
+      .gallery-public-overlay {
+        position: absolute;
+        inset: auto 0 0 0;
+        padding: 10px 12px;
+        background: linear-gradient(to top, rgba(10,8,5,0.85), rgba(10,8,5,0));
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        opacity: 0;
+        transition: opacity 0.2s;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .gallery-public-tile:hover .gallery-public-overlay {
+        opacity: 1;
+      }
 
-<!-- 🖼 Modal for Full Image Preview -->
-<div id="imgModal" class="img-modal" style="display: none">
-  <span class="close-modal" id="closeModal">&times;</span>
-  <img class="img-modal-content" id="modalImg" />
-</div>
+      /* ---- Lightbox ---- */
+      .gallery-lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(8,6,4,0.92);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+      }
+      .gallery-lightbox-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        max-width: 88vw;
+      }
+      .gallery-lightbox-img {
+        max-width: 88vw;
+        max-height: 78vh;
+        border-radius: 10px;
+        box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      }
+      .gallery-lightbox-caption {
+        color: #EDE6D6;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-align: center;
+      }
+      .gallery-lightbox-counter {
+        color: #A89A72;
+        font-size: 12.5px;
+      }
+      .gallery-lightbox-close {
+        position: absolute;
+        top: 16px;
+        right: 22px;
+        font-size: 2rem;
+        cursor: pointer;
+        color: #fff;
+        z-index: 10001;
+      }
+      .gallery-lightbox-nav {
+        background: rgba(255,255,255,0.1);
+        border: none;
+        color: #fff;
+        font-size: 34px;
+        width: 48px;
+        height: 48px;
+        border-radius: 999px;
+        cursor: pointer;
+        flex-shrink: 0;
+        display: none;
+      }
+      .gallery-lightbox-nav:hover {
+        background: rgba(255,255,255,0.2);
+      }
+      @media (min-width: 640px) {
+        .gallery-lightbox-nav { display: block; }
+      }
+      @media (max-width: 639px) {
+        .gallery-lightbox-body { max-width: 94vw; }
+      }
+    </style>
 
+    <!-- script for gallery filtering + lightbox with prev/next -->
+    <script>
+      (function () {
+        const pills = document.querySelectorAll(".gallery-pill");
+        const tiles = Array.from(document.querySelectorAll(".gallery-public-tile"));
+        const modal = document.getElementById("imgModal");
+        const modalImg = document.getElementById("modalImg");
+        const titleEl = document.getElementById("lightboxTitle");
+        const counterEl = document.getElementById("lightboxCounter");
+        const prevBtn = document.getElementById("lightboxPrev");
+        const nextBtn = document.getElementById("lightboxNext");
 
-<!-- script for image zoom modal -->
-<script>
-  function showModal(url) {
-    const modal = document.getElementById("imgModal");
-    const modalImg = document.getElementById("modalImg");
-    modal.style.display = "flex";
-    modalImg.src = url;
-  }
+        let visibleTiles = tiles.slice();
+        let currentIndex = 0;
 
-  document.getElementById("closeModal").onclick = function () {
-    document.getElementById("imgModal").style.display = "none";
-    document.getElementById("modalImg").src = "";
-  };
+        pills.forEach((pill) => {
+          pill.addEventListener("click", () => {
+            const cat = pill.dataset.cat;
+            pills.forEach((p) => p.classList.toggle("is-active", p === pill));
+            tiles.forEach((tile) => {
+              tile.style.display = cat === "all" || tile.dataset.cat === cat ? "" : "none";
+            });
+            visibleTiles = tiles.filter((tile) => cat === "all" || tile.dataset.cat === cat);
+          });
+        });
 
-  document.getElementById("imgModal").onclick = function (e) {
-    if (e.target === this) {
-      this.style.display = "none";
-      document.getElementById("modalImg").src = "";
-    }
-  };
-</script>
+        function openLightbox(index) {
+          currentIndex = index;
+          renderLightbox();
+          modal.style.display = "flex";
+        }
 
-<script>
-  const filterSelect = document.getElementById("categoryFilter");
-  const categorySections = document.querySelectorAll(".category-section");
+        function renderLightbox() {
+          const tile = visibleTiles[currentIndex];
+          if (!tile) return;
+          const img = tile.querySelector("img");
+          modalImg.src = img.src;
+          titleEl.textContent = img.dataset.title || "";
+          counterEl.textContent = (currentIndex + 1) + " / " + visibleTiles.length;
+        }
 
-  filterSelect.addEventListener("change", function () {
-    const selected = this.value;
-    categorySections.forEach((section) => {
-      section.style.display =
-        selected === "all" || section.dataset.cat === selected
-          ? "block"
-          : "none";
-    });
-  });
-</script>
+        function closeLightbox() {
+          modal.style.display = "none";
+          modalImg.src = "";
+        }
 
+        function showNext() {
+          if (!visibleTiles.length) return;
+          currentIndex = (currentIndex + 1) % visibleTiles.length;
+          renderLightbox();
+        }
 
+        function showPrev() {
+          if (!visibleTiles.length) return;
+          currentIndex = (currentIndex - 1 + visibleTiles.length) % visibleTiles.length;
+          renderLightbox();
+        }
 
+        tiles.forEach((tile, index) => {
+          tile.addEventListener("click", () => {
+            const idx = visibleTiles.indexOf(tile);
+            openLightbox(idx === -1 ? 0 : idx);
+          });
+        });
+
+        document.getElementById("closeModal").onclick = closeLightbox;
+        prevBtn.addEventListener("click", showPrev);
+        nextBtn.addEventListener("click", showNext);
+
+        modal.addEventListener("click", function (e) {
+          if (e.target === this) closeLightbox();
+        });
+
+        document.addEventListener("keydown", function (e) {
+          if (modal.style.display !== "flex") return;
+          if (e.key === "Escape") closeLightbox();
+          if (e.key === "ArrowRight") showNext();
+          if (e.key === "ArrowLeft") showPrev();
+        });
+      })();
+    </script>
 
     <% if (subscribed === 'success') { %>
 

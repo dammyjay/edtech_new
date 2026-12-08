@@ -8,7 +8,9 @@ const { redirectToLogin } = require("../middlewares/auth");
 
 // GET gallery page
 exports.getGallery = async (req, res) => {
-  const categories = await pool.query("SELECT * FROM gallery_categories");
+  const categories = await pool.query(
+    "SELECT * FROM gallery_categories ORDER BY position ASC, id ASC"
+  );
   const images = await pool.query(`
     SELECT gi.*, gc.name as category_name
     FROM gallery_images gi
@@ -52,7 +54,7 @@ exports.getAdminGallery = async (req, res) => {
     return redirectToLogin(req, res);
   }
   const categories = await pool.query(
-    "SELECT * FROM gallery_categories ORDER BY name ASC"
+    "SELECT * FROM gallery_categories ORDER BY position ASC, id ASC"
   );
   const images = await pool.query(`
     SELECT gi.*, gc.name as category_name
@@ -77,28 +79,47 @@ exports.getAdminGallery = async (req, res) => {
   });
 };
 
-// Upload new image
+// Upload new image(s) — accepts one or many files under the "images"
+// field (routes/galleryRoutes.js's upload.array), so admins can select a
+// whole batch at once instead of repeating the modal per image. A shared
+// title applies to every file in the batch; left blank, each image falls
+// back to its own filename, cleaned up for display.
 exports.uploadGalleryImage = async (req, res) => {
   if (!req.session.user || req.session.user.role !== "admin") {
     return redirectToLogin(req, res);
   }
   const { title, category_id } = req.body;
-  let image_url = null;
+  const files = req.files || [];
+  if (!files.length) return res.redirect("/admin/gallery");
 
-  if (req.file) {
-    const result = await cloudinary.uploader.upload(req.file.path, {
-      folder: "image",
+  try {
+    for (const file of files) {
+      const result = await cloudinary.uploader.upload(file.path, {
+        folder: "image",
+      });
+      if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
+
+      const fallbackTitle = file.originalname
+        .replace(/\.[^/.]+$/, "")
+        .replace(/[_-]+/g, " ")
+        .trim();
+
+      await pool.query(
+        "INSERT INTO gallery_images (title, image_url, category_id) VALUES ($1, $2, $3)",
+        [title?.trim() || fallbackTitle || "Untitled", result.secure_url, category_id]
+      );
+    }
+  } catch (err) {
+    console.error("uploadGalleryImage error:", err);
+    // Clean up any temp files multer still has on disk for files that
+    // didn't make it to the try block's own unlink (e.g. a failed upload
+    // partway through the batch).
+    files.forEach((file) => {
+      if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
     });
-    image_url = result.secure_url;
-    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+  }
 
-    await pool.query(
-      "INSERT INTO gallery_images (title, image_url, category_id) VALUES ($1, $2, $3)",
-      [title, result.secure_url, category_id]
-    );
-
-    res.redirect("/admin/gallery");
-  };
+  res.redirect("/admin/gallery");
 };
 
 // Create category
@@ -119,6 +140,34 @@ exports.deleteImage = async (req, res) => {
   const { id } = req.params;
   await pool.query("DELETE FROM gallery_images WHERE id = $1", [id]);
   res.redirect("/admin/gallery");
+};
+
+// Persist a new category display order after a drag-and-drop reorder on
+// the admin gallery page. Body: { order: [categoryId, categoryId, ...] }
+// in the user's desired order — position is just that array index.
+exports.reorderCategories = async (req, res) => {
+  if (!req.session.user || req.session.user.role !== "admin") {
+    return res.status(403).json({ success: false, message: "Not authorized" });
+  }
+  const { order } = req.body;
+  if (!Array.isArray(order) || !order.length) {
+    return res.status(400).json({ success: false, message: "Invalid order" });
+  }
+
+  try {
+    await Promise.all(
+      order.map((id, index) =>
+        pool.query("UPDATE gallery_categories SET position = $1 WHERE id = $2", [
+          index,
+          id,
+        ])
+      )
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error("reorderCategories error:", err);
+    res.status(500).json({ success: false, message: "Could not save order" });
+  }
 };
 
 // Delete category

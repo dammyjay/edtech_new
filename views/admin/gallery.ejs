@@ -1,14 +1,40 @@
 <%- include('../partials/adminHeader', { info: info, currentPage: 'dashboard' }) %>
 
-<section class="section jk-page">
+<section class="section jk-page gallery-admin-page">
 
   <div class="jk-header-card">
-    <div><h2>📁 Gallery Management</h2></div>
+    <div><h2>📁 Gallery Management</h2>
+    <p>Drag the category chips below to reorder them — that's the order visitors see on the public gallery page too.</p></div>
     <div style="display:flex; gap:8px;">
       <button onclick="openModal('categoryModal')" class="jk-btn-outline">➕ Add Category</button>
-      <button onclick="openModal('uploadModal')" class="jk-btn-dark">📤 Upload Image</button>
+      <button onclick="openModal('uploadModal')" class="jk-btn-dark">📤 Upload Images</button>
     </div>
   </div>
+
+  <!-- 🗂 Category reorder strip -->
+  <div class="gallery-cat-strip" id="catStrip">
+    <button type="button" class="gallery-cat-chip is-all" data-cat="all">
+      All <span class="chip-count"><%= images.length %></span>
+    </button>
+    <% categories.forEach(cat => {
+         const count = images.filter(img => Number(img.category_id) === Number(cat.id)).length;
+    %>
+    <div class="gallery-cat-chip" draggable="true" data-cat="cat-<%= cat.id %>" data-id="<%= cat.id %>">
+      <span class="chip-handle" title="Drag to reorder">⠿</span>
+      <span class="chip-label"><%= cat.name %></span>
+      <span class="chip-count"><%= count %></span>
+      <form
+        method="POST"
+        action="/admin/gallery/delete-category/<%= cat.id %>"
+        class="chip-delete-form"
+        onsubmit="return handleConfirmSubmit(event, 'Delete this category? Its images stay in the database but lose their category.')"
+      >
+        <button type="submit" class="chip-delete" title="Delete category">×</button>
+      </form>
+    </div>
+    <% }) %>
+  </div>
+  <p class="gallery-cat-save-hint" id="catOrderHint" style="display:none;">✅ Order saved</p>
 
   <!-- 🌟 Create Category Modal -->
   <div id="categoryModal" class="modal">
@@ -23,19 +49,17 @@
     </div>
   </div>
 
-  <!-- 🌟 Upload Image Modal -->
+  <!-- 🌟 Upload Images Modal (multi-select) -->
   <div id="uploadModal" class="modal">
-    <div class="modal-content">
+    <div class="modal-content gallery-upload-modal">
       <span class="close" onclick="closeModal('uploadModal')">&times;</span>
-      <h3>Upload New Image</h3>
+      <h3>Upload Images</h3>
       <form
+        id="galleryUploadForm"
         action="/admin/gallery/upload"
         method="POST"
         enctype="multipart/form-data"
       >
-        <label>Image Title:</label>
-        <input type="text" name="title" required />
-
         <label>Category:</label>
         <select name="category_id" required>
           <% categories.forEach(cat => { %>
@@ -43,102 +67,70 @@
           <% }) %>
         </select>
 
-        <label>Select Image:</label>
-        <input type="file" name="image" accept="image/*" required />
+        <label>Title <span class="label-hint">(optional — leave blank to use each file's name)</span>:</label>
+        <input type="text" name="title" placeholder="e.g. Science Fair 2026" />
 
-        <button type="submit" class="jk-btn-dark" style="margin-top:10px;">📤 Upload</button>
+        <label>Images:</label>
+        <div class="gallery-dropzone" id="galleryDropzone">
+          <input type="file" name="images" id="galleryFileInput" accept="image/*" multiple required />
+          <p class="dropzone-text">📷 Click to choose images, or drag &amp; drop — pick as many as you like at once.</p>
+        </div>
+
+        <div class="gallery-preview-grid" id="galleryPreviewGrid"></div>
+
+        <button type="submit" class="jk-btn-dark gallery-upload-submit" id="gallerySubmitBtn" style="margin-top:12px;" disabled>
+          📤 Select images to upload
+        </button>
       </form>
     </div>
   </div>
 
   <!-- Show Uploaded Images -->
-  <div class="jk-section-head" style="margin-top:20px;">
+  <div class="jk-section-head" style="margin-top:24px;">
     <h3>🖼 Uploaded Images</h3>
   </div>
 
-  <div class="jk-toolbar">
-    <label for="categoryFilter" style="font-size:13px; font-weight:600; color:#4C3802;">Filter by Category:</label>
-    <select id="categoryFilter" class="jk-select">
-      <option value="all">All Categories</option>
-      <% categories.forEach(cat => { %>
-      <option value="cat-<%= cat.id %>"><%= cat.name %></option>
-      <% }) %>
-    </select>
-  </div>
+  <% if (!categories.length) { %>
+    <div class="gallery-empty-state">
+      <p>No categories yet — add one to start organizing images.</p>
+    </div>
+  <% } %>
 
   <% categories.forEach(cat => { %>
-  <div class="category-section" data-cat="cat-<%= cat.id %>">
-    <h4 style="margin-top: 2rem; color:#1A1510;"><%= cat.name %></h4>
-    <div class="gallery-grid jk-course-grid">
-      <% const catImages = images.filter(img => Number(img.category_id) ===
-      Number(cat.id)); if (catImages.length === 0) { %>
-      <p style="color: #8A7B55">No images in this category yet.</p>
+  <div class="gallery-cat-section" data-cat="cat-<%= cat.id %>">
+    <div class="gallery-cat-section-head">
+      <h4><%= cat.name %></h4>
+      <span class="gallery-cat-badge">
+        <% const catImages = images.filter(img => Number(img.category_id) === Number(cat.id)); %>
+        <%= catImages.length %> image<%= catImages.length === 1 ? '' : 's' %>
+      </span>
+    </div>
+    <div class="gallery-grid-modern">
+      <% if (catImages.length === 0) { %>
+      <p class="gallery-empty-cat">No images in this category yet.</p>
       <% } %> <% catImages.forEach(img => { %>
-      <div class="gallery-card jk-course-card">
+      <div class="gallery-tile">
         <img
           src="<%= img.image_url %>"
           alt="<%= img.title %>"
+          loading="lazy"
           onclick="showModal('<%= img.image_url %>')"
-          style="cursor: zoom-in"
         />
-        <div class="card-content">
-          <p class="card-body" style="font-weight:700; color:#1A1510;"><%= img.title %></p>
-
-          <div class="article-buttons">
-            <form
-              method="POST"
-              action="/admin/gallery/delete-image/<%= img.id %>"
-              style="display: inline"
-              onsubmit="return handleConfirmSubmit(event, 'Delete this image?')"
-            >
-              <button class="btn-delete" type="submit">
-                🗑 Delete
-              </button>
-            </form>
-          </div>
+        <div class="gallery-tile-overlay">
+          <span class="gallery-tile-title"><%= img.title %></span>
+          <form
+            method="POST"
+            action="/admin/gallery/delete-image/<%= img.id %>"
+            onsubmit="return handleConfirmSubmit(event, 'Delete this image?')"
+          >
+            <button class="gallery-tile-delete" type="submit" title="Delete image">🗑</button>
+          </form>
         </div>
       </div>
       <% }) %>
     </div>
   </div>
   <% }) %>
-
-  <!-- Show Categories with Delete -->
-  <div class="jk-section-head" style="margin-top:30px;">
-    <h3>🗂 Categories</h3>
-  </div>
-  <div class="jk-table-wrap">
-    <table class="jk-table sortable-table">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th class="jk-col-actions">Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% categories.forEach(cat => { %>
-        <tr>
-          <td><%= cat.name %></td>
-          <td class="jk-col-actions">
-            <form
-              action="/admin/gallery/delete-category/<%= cat.id %>"
-              method="POST"
-              style="display: inline"
-              onsubmit="return handleConfirmSubmit(event, 'Delete this image?')"
-            >
-              <button
-                class="btn-delete"
-                type="submit"
-              >
-                🗑 Delete
-              </button>
-            </form>
-          </td>
-        </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
 
 </section>
 
@@ -147,6 +139,203 @@
   <span class="close-modal" id="closeModal">&times;</span>
   <img class="img-modal-content" id="modalImg" />
 </div>
+
+<style>
+  /* ---- Category reorder strip ---- */
+  .gallery-cat-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0 6px;
+    padding: 14px;
+    background: #FAF8F2;
+    border: 1px solid #EDE7D6;
+    border-radius: 14px;
+  }
+  .gallery-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #fff;
+    border: 1px solid #EDE7D6;
+    border-radius: 999px;
+    padding: 7px 10px 7px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #1A1510;
+    cursor: grab;
+    user-select: none;
+    transition: box-shadow 0.15s, border-color 0.15s;
+  }
+  .gallery-cat-chip.is-all {
+    cursor: default;
+    background: #201B12;
+    color: #EDE6D6;
+    border-color: #201B12;
+  }
+  .gallery-cat-chip:hover { box-shadow: 0 4px 14px rgba(26,21,16,0.08); }
+  .gallery-cat-chip.dragging { opacity: 0.4; }
+  .gallery-cat-chip.drag-over { border-color: #8A7B55; box-shadow: 0 0 0 2px #EDE0C0 inset; }
+  .gallery-cat-chip.is-active-filter { border-color: #4C3802; box-shadow: 0 0 0 2px #EDE0C0 inset; }
+  .chip-handle { color: #A89A72; font-size: 13px; cursor: grab; }
+  .chip-count {
+    background: #F6F4EF;
+    color: #6E6350;
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .gallery-cat-chip.is-all .chip-count { background: rgba(255,255,255,0.15); color: #EDE6D6; }
+  .chip-delete-form { display: inline-flex; margin: 0; }
+  .chip-delete {
+    border: none;
+    background: none;
+    color: #B23A2A;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+  }
+  .gallery-cat-save-hint { color: #2E7D32; font-size: 12.5px; font-weight: 700; margin: 4px 0 0; }
+
+  /* ---- Upload modal ---- */
+  .gallery-upload-modal { max-width: 560px; }
+  .label-hint { font-weight: 400; color: #8A7B55; font-size: 11.5px; }
+  .gallery-dropzone {
+    position: relative;
+    border: 2px dashed #E7E0CE;
+    border-radius: 12px;
+    padding: 22px 14px;
+    text-align: center;
+    cursor: pointer;
+    background: #FAF8F2;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .gallery-dropzone.drag-active { border-color: #4C3802; background: #F6F0DF; }
+  .gallery-dropzone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .dropzone-text { margin: 0; color: #6E6350; font-size: 13px; font-weight: 600; pointer-events: none; }
+  .gallery-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .gallery-preview-tile { position: relative; border-radius: 8px; overflow: hidden; background: #F6F4EF; }
+  .gallery-preview-tile img { width: 100%; height: 72px; object-fit: cover; display: block; }
+  .gallery-preview-remove {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    background: rgba(20,16,10,0.75);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    width: 20px;
+    height: 20px;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .gallery-preview-name {
+    font-size: 9.5px;
+    color: #6E6350;
+    display: block;
+    padding: 2px 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- Image grid ---- */
+  .gallery-cat-section { margin-top: 26px; }
+  .gallery-cat-section-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .gallery-cat-section-head h4 { margin: 0; color: #1A1510; font-size: 16px; font-weight: 800; }
+  .gallery-cat-badge {
+    background: #F6F4EF;
+    color: #6E6350;
+    border: 1px solid #EDE7D6;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .gallery-empty-cat { color: #8A7B55; font-size: 13px; }
+  .gallery-empty-state {
+    background: #FAF8F2;
+    border: 1px dashed #E7E0CE;
+    border-radius: 14px;
+    padding: 30px;
+    text-align: center;
+    color: #6E6350;
+  }
+  .gallery-grid-modern {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+  }
+  .gallery-tile {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    background: #F6F4EF;
+    border: 1px solid #EDE7D6;
+  }
+  .gallery-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    cursor: zoom-in;
+    transition: transform 0.25s;
+    display: block;
+  }
+  .gallery-tile:hover img { transform: scale(1.06); }
+  .gallery-tile-overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: linear-gradient(to top, rgba(10,8,5,0.82), rgba(10,8,5,0));
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .gallery-tile:hover .gallery-tile-overlay { opacity: 1; }
+  .gallery-tile-title {
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gallery-tile-overlay form { margin: 0; }
+  .gallery-tile-delete {
+    background: rgba(255,255,255,0.15);
+    border: none;
+    color: #fff;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+</style>
 
 <!-- script for image modal  -->
 <script>
@@ -170,24 +359,90 @@
   };
 </script>
 
-<!-- 🔽 Category Filter Script -->
+<!-- 🔽 Category filter (clicking a chip filters; dragging reorders) -->
 <script>
-  const filterSelect = document.getElementById("categoryFilter");
-  const categorySections = document.querySelectorAll(".category-section");
+  (function () {
+    const sections = document.querySelectorAll(".gallery-cat-section");
+    const chips = document.querySelectorAll(".gallery-cat-chip:not(.is-all)");
+    const allChip = document.querySelector(".gallery-cat-chip.is-all");
 
-  filterSelect.addEventListener("change", function () {
-    const selected = this.value;
+    function applyFilter(cat) {
+      sections.forEach((section) => {
+        section.style.display = cat === "all" || section.dataset.cat === cat ? "" : "none";
+      });
+      chips.forEach((c) => c.classList.toggle("is-active-filter", c.dataset.cat === cat));
+      allChip.classList.toggle("is-active-filter", cat === "all");
+      if (cat !== "all") {
+        const target = document.querySelector('.gallery-cat-section[data-cat="' + cat + '"]');
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
 
-    categorySections.forEach((section) => {
-      section.style.display =
-        selected === "all" || section.dataset.cat === selected
-          ? "block"
-          : "none";
+    allChip.addEventListener("click", () => applyFilter("all"));
+    chips.forEach((chip) => {
+      chip.addEventListener("click", (e) => {
+        // Ignore clicks on the delete button / its form — those shouldn't filter.
+        if (e.target.closest(".chip-delete-form")) return;
+        applyFilter(chip.dataset.cat);
+      });
     });
-  });
+  })();
 </script>
 
-<!-- script for upload and create category  -->
+<!-- 🗂 Drag-to-reorder categories -->
+<script>
+  (function () {
+    const strip = document.getElementById("catStrip");
+    const hint = document.getElementById("catOrderHint");
+    let dragEl = null;
+
+    strip.querySelectorAll('.gallery-cat-chip[draggable="true"]').forEach((chip) => {
+      chip.addEventListener("dragstart", () => {
+        dragEl = chip;
+        chip.classList.add("dragging");
+      });
+      chip.addEventListener("dragend", () => {
+        chip.classList.remove("dragging");
+        persistOrder();
+      });
+      chip.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        if (chip === dragEl) return;
+        chip.classList.add("drag-over");
+      });
+      chip.addEventListener("dragleave", () => chip.classList.remove("drag-over"));
+      chip.addEventListener("drop", (e) => {
+        e.preventDefault();
+        chip.classList.remove("drag-over");
+        if (!dragEl || chip === dragEl) return;
+        const rect = chip.getBoundingClientRect();
+        const before = e.clientX - rect.left < rect.width / 2;
+        chip.parentNode.insertBefore(dragEl, before ? chip : chip.nextSibling);
+      });
+    });
+
+    async function persistOrder() {
+      const order = Array.from(strip.querySelectorAll(".gallery-cat-chip[data-id]")).map(
+        (chip) => Number(chip.dataset.id)
+      );
+      try {
+        const res = await fetch("/admin/gallery/reorder-categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order }),
+        });
+        if (res.ok) {
+          hint.style.display = "block";
+          setTimeout(() => (hint.style.display = "none"), 1800);
+        }
+      } catch (err) {
+        console.error("Failed to save category order:", err);
+      }
+    }
+  })();
+</script>
+
+<!-- script for upload / preview / create category  -->
 <script>
   function openModal(id) {
     document.getElementById(id).style.display = "block";
@@ -195,6 +450,9 @@
 
   function closeModal(id) {
     document.getElementById(id).style.display = "none";
+    if (id === "uploadModal" && typeof resetGalleryUploadPicker === "function") {
+      resetGalleryUploadPicker();
+    }
   }
 
   // Close modal if clicking outside
@@ -203,4 +461,87 @@
       event.target.style.display = "none";
     }
   });
+
+  // Multi-image picker with removable previews — rebuilds the input's
+  // FileList via DataTransfer on remove, since a native FileList itself
+  // can't have an item deleted in place.
+  (function () {
+    const dropzone = document.getElementById("galleryDropzone");
+    const input = document.getElementById("galleryFileInput");
+    const previewGrid = document.getElementById("galleryPreviewGrid");
+    const submitBtn = document.getElementById("gallerySubmitBtn");
+    let currentFiles = [];
+
+    function refreshPreview() {
+      previewGrid.innerHTML = "";
+      currentFiles.forEach((file, index) => {
+        const tile = document.createElement("div");
+        tile.className = "gallery-preview-tile";
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        tile.appendChild(img);
+        const name = document.createElement("span");
+        name.className = "gallery-preview-name";
+        name.textContent = file.name;
+        tile.appendChild(name);
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "gallery-preview-remove";
+        removeBtn.textContent = "×";
+        removeBtn.onclick = () => {
+          currentFiles.splice(index, 1);
+          syncInput();
+          refreshPreview();
+        };
+        tile.appendChild(removeBtn);
+        previewGrid.appendChild(tile);
+      });
+
+      if (currentFiles.length) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "📤 Upload " + currentFiles.length + " image" + (currentFiles.length === 1 ? "" : "s");
+      } else {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "📤 Select images to upload";
+      }
+    }
+
+    function syncInput() {
+      const dt = new DataTransfer();
+      currentFiles.forEach((file) => dt.items.add(file));
+      input.files = dt.files;
+    }
+
+    function addFiles(fileList) {
+      Array.from(fileList).forEach((file) => {
+        if (file.type.startsWith("image/")) currentFiles.push(file);
+      });
+      syncInput();
+      refreshPreview();
+    }
+
+    input.addEventListener("change", () => addFiles(input.files));
+
+    ["dragenter", "dragover"].forEach((evt) =>
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("drag-active");
+      })
+    );
+    ["dragleave", "drop"].forEach((evt) =>
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-active");
+      })
+    );
+    dropzone.addEventListener("drop", (e) => {
+      if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    });
+
+    window.resetGalleryUploadPicker = function () {
+      currentFiles = [];
+      syncInput();
+      refreshPreview();
+    };
+  })();
 </script>
