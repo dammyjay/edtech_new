@@ -18,6 +18,7 @@ const externalProjectController = require("../controllers/externalProjectControl
 const userController = require("../controllers/userController")
 const reportController = require("../controllers/reportController");
 const reportsAdminController = require("../controllers/reportsAdminController");
+const schoolLeadsController = require("../controllers/schoolLeadsController");
 const surveyController = require("../controllers/surveyController");
 const adminReminderController = require("../controllers/adminReminderController");
 const archiveController = require("../controllers/archiveController");
@@ -897,6 +898,22 @@ router.get(
   "/pitch-decks/proposal/curriculum-assets",
   reportsAdminController.getProposalCurriculumAssets,
 );
+
+// School leads — outreach list of schools not yet on the platform
+// (controllers/schoolLeadsController.js), fed by bulk CSV upload or a
+// manual add, and used to email a built proposal deck straight to a
+// chosen set of them.
+router.get("/school-leads", schoolLeadsController.getLeadsPage);
+router.get("/school-leads/list", schoolLeadsController.listLeads);
+router.post("/school-leads/add", schoolLeadsController.addLeadManual);
+router.post(
+  "/school-leads/upload",
+  upload2.single("file"),
+  schoolLeadsController.bulkUploadLeads
+);
+router.post("/school-leads/:id/status", schoolLeadsController.updateLeadStatus);
+router.post("/school-leads/:id/delete", schoolLeadsController.deleteLead);
+router.post("/school-leads/send-proposal", schoolLeadsController.sendProposalToLeads);
 
 router.post(
   "/schools/:schoolId/bulk-add-users",

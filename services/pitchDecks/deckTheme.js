@@ -182,6 +182,45 @@ function stripHtmlToText(html) {
   return stripHtmlToLines(html).join(" ");
 }
 
+// Real course/career-pathway descriptions are authored in a CKEditor that
+// doesn't know anything about the fixed card sizes this deck lays them
+// into — a few sentences fits fine, but a longer write-up would otherwise
+// silently overflow its card (pptxgenjs has a `fit: 'shrink'` text option,
+// but per its own docs that scaling is only computed by PowerPoint when a
+// human later clicks into the box — it does nothing on first open, so it
+// can't be relied on here). This estimates whether `text` fits a box of
+// `boxWidthIn` x `boxHeightIn` at `baseFontSize`, and if not, first tries
+// progressively smaller sizes down to `minFontSize`, then — only if even
+// the smallest size would still overflow — truncates at the last whole
+// word that fits and adds an ellipsis. Character-width/line-height ratios
+// below are rough averages for a standard proportional body font; this is
+// a layout safety net; it doesn't need to be typographically exact.
+function fitText(text, { boxWidthIn, boxHeightIn, baseFontSize, minFontSize = 8 }) {
+  const clean = String(text || "").trim();
+  if (!clean) return { text: "", fontSize: baseFontSize };
+
+  const maxCharsAtSize = (fontSize) => {
+    const charWidthIn = (fontSize / 72) * 0.5;
+    const lineHeightIn = (fontSize / 72) * 1.22;
+    const charsPerLine = Math.max(1, Math.floor(boxWidthIn / charWidthIn));
+    const maxLines = Math.max(1, Math.floor(boxHeightIn / lineHeightIn));
+    return charsPerLine * maxLines;
+  };
+
+  for (let size = baseFontSize; size >= minFontSize; size -= 0.5) {
+    if (clean.length <= maxCharsAtSize(size)) {
+      return { text: clean, fontSize: size };
+    }
+  }
+
+  const limit = Math.max(20, maxCharsAtSize(minFontSize) - 1);
+  if (clean.length <= limit) return { text: clean, fontSize: minFontSize };
+  const cut = clean.slice(0, limit);
+  const lastSpace = cut.lastIndexOf(" ");
+  const truncated = (lastSpace > limit * 0.6 ? cut.slice(0, lastSpace) : cut).trim();
+  return { text: `${truncated}…`, fontSize: minFontSize };
+}
+
 // Any embedded image (logo repeated on every slide, or a gallery photo)
 // gets a full, un-downscaled copy baked into the .pptx by pptxgenjs — no
 // deduplication, no resizing — so a full-resolution upload (commonly
@@ -641,8 +680,12 @@ function addCourseCardSlides(pptx, title, intro, courses, { columns = 3 } = {}) 
       slide.addText(course.title || "", {
         x: x + 0.22, y: textY + 0.12, w: cellW - 0.44, h: 0.4, fontSize: 14, bold: true, color: t.ink, fontFace: t.displayFont,
       });
-      slide.addText(course.description || "", {
-        x: x + 0.22, y: textY + 0.52, w: cellW - 0.44, h: textH - 0.64, fontSize: 11, color: t.muted, valign: "top", fontFace: t.bodyFont,
+      const descBoxH = textH - 0.64;
+      const fittedDesc = fitText(course.description, {
+        boxWidthIn: cellW - 0.44, boxHeightIn: descBoxH, baseFontSize: 11, minFontSize: 8,
+      });
+      slide.addText(fittedDesc.text, {
+        x: x + 0.22, y: textY + 0.52, w: cellW - 0.44, h: descBoxH, fontSize: fittedDesc.fontSize, color: t.muted, valign: "top", fontFace: t.bodyFont,
       });
     });
   });
@@ -668,8 +711,11 @@ function addPathwaySlide(pptx, pathway) {
 
   let top = 1.8;
   if (pathway.description) {
-    slide.addText(pathway.description, {
-      x: 0.85, y: top, w: textW, h: 1.5, fontSize: 12.5, color: t.ink, valign: "top", fontFace: t.bodyFont,
+    const fittedDesc = fitText(pathway.description, {
+      boxWidthIn: textW - 0.3, boxHeightIn: 1.5, baseFontSize: 12.5, minFontSize: 9,
+    });
+    slide.addText(fittedDesc.text, {
+      x: 0.85, y: top, w: textW, h: 1.5, fontSize: fittedDesc.fontSize, color: t.ink, valign: "top", fontFace: t.bodyFont,
     });
     top += 1.6;
   }
@@ -680,8 +726,10 @@ function addPathwaySlide(pptx, pathway) {
   ].filter(Boolean);
   metaRows.forEach((m, i) => {
     const y = top + i * 0.45;
+    const valueW = textW - 2.4;
+    const fittedValue = fitText(m.value, { boxWidthIn: valueW - 0.1, boxHeightIn: 0.4, baseFontSize: 11.5, minFontSize: 9 });
     slide.addText(m.label.toUpperCase(), { x: 0.85, y, w: 2.4, h: 0.4, fontSize: 10, bold: true, color: t.accent, valign: "middle", fontFace: t.bodyFont });
-    slide.addText(m.value, { x: 3.25, y, w: textW - 2.4, h: 0.4, fontSize: 11.5, color: t.ink, valign: "middle", fontFace: t.bodyFont });
+    slide.addText(fittedValue.text, { x: 3.25, y, w: valueW, h: 0.4, fontSize: fittedValue.fontSize, color: t.ink, valign: "middle", fontFace: t.bodyFont });
   });
   top += metaRows.length * 0.45 + (metaRows.length ? 0.15 : 0);
 
@@ -1174,6 +1222,7 @@ module.exports = {
   resolveLogo,
   stripHtmlToLines,
   stripHtmlToText,
+  fitText,
   addStatSlide,
   addLineChartSlide,
   addBarChartSlide,

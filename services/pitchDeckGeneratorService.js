@@ -213,6 +213,13 @@ function pickBestGalleryImage(images, keywords, recipientName, usedIds) {
 // another classroom shot). Each slot avoids reusing an image already
 // picked for an earlier slot. Returns null for a slot with no reasonable
 // match rather than guessing.
+//
+// Also pre-selects up to 5 more photos (one per remaining taxonomy
+// bucket, still excluding whatever the 3 slots above already used) as
+// candidates for the general "Photo Gallery" body section — surfaced in
+// the admin UI as a pre-checked subset of that multi-select (see
+// views/admin/dashboard.ejs's populateMultiImageSelect), never silently
+// baked into the deck without the admin seeing/being able to uncheck them.
 async function suggestProposalImages({ recipientName } = {}) {
   const images = await getGalleryImages();
   const usedIds = new Set();
@@ -230,10 +237,20 @@ async function suggestProposalImages({ recipientName } = {}) {
     pickBestGalleryImage(images, IMAGE_TAXONOMY.classroom, recipientName, usedIds);
   if (closingHighlight) usedIds.add(closingHighlight.id);
 
+  const suggestedGalleryUrls = [];
+  Object.keys(IMAGE_TAXONOMY).forEach((bucket) => {
+    const pick = pickBestGalleryImage(images, IMAGE_TAXONOMY[bucket], recipientName, usedIds);
+    if (pick) {
+      usedIds.add(pick.id);
+      suggestedGalleryUrls.push(pick.image_url);
+    }
+  });
+
   return {
     aboutUs: aboutUs ? aboutUs.image_url : null,
     trackRecord: trackRecord ? trackRecord.image_url : null,
     closingHighlight: closingHighlight ? closingHighlight.image_url : null,
+    suggestedGalleryUrls,
   };
 }
 

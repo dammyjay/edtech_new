@@ -482,6 +482,32 @@ async function createTables() {
       );`
     );
 
+    // Outreach list of schools not yet on the platform — bulk-uploaded or
+    // manually added by admin (controllers/schoolLeadsController.js), so a
+    // partnership proposal deck (services/pitchDeckGeneratorService.js)
+    // can be emailed straight to them instead of only ever downloaded.
+    // Email uniqueness is case-insensitive (a lower(email) unique index
+    // below) so "Info@School.com" and "info@school.com" can't both get
+    // added and double-emailed.
+    await pool.query(
+      `CREATE TABLE IF NOT EXISTS school_leads (
+        id SERIAL PRIMARY KEY,
+        school_name TEXT,
+        contact_name TEXT,
+        email TEXT NOT NULL,
+        phone TEXT,
+        notes TEXT,
+        status TEXT NOT NULL DEFAULT 'new',
+        last_proposal_sent_at TIMESTAMP,
+        last_proposal_audience TEXT,
+        created_by INTEGER REFERENCES users2(id),
+        created_at TIMESTAMP DEFAULT NOW()
+      );`
+    );
+    await pool.query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS school_leads_email_unique ON school_leads (LOWER(email));`
+    );
+
     // table for modules
     await pool.query(
       `CREATE TABLE IF NOT EXISTS modules (

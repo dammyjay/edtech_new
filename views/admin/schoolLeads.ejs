@@ -1,0 +1,162 @@
+<%- include('../partials/adminHeader', { info: info, currentPage: 'dashboard' }) %>
+
+<section class="section jk-page school-leads-page">
+
+  <div class="jk-header-card">
+    <div><h2>📧 School Leads</h2>
+    <p>Schools not yet on the platform — add them here, then email a partnership proposal straight to them from the Pitch Decks tab.</p></div>
+    <div style="display:flex; gap:8px;">
+      <button onclick="openModal('addLeadModal')" class="jk-btn-outline">➕ Add One</button>
+      <button onclick="openModal('uploadLeadsModal')" class="jk-btn-dark">📤 Bulk Upload CSV</button>
+    </div>
+  </div>
+
+  <!-- Add one lead -->
+  <div id="addLeadModal" class="modal">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal('addLeadModal')">&times;</span>
+      <h3>Add a School Lead</h3>
+      <form action="/admin/school-leads/add" method="POST">
+        <label>School Name:</label>
+        <input type="text" name="school_name" placeholder="e.g. Greenfield Academy" />
+        <label>Contact Name <span class="label-hint">(optional)</span>:</label>
+        <input type="text" name="contact_name" />
+        <label>Email:</label>
+        <input type="email" name="email" required />
+        <label>Phone <span class="label-hint">(optional)</span>:</label>
+        <input type="text" name="phone" />
+        <label>Notes <span class="label-hint">(optional)</span>:</label>
+        <textarea name="notes" style="width:100%; min-height:60px;"></textarea>
+        <button type="submit" class="jk-btn-dark" style="margin-top:10px;">➕ Add</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bulk CSV upload -->
+  <div id="uploadLeadsModal" class="modal">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal('uploadLeadsModal')">&times;</span>
+      <h3>Bulk Upload School Leads</h3>
+      <p style="color:#6E6350; font-size:13px;">
+        CSV with columns: <code>school_name, email, phone, contact_name, notes</code> — only <code>email</code> is required.
+        Emails that already belong to an account on the platform are skipped automatically (they're already enrolled), as are duplicates.
+      </p>
+      <form id="leadsUploadForm" enctype="multipart/form-data">
+        <input type="file" name="file" accept=".csv" required />
+        <button type="submit" class="jk-btn-dark" style="margin-top:10px;">📤 Upload</button>
+      </form>
+      <p id="leadsUploadStatus" style="margin-top:10px; color:#6E6350; white-space:pre-line;"></p>
+    </div>
+  </div>
+
+  <% if (!leads.length) { %>
+    <div class="gallery-empty-state" style="margin-top:20px;">
+      <p>No leads yet — add one or upload a CSV to get started.</p>
+    </div>
+  <% } else { %>
+  <div class="jk-table-wrap" style="margin-top:20px;">
+    <table class="jk-table sortable-table">
+      <thead>
+        <tr>
+          <th>School</th>
+          <th>Contact</th>
+          <th>Email</th>
+          <th>Phone</th>
+          <th>Status</th>
+          <th>Last Sent</th>
+          <th class="jk-col-actions">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% leads.forEach(lead => { %>
+        <tr>
+          <td><%= lead.school_name || '—' %></td>
+          <td><%= lead.contact_name || '—' %></td>
+          <td><%= lead.email %></td>
+          <td><%= lead.phone || '—' %></td>
+          <td>
+            <select class="jk-select lead-status-select" data-id="<%= lead.id %>" style="font-size:12px;">
+              <option value="new" <%= lead.status === 'new' ? 'selected' : '' %>>New</option>
+              <option value="contacted" <%= lead.status === 'contacted' ? 'selected' : '' %>>Contacted</option>
+              <option value="enrolled" <%= lead.status === 'enrolled' ? 'selected' : '' %>>Enrolled</option>
+              <option value="not_interested" <%= lead.status === 'not_interested' ? 'selected' : '' %>>Not Interested</option>
+            </select>
+          </td>
+          <td><%= lead.last_proposal_sent_at ? new Date(lead.last_proposal_sent_at).toLocaleDateString() : '—' %></td>
+          <td class="jk-col-actions">
+            <form
+              method="POST"
+              action="/admin/school-leads/<%= lead.id %>/delete"
+              style="display: inline"
+              onsubmit="return handleConfirmSubmit(event, 'Delete this lead?')"
+            >
+              <button class="btn-delete" type="submit">🗑 Delete</button>
+            </form>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+
+</section>
+
+<style>
+  .label-hint { font-weight: 400; color: #8A7B55; font-size: 11.5px; }
+</style>
+
+<script>
+  function openModal(id) {
+    document.getElementById(id).style.display = "block";
+  }
+  function closeModal(id) {
+    document.getElementById(id).style.display = "none";
+  }
+  window.addEventListener("click", function (event) {
+    if (event.target.classList.contains("modal")) {
+      event.target.style.display = "none";
+    }
+  });
+
+  document.querySelectorAll(".lead-status-select").forEach((select) => {
+    select.addEventListener("change", async () => {
+      try {
+        await fetch(`/admin/school-leads/${select.dataset.id}/status`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: select.value }),
+        });
+      } catch (err) {
+        console.error("Failed to update lead status:", err);
+      }
+    });
+  });
+
+  document.getElementById("leadsUploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const status = document.getElementById("leadsUploadStatus");
+    status.innerText = "Uploading...";
+    try {
+      const res = await fetch("/admin/school-leads/upload", {
+        method: "POST",
+        body: new FormData(form),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        status.innerText = "Failed: " + (data.message || "Unknown error");
+        return;
+      }
+      status.innerText =
+        `Added ${data.inserted}.` +
+        (data.skippedAlreadyEnrolled ? ` ${data.skippedAlreadyEnrolled} already on the platform.` : "") +
+        (data.skippedDuplicate ? ` ${data.skippedDuplicate} already in the list.` : "") +
+        (data.skippedInvalid ? ` ${data.skippedInvalid} had no valid email.` : "");
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      console.error(err);
+      status.innerText = "Error uploading file. Check console.";
+    }
+  });
+</script>

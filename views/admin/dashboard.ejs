@@ -941,7 +941,7 @@
       <p id="proposalImagePreviewLinks" style="font-size:12px; margin-top:6px;"></p>
 
       <div style="margin-top:16px;">
-        <label><strong>Photo Gallery section</strong> <span style="color:#888; font-weight:normal;">— optional grid of photos woven into the deck body</span></label><br>
+        <label><strong>Photo Gallery section</strong> <span style="color:#888; font-weight:normal;">— optional grid of photos woven into the deck body; AI pre-selects a few likely fits below, uncheck/add as you like</span></label><br>
         <select id="proposalGalleryPhotos" multiple style="display:none;"></select>
         <div id="proposalGalleryPhotosPreview" class="photo-picker-preview" style="margin-top:6px;"></div>
         <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalGalleryPhotos', {multi:true, title:'Photo Gallery section'})">Choose photos</button>
@@ -992,6 +992,19 @@
 
       <button class="jk-btn-dark" onclick="downloadProposal()" id="downloadProposalBtn" type="button">Download Proposal</button>
       <p id="proposalDownloadStatus" style="margin-top:10px; color:#666;"></p>
+
+      <hr style="margin:18px 0;">
+
+      <label><strong>Send via Email</strong> <span style="color:#888; font-weight:normal;">— email this exact proposal to schools not yet on the platform. <a href="/admin/school-leads" target="_blank">Manage school leads →</a></span></label>
+      <input type="text" id="proposalLeadsSearch" placeholder="Filter by school name or email..." style="width:100%; margin-top:8px;" oninput="filterProposalLeadsPicker()">
+      <div id="proposalLeadsPicker" style="max-height:220px; overflow-y:auto; border:1px solid #eee; border-radius:8px; padding:10px; margin-top:8px;">
+        <p style="color:#888; font-size:13px;">Generate a preview above, then leads will load here.</p>
+      </div>
+      <input type="text" id="proposalEmailSubject" placeholder="Email subject" style="width:100%; margin-top:8px;">
+      <textarea id="proposalEmailMessage" placeholder="Short message shown above the attached deck..." style="width:100%; min-height:70px; margin-top:8px;"></textarea>
+
+      <button class="jk-btn-outline" onclick="sendProposalToLeads()" id="sendProposalBtn" style="margin-top:10px;" type="button">📧 Send to Selected Leads</button>
+      <p id="proposalEmailStatus" style="margin-top:10px; color:#666; white-space:pre-line;"></p>
     </div>
   </div>
 
@@ -2230,7 +2243,11 @@
       // picker, not just the gallery — an item's own value may be empty
       // (a course with no thumbnail_url) without that meaning "not a real
       // item"; see buildPhotoTile/renderPhotoPreview's isRealItem check.
-      function populateMultiImageSelect(selectId, images) {
+      // selectedUrls: optional — AI-suggested candidates (see
+      // services/pitchDeckGeneratorService.js's suggestProposalImages)
+      // pre-checked so the admin sees them and can uncheck any that don't
+      // fit, rather than starting from an empty picker every time.
+      function populateMultiImageSelect(selectId, images, selectedUrls) {
         const select = document.getElementById(selectId);
         select.innerHTML = "";
         images.forEach((img) => {
@@ -2239,6 +2256,7 @@
           opt.innerText = imageOptionLabel(img);
           opt.dataset.title = img.title || "";
           opt.dataset.description = img.description || "";
+          if (selectedUrls && selectedUrls.includes(opt.value)) opt.selected = true;
           select.appendChild(opt);
         });
         renderPhotoPreview(selectId);
@@ -2415,7 +2433,7 @@
           populateImageSelect("proposalImageAboutUs", galleryImages, images.aboutUs);
           populateImageSelect("proposalImageTrackRecord", galleryImages, images.trackRecord);
           populateImageSelect("proposalImageClosing", galleryImages, images.closingHighlight);
-          populateMultiImageSelect("proposalGalleryPhotos", galleryImages);
+          populateMultiImageSelect("proposalGalleryPhotos", galleryImages, images.suggestedGalleryUrls || []);
           populateMultiImageSelect("proposalAppendixPhotos", galleryImages);
           updateProposalImagePreviewLinks();
 
@@ -2432,6 +2450,12 @@
 
           document.getElementById("proposalEditArea").style.display = "block";
           status.innerText = "Draft ready — review and edit below, then download when you're happy with it.";
+
+          const recipientForEmail = data.content.recipientName || "your school";
+          document.getElementById("proposalEmailSubject").value = `Partnership proposal for ${recipientForEmail} — ${data.content.companyName || ""}`.trim();
+          document.getElementById("proposalEmailMessage").value =
+            `Hi,\n\nPlease find attached a partnership proposal from ${data.content.companyName || "us"}. We'd love the chance to work with you — happy to answer any questions.\n\nBest regards.`;
+          loadProposalLeadsPicker();
         } catch (err) {
           console.error(err);
           status.innerText = "Error generating preview. Check console.";
@@ -2440,25 +2464,24 @@
         }
       }
 
-      async function downloadProposal() {
-        const btn = document.getElementById("downloadProposalBtn");
-        const status = document.getElementById("proposalDownloadStatus");
-
+      // Shared by downloadProposal() and sendProposalToLeads() so the
+      // emailed deck is always built from exactly the same reviewed/edited
+      // content as a manual download — never a second, divergent copy.
+      // Returns null (and writes `errorMessage` into the given status
+      // element) when the draft isn't ready yet or pricing hasn't been set.
+      function buildProposalContentFromForm(statusEl) {
         if (!proposalPreviewContent) {
-          status.innerText = "Generate a preview first.";
-          return;
+          if (statusEl) statusEl.innerText = "Generate a preview first.";
+          return null;
         }
 
         const priceValue = document.getElementById("proposalPriceValue").value.trim();
         if (!priceValue) {
-          status.innerText = "Please set a price before downloading — pricing is never auto-generated.";
-          return;
+          if (statusEl) statusEl.innerText = "Please set a price first — pricing is never auto-generated.";
+          return null;
         }
 
-        btn.disabled = true;
-        status.innerText = "Building the final deck...";
-
-        const content = {
+        return {
           ...proposalPreviewContent,
           tagline: document.getElementById("proposalTagline").value.trim(),
           aboutUs: document.getElementById("proposalAboutUs").value.trim(),
@@ -2498,6 +2521,17 @@
           competitionsExhibitions: document.getElementById("proposalCompetitionsExhibitions").value.trim(),
           template: document.getElementById("proposalTemplate").value,
         };
+      }
+
+      async function downloadProposal() {
+        const btn = document.getElementById("downloadProposalBtn");
+        const status = document.getElementById("proposalDownloadStatus");
+
+        const content = buildProposalContentFromForm(status);
+        if (!content) return;
+
+        btn.disabled = true;
+        status.innerText = "Building the final deck...";
 
         try {
           const res = await fetch("/admin/pitch-decks/proposal/download", {
@@ -2524,6 +2558,100 @@
         } catch (err) {
           console.error(err);
           status.innerText = "Error generating proposal. Check console.";
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      // --- Send proposal to school leads (controllers/schoolLeadsController.js) ---
+      let proposalLeadsCache = [];
+
+      async function loadProposalLeadsPicker() {
+        const box = document.getElementById("proposalLeadsPicker");
+        box.innerHTML = '<p style="color:#888; font-size:13px;">Loading leads...</p>';
+        try {
+          const res = await fetch("/admin/school-leads/list?excludeStatus=enrolled");
+          const data = await res.json();
+          proposalLeadsCache = data.success ? data.leads : [];
+          renderProposalLeadsPicker(proposalLeadsCache);
+        } catch (err) {
+          console.error(err);
+          box.innerHTML = '<p style="color:#b23a2a; font-size:13px;">Could not load leads.</p>';
+        }
+      }
+
+      function renderProposalLeadsPicker(leads) {
+        const box = document.getElementById("proposalLeadsPicker");
+        if (!leads.length) {
+          box.innerHTML = '<p style="color:#888; font-size:13px;">No leads yet — <a href="/admin/school-leads" target="_blank">add some here</a>.</p>';
+          return;
+        }
+        box.innerHTML = leads.map((lead) => `
+          <label style="display:flex; align-items:center; gap:8px; padding:5px 2px; font-size:13px; border-bottom:1px solid #f3f3f3;">
+            <input type="checkbox" value="${lead.id}" class="proposal-lead-checkbox">
+            <span style="flex:1;"><strong>${escapeForAttr(lead.school_name || "(no school name)")}</strong> — ${escapeForAttr(lead.email)}</span>
+            <span style="color:#888;">${escapeForAttr(lead.status)}</span>
+          </label>
+        `).join("");
+      }
+
+      function escapeForAttr(str) {
+        return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function filterProposalLeadsPicker() {
+        const q = document.getElementById("proposalLeadsSearch").value.trim().toLowerCase();
+        if (!q) return renderProposalLeadsPicker(proposalLeadsCache);
+        renderProposalLeadsPicker(
+          proposalLeadsCache.filter((l) =>
+            (l.school_name || "").toLowerCase().includes(q) || (l.email || "").toLowerCase().includes(q)
+          )
+        );
+      }
+
+      async function sendProposalToLeads() {
+        const btn = document.getElementById("sendProposalBtn");
+        const status = document.getElementById("proposalEmailStatus");
+
+        const leadIds = Array.from(document.querySelectorAll(".proposal-lead-checkbox:checked")).map((el) => Number(el.value));
+        if (!leadIds.length) {
+          status.innerText = "Select at least one lead to send to.";
+          return;
+        }
+
+        const content = buildProposalContentFromForm(status);
+        if (!content) return;
+
+        const subject = document.getElementById("proposalEmailSubject").value.trim();
+        const message = document.getElementById("proposalEmailMessage").value.trim();
+        if (!subject) {
+          status.innerText = "Please add an email subject.";
+          return;
+        }
+
+        btn.disabled = true;
+        status.innerText = `Building the deck and sending to ${leadIds.length} lead(s)...`;
+
+        try {
+          const res = await fetch("/admin/school-leads/send-proposal", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ leadIds, content, subject, message }),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            status.innerText = "Failed: " + (data.message || "Unknown error");
+            return;
+          }
+          const sentNames = data.results.filter((r) => r.sent).map((r) => r.email);
+          const failedNames = data.results.filter((r) => !r.sent).map((r) => `${r.email} (${r.error || "failed"})`);
+          status.innerText =
+            `Sent to ${sentNames.length} of ${data.results.length}.` +
+            (failedNames.length ? `\nFailed: ${failedNames.join(", ")}` : "");
+          loadProposalLeadsPicker();
+        } catch (err) {
+          console.error(err);
+          status.innerText = "Error sending proposal. Check console.";
         } finally {
           btn.disabled = false;
         }
