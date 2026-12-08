@@ -650,7 +650,7 @@ const FEATURE_MODULES = [
       ]},
       { category: "Site Content", items: [
         "Company details: logo, hero image, certificate background/signature.",
-        "About Us page sections, benefits list, photo gallery — drag-to-reorder categories (persisted order shown to visitors too), bulk multi-image upload (pick/drag any number of files at once, with removable previews before upload), and a redesigned card grid with a hover overlay and zoom-in lightbox, both in admin and on the public gallery page (which additionally gets pill-style category filters with live counts and prev/next/keyboard lightbox navigation) — articles/blog (creation only — see §5), homepage announcements with view/click/dismiss tracking.",
+        "About Us page sections, benefits list, photo gallery — drag-to-reorder categories (persisted order shown to visitors too), bulk multi-image upload (pick/drag up to 40 files at once, with removable previews before upload — trimmed with an on-the-spot warning if more are selected, both client-side and server-side, instead of the generic 'Unexpected file field' error a too-large batch used to surface), and a redesigned card grid with a hover overlay and zoom-in lightbox, both in admin and on the public gallery page (which additionally gets pill-style category filters with live counts and prev/next/keyboard lightbox navigation) — articles/blog (creation only — see §5), homepage announcements with view/click/dismiss tracking.",
       ]},
       { category: "Communications Tooling", items: [
         "Newsletters: compose with images, target by role/school/classroom/course/individual users, preview recipients, send now or schedule, edit/duplicate/cancel scheduled sends.",

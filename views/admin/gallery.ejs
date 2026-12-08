@@ -337,6 +337,22 @@
   }
 </style>
 
+<!-- Shows a redirect-carried upload error (e.g. too many files selected —
+     see routes/galleryRoutes.js) as the same alert modal used everywhere
+     else, then strips it from the URL so refreshing doesn't re-show it. -->
+<script>
+  (function () {
+    const params = new URLSearchParams(location.search);
+    const uploadError = params.get("uploadError");
+    if (uploadError && typeof showAlert === "function") {
+      showAlert(uploadError, "error");
+      params.delete("uploadError");
+      const newUrl = location.pathname + (params.toString() ? "?" + params.toString() : "");
+      history.replaceState(null, "", newUrl);
+    }
+  })();
+</script>
+
 <!-- script for image modal  -->
 <script>
   function showModal(url) {
@@ -470,6 +486,11 @@
     const input = document.getElementById("galleryFileInput");
     const previewGrid = document.getElementById("galleryPreviewGrid");
     const submitBtn = document.getElementById("gallerySubmitBtn");
+    // Must match MAX_GALLERY_UPLOAD_BATCH in routes/galleryRoutes.js —
+    // caught here too so a too-big selection (easy to do picking a whole
+    // phone photo album) gets trimmed with an immediate explanation
+    // instead of a round-trip to the server to find out.
+    const MAX_GALLERY_UPLOAD_BATCH = 40;
     let currentFiles = [];
 
     function refreshPreview() {
@@ -516,6 +537,12 @@
       Array.from(fileList).forEach((file) => {
         if (file.type.startsWith("image/")) currentFiles.push(file);
       });
+      if (currentFiles.length > MAX_GALLERY_UPLOAD_BATCH) {
+        currentFiles = currentFiles.slice(0, MAX_GALLERY_UPLOAD_BATCH);
+        if (typeof showAlert === "function") {
+          showAlert(`You can upload at most ${MAX_GALLERY_UPLOAD_BATCH} images at once — only the first ${MAX_GALLERY_UPLOAD_BATCH} are kept.`, "error");
+        }
+      }
       syncInput();
       refreshPreview();
     }
