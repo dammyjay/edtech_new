@@ -49,83 +49,139 @@ function chunk(arr, size) {
   return out;
 }
 
-// A small bundled set of flat-vector "illustration" fillers (not real
-// photos) used whenever a section has a visual slot but no real photo was
-// picked — recolored per-theme from the same 3 layouts so they never look
-// out of place next to real brand colors. Picking by `seed % 3` just
-// varies which of the 3 shows up across a given deck's several empty
-// slots, so they don't all look identical if more than one section goes
-// without a real photo.
+// Draws one isometric "cube" (3 parallelogram faces: top/left/right) at
+// top-point (cx, cy) — the standard 30° isometric construction used
+// throughout the illustrations below, which is what actually sells the
+// "3D" read (vs. the old flat rotated-square approach): a lighter top
+// face catching the light, a mid-tone left face, a darker right face.
+function isoBlock(cx, cy, dx, h, topColor, leftColor, rightColor, opacity = 1) {
+  const dy = dx * 0.577;
+  const top = `${cx},${cy} ${cx + dx},${cy + dy} ${cx},${cy + 2 * dy} ${cx - dx},${cy + dy}`;
+  const left = `${cx - dx},${cy + dy} ${cx},${cy + 2 * dy} ${cx},${cy + 2 * dy + h} ${cx - dx},${cy + dy + h}`;
+  const right = `${cx},${cy + 2 * dy} ${cx + dx},${cy + dy} ${cx + dx},${cy + dy + h} ${cx},${cy + 2 * dy + h}`;
+  return `
+    <g opacity="${opacity}">
+      <polygon points="${left}" fill="${leftColor}"/>
+      <polygon points="${right}" fill="${rightColor}"/>
+      <polygon points="${top}" fill="${topColor}"/>
+    </g>
+  `;
+}
+
+function softShadow(cx, cy, rx, ry, ink, id) {
+  return `
+    <defs><filter id="${id}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="9"/></filter></defs>
+    <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${ink}" opacity="0.14" filter="url(#${id})"/>
+  `;
+}
+
+// A small bundled set of clean, professional isometric "flat 3D"
+// illustration fillers (not real photos; originally hand-built, taking
+// only the general style popular in modern pitch decks as inspiration —
+// no copied asset) used whenever a section has a visual slot but no real
+// photo was picked — recolored per-theme so they never clash with real
+// brand colors. Picking by `seed % 3` just varies which of the 3 shows up
+// across a given deck's several empty slots, so they don't all look
+// identical if more than one section goes without a real photo.
 function illustrationSvg(t, seed = 0) {
   const a = `#${t.accent}`;
   const a2 = `#${t.accent2 || t.accent}`;
   const a3 = `#${t.accent3 || t.accent2 || t.accent}`;
   const ink = `#${t.ink}`;
   const variant = Math.abs(seed) % 3;
+  const uid = `ill${Math.abs(seed)}`;
 
   if (variant === 0) {
-    // Floating stacked blocks — evokes building/coding blocks.
+    // Isometric stacked learning blocks — evokes building/coding blocks,
+    // with a floating accent cube and soft sparkle dots for polish.
     return `
       <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
         <defs>
-          <linearGradient id="g0a-${seed}" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="${a}" stop-opacity="0.95"/>
-            <stop offset="100%" stop-color="${a2}" stop-opacity="0.85"/>
-          </linearGradient>
-          <filter id="sh0-${seed}" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="${ink}" flood-opacity="0.18"/>
-          </filter>
+          <radialGradient id="bg-${uid}" cx="50%" cy="45%" r="60%">
+            <stop offset="0%" stop-color="${a2}" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="${a2}" stop-opacity="0"/>
+          </radialGradient>
         </defs>
-        <g filter="url(#sh0-${seed})">
-          <rect x="95" y="190" width="130" height="130" rx="22" fill="url(#g0a-${seed})" transform="rotate(-8 160 255)"/>
-          <rect x="190" y="110" width="110" height="110" rx="20" fill="${a3}" opacity="0.92" transform="rotate(10 245 165)"/>
-          <rect x="140" y="60" width="90" height="90" rx="18" fill="${a2}" opacity="0.8" transform="rotate(-14 185 105)"/>
-        </g>
-        <circle cx="305" cy="300" r="20" fill="${a}" opacity="0.6"/>
-        <circle cx="75" cy="120" r="13" fill="${a3}" opacity="0.7"/>
+        <circle cx="200" cy="200" r="190" fill="url(#bg-${uid})"/>
+        ${softShadow(200, 330, 110, 20, ink, `sh-${uid}`)}
+        ${isoBlock(130, 230, 55, 70, a2, a, a3)}
+        ${isoBlock(235, 190, 48, 60, lighten(a2), a2, a)}
+        ${isoBlock(170, 110, 34, 44, "#FFFFFF", a2, a)}
+        <circle cx="330" cy="150" r="9" fill="${a3}" opacity="0.8"/>
+        <circle cx="70" cy="150" r="6" fill="${a2}" opacity="0.6"/>
+        <circle cx="320" cy="280" r="5" fill="${a}" opacity="0.55"/>
       </svg>
     `;
   }
 
   if (variant === 1) {
-    // Upward growth path with nodes — evokes progress/career pathway.
+    // Isometric ascending platforms with a pennant on top — evokes
+    // progress / a career pathway heading somewhere, not just a line
+    // chart. A dashed motion arc adds a sense of direction.
     return `
       <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
         <defs>
-          <linearGradient id="g1a-${seed}" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stop-color="${a2}"/>
-            <stop offset="100%" stop-color="${a}"/>
-          </linearGradient>
-          <filter id="sh1-${seed}" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="${ink}" flood-opacity="0.15"/>
-          </filter>
+          <radialGradient id="bg-${uid}" cx="55%" cy="40%" r="65%">
+            <stop offset="0%" stop-color="${a}" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="${a}" stop-opacity="0"/>
+          </radialGradient>
         </defs>
-        <path d="M60 320 C 140 320, 150 230, 210 230 S 280 140, 340 90" fill="none" stroke="url(#g1a-${seed})" stroke-width="10" stroke-linecap="round" filter="url(#sh1-${seed})"/>
-        <circle cx="60" cy="320" r="16" fill="${a3}"/>
-        <circle cx="210" cy="230" r="16" fill="${a2}"/>
-        <circle cx="340" cy="90" r="20" fill="${a}"/>
-        <path d="M340 90 l -22 4 m 22 -4 l -2 22" stroke="${a}" stroke-width="8" stroke-linecap="round" fill="none"/>
+        <circle cx="210" cy="200" r="195" fill="url(#bg-${uid})"/>
+        <path d="M95 250 Q 170 190 230 150 Q 270 125 305 95" fill="none" stroke="${a3}" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round" opacity="0.55"/>
+        ${softShadow(195, 345, 130, 18, ink, `sh-${uid}`)}
+        ${isoBlock(110, 280, 58, 36, lighten(a), a, a3, 0.95)}
+        ${isoBlock(205, 230, 58, 58, lighten(a2), a2, a, 0.97)}
+        ${isoBlock(300, 165, 58, 86, "#FFFFFF", a2, a)}
+        <g transform="translate(300 70)">
+          <rect x="-3" y="0" width="6" height="46" fill="${a3}"/>
+          <path d="M0 2 L34 14 L0 26 Z" fill="${a3}"/>
+        </g>
+        <circle cx="60" cy="130" r="7" fill="${a2}" opacity="0.6"/>
+        <circle cx="340" cy="230" r="5" fill="${a3}" opacity="0.5"/>
       </svg>
     `;
   }
 
-  // Achievement badge/ribbon — evokes certificates/competitions.
+  // Isometric achievement medallion with ribbon + laurel — evokes
+  // certificates/competitions without implying any specific student's
+  // real earned badge.
   return `
     <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
       <defs>
-        <radialGradient id="g2a-${seed}" cx="50%" cy="40%" r="65%">
-          <stop offset="0%" stop-color="${a2}"/>
-          <stop offset="100%" stop-color="${a}"/>
+        <radialGradient id="bg-${uid}" cx="50%" cy="42%" r="62%">
+          <stop offset="0%" stop-color="${a2}" stop-opacity="0.15"/>
+          <stop offset="100%" stop-color="${a2}" stop-opacity="0"/>
         </radialGradient>
-        <filter id="sh2-${seed}" x="-40%" y="-40%" width="180%" height="180%">
-          <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="${ink}" flood-opacity="0.18"/>
-        </filter>
+        <linearGradient id="medal-${uid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${lighten(a2)}"/>
+          <stop offset="100%" stop-color="${a2}"/>
+        </linearGradient>
       </defs>
-      <path d="M150 230 L120 340 L170 320 L200 360 L230 320 L280 340 L250 230 Z" fill="${a3}" opacity="0.85"/>
-      <circle cx="200" cy="190" r="100" fill="url(#g2a-${seed})" filter="url(#sh2-${seed})"/>
-      <path d="M160 190 l28 28 l56 -58" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="200" cy="210" r="190" fill="url(#bg-${uid})"/>
+      ${softShadow(200, 330, 100, 18, ink, `sh-${uid}`)}
+      <path d="M150 195 L118 320 L168 298 L198 338 L228 298 L278 320 L246 195 Z" fill="${a3}" opacity="0.88"/>
+      <path d="M90 170 Q 60 200 85 240" fill="none" stroke="${a}" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+      <path d="M310 170 Q 340 200 315 240" fill="none" stroke="${a}" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+      <ellipse cx="200" cy="175" rx="92" ry="92" fill="${a}"/>
+      <ellipse cx="200" cy="168" rx="92" ry="92" fill="url(#medal-${uid})"/>
+      <circle cx="200" cy="168" r="70" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.55"/>
+      <path d="M164 168 l26 26 l52 -56" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="310" cy="120" r="7" fill="${a3}" opacity="0.7"/>
+      <circle cx="90" cy="110" r="5" fill="${a}" opacity="0.6"/>
     </svg>
   `;
+}
+
+// Lightens a hex color by blending it toward white — used for the
+// "catching the light" top face of an isometric block / medallion
+// highlight, which is most of what makes these read as 3D rather than flat.
+function lighten(hex, amount = 0.45) {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.substring(0, 2), 16);
+  const g = parseInt(h.substring(2, 4), 16);
+  const b = parseInt(h.substring(4, 6), 16);
+  const mix = (c) => Math.round(c + (255 - c) * amount);
+  return `#${[mix(r), mix(g), mix(b)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
 
 // Returns ready-to-place HTML for a "real photo, or themed illustration
@@ -349,6 +405,33 @@ function faqSlideHtml(title, faqItems) {
     .join("");
 }
 
+// Quote-card grid of REAL testimonials/feedback the admin picked (see
+// pitchDeckGeneratorService.js's getTestimonialPickerAssets — never an
+// AI-invented quote). Star rating only rendered when the source actually
+// captured one (testimonies never do; feedback sometimes does).
+function testimonialsSlideHtml(title, intro, items) {
+  const usable = (items || []).filter((i) => i && i.quote);
+  if (!usable.length) return "";
+  return chunk(usable, 4)
+    .map((group, i, groups) => {
+      const slideTitle = groups.length > 1 ? `${title} (${i + 1}/${groups.length})` : title;
+      const cards = group
+        .map((item) => {
+          const stars = item.rating ? `<div class="testimonial-rating">${"★".repeat(Math.round(item.rating))}${"☆".repeat(Math.max(0, 5 - Math.round(item.rating)))}</div>` : "";
+          const attribution = [item.author, item.role].filter(Boolean).join(" · ");
+          return `<div class="testimonial-card">
+            ${stars}
+            <blockquote>"${nl2br(item.quote)}"</blockquote>
+            ${attribution ? `<div class="testimonial-author">${escapeHtml(attribution)}</div>` : ""}
+          </div>`;
+        })
+        .join("");
+      const introHtml = i === 0 && intro ? `<p class="section-intro">${escapeHtml(intro)}</p>` : "";
+      return slide(slideTitle, `${introHtml}<div class="testimonial-grid">${cards}</div>`);
+    })
+    .join("");
+}
+
 function contactSlideHtml({ preamble, contacts, headline, cta }) {
   const items = (contacts || [])
     .map((c) => `<div class="contact-card"><div class="meta-label">${escapeHtml((c.label || "").toUpperCase())}</div><div class="contact-value">${escapeHtml(c.value)}</div></div>`)
@@ -522,6 +605,16 @@ function cssForTheme(t) {
     .faq-item h4 { margin: 0 0 4px; font-size: 13.5px; color: #${t.accent}; }
     .faq-item p { margin: 0; font-size: 12px; color: #${t.ink}; line-height: 1.5; }
 
+    .testimonial-grid { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 18px; flex: 1 1 auto; min-height: 0; }
+    .testimonial-card {
+      background: ${tok.cardBg}; border: ${tok.cardBorder}; border-radius: ${tok.cardRadius}; box-shadow: ${tok.cardShadow};
+      padding: 18px 20px; display: flex; flex-direction: column; justify-content: center; min-height: 0;
+      border-left: ${t.style === "card" ? `4px solid #${t.accent}` : tok.cardBorder};
+    }
+    .testimonial-rating { color: #${t.accent2 || t.accent}; font-size: 14px; letter-spacing: 2px; margin-bottom: 6px; }
+    .testimonial-card blockquote { margin: 0; font-size: 14px; font-style: italic; line-height: 1.55; color: ${tok.cardText}; }
+    .testimonial-author { margin-top: 10px; font-size: 12px; font-weight: 700; color: ${tok.cardMuted}; text-transform: uppercase; letter-spacing: 0.5px; }
+
     .closing-slide { background: #${t.ink}; color: #${t.white}; }
     .closing-slide .slide-title { color: #${t.white}; border-bottom-color: rgba(255,255,255,0.2); }
     .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; flex: 0 0 auto; }
@@ -573,6 +666,8 @@ async function buildHtml(content, companyInfo) {
   const hasCompetitions = !!competitions.text;
   const hasCertificatesBadges = !!certificatesBadges.certificateImageUrl || badgeImages.length > 0;
   const hasPricing = !!content.pricing;
+  const testimonials = content.testimonials || {};
+  const hasTestimonials = (testimonials.items || []).some((i) => i && i.quote);
 
   let seed = 0; // increments once per illustration placed, so repeated fallbacks cycle through variants
 
@@ -592,6 +687,7 @@ async function buildHtml(content, companyInfo) {
     processTitle,
     ...(hasPricing ? [investmentTitle] : []),
     "Frequently Asked Questions",
+    ...(hasTestimonials ? ["What People Are Saying"] : []),
     "Let's Connect",
     ...(hasAppendix ? ["Appendix — Photo Evidence"] : []),
   ]);
@@ -658,6 +754,10 @@ async function buildHtml(content, companyInfo) {
 
   if ((content.faq || []).length) {
     body += faqSlideHtml("Frequently Asked Questions", content.faq);
+  }
+
+  if (hasTestimonials) {
+    body += testimonialsSlideHtml("What People Are Saying", testimonials.intro || "", testimonials.items);
   }
 
   if (images.closingHighlight) {

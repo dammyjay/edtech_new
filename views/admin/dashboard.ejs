@@ -951,6 +951,15 @@
         </div>
       </div>
 
+      <div style="margin-top:16px;">
+        <label><strong>What People Are Saying</strong> <span style="color:#888; font-weight:normal;">— optional; only real, already-published testimonials/feedback from the platform, never AI-invented quotes</span></label>
+        <textarea id="proposalTestimonialsIntro" placeholder="Short framing sentence introducing the section (AI-drafted, editable)" style="width:100%; min-height:50px; margin-top:6px;"></textarea>
+        <input type="text" id="proposalTestimonialsSearch" placeholder="Filter by name or quote text..." style="width:100%; margin-top:8px;" oninput="filterProposalTestimonialsPicker()">
+        <div id="proposalTestimonialsPicker" style="max-height:220px; overflow-y:auto; border:1px solid #eee; border-radius:8px; padding:10px; margin-top:8px;">
+          <p style="color:#888; font-size:13px;">Loading...</p>
+        </div>
+      </div>
+
       <hr style="margin:18px 0;">
 
       <label><strong>Photos</strong> <span style="color:#888; font-weight:normal;">— best-guess matches from your gallery, choose a different one or "None" for any slot</span></label>
@@ -2112,6 +2121,7 @@
       let proposalPreviewContent = null;
       let galleryImagesCache = null;
       let curriculumAssetsCache = null;
+      let testimonialAssetsCache = null;
 
       async function loadGalleryImagesIfNeeded() {
         if (galleryImagesCache) return galleryImagesCache;
@@ -2146,6 +2156,55 @@
           curriculumAssetsCache = { courses: [], careerPathways: [], partnerSchools: [], badgeModules: [], suggestedCourseIds: [], suggestedPathwayIds: [] };
         }
         return curriculumAssetsCache;
+      }
+
+      async function loadTestimonialAssetsIfNeeded() {
+        if (testimonialAssetsCache) return testimonialAssetsCache;
+        try {
+          const res = await fetch("/admin/pitch-decks/proposal/testimonial-assets");
+          const data = await res.json();
+          testimonialAssetsCache = data.success
+            ? { items: data.items || [], suggestedKeys: data.suggestedKeys || [] }
+            : { items: [], suggestedKeys: [] };
+        } catch (err) {
+          console.error("Failed to load testimonial assets:", err);
+          testimonialAssetsCache = { items: [], suggestedKeys: [] };
+        }
+        return testimonialAssetsCache;
+      }
+
+      function renderProposalTestimonialsPicker(items, checkedKeys) {
+        const box = document.getElementById("proposalTestimonialsPicker");
+        if (!items.length) {
+          box.innerHTML = '<p style="color:#888; font-size:13px;">No published testimonials/feedback yet — approve some in <a href="/admin/testimonies" target="_blank">Testimonials</a> or Feedback management first.</p>';
+          return;
+        }
+        box.innerHTML = items.map((item) => `
+          <label style="display:flex; align-items:flex-start; gap:8px; padding:6px 2px; font-size:13px; border-bottom:1px solid #f3f3f3;">
+            <input type="checkbox" value="${escapeForAttr(item.key)}" class="proposal-testimonial-checkbox" ${checkedKeys.has(item.key) ? "checked" : ""}>
+            <span style="flex:1;">"${escapeForAttr(item.quote)}" <strong>— ${escapeForAttr(item.author)}${item.role ? ` (${escapeForAttr(item.role)})` : ""}</strong>${item.rating ? ` <span style="color:#c99700;">${"★".repeat(Math.round(item.rating))}</span>` : ""}</span>
+          </label>
+        `).join("");
+      }
+
+      function filterProposalTestimonialsPicker() {
+        if (!testimonialAssetsCache) return;
+        const checked = new Set(
+          Array.from(document.querySelectorAll(".proposal-testimonial-checkbox:checked")).map((el) => el.value)
+        );
+        const q = document.getElementById("proposalTestimonialsSearch").value.trim().toLowerCase();
+        const items = !q
+          ? testimonialAssetsCache.items
+          : testimonialAssetsCache.items.filter((i) =>
+              (i.quote || "").toLowerCase().includes(q) || (i.author || "").toLowerCase().includes(q)
+            );
+        renderProposalTestimonialsPicker(items, checked);
+      }
+
+      function getTestimonialsWithItems() {
+        const checked = Array.from(document.querySelectorAll(".proposal-testimonial-checkbox:checked")).map((el) => el.value);
+        const byKey = new Map((testimonialAssetsCache ? testimonialAssetsCache.items : []).map((i) => [i.key, i]));
+        return checked.map((key) => byKey.get(key)).filter(Boolean);
       }
 
       function imageOptionLabel(img) {
@@ -2584,6 +2643,7 @@
           document.getElementById("proposalCurriculumLayout").value = (data.content.curriculum || {}).layout || "threePerSlide";
           document.getElementById("proposalCareerPathwayIntro").value = (data.content.careerPathways || {}).intro || "";
           document.getElementById("proposalCompetitionsExhibitions").value = (data.content.competitionsExhibitions || {}).text || "";
+          document.getElementById("proposalTestimonialsIntro").value = (data.content.testimonials || {}).intro || "";
 
           proposalProgramImagesByTitle = {};
           syncProgramImagePickers();
@@ -2628,6 +2688,9 @@
             "proposalBadgeImages",
             curriculumAssets.badgeModules.map((b) => ({ image_url: b.badge_image, title: b.title }))
           );
+
+          const testimonialAssets = await loadTestimonialAssetsIfNeeded();
+          renderProposalTestimonialsPicker(testimonialAssets.items, new Set(testimonialAssets.suggestedKeys || []));
 
           document.getElementById("proposalEditArea").style.display = "block";
           status.innerText = "Draft ready — review and edit below, then download when you're happy with it.";
@@ -2720,6 +2783,10 @@
           competitionsExhibitions: {
             text: document.getElementById("proposalCompetitionsExhibitions").value.trim(),
             photo: document.getElementById("proposalCompetitionsPhoto").value || null,
+          },
+          testimonials: {
+            intro: document.getElementById("proposalTestimonialsIntro").value.trim(),
+            items: getTestimonialsWithItems(),
           },
           template: document.getElementById("proposalTemplate").value,
         };

@@ -31,6 +31,12 @@ const theme = require("./deckTheme");
 //   competitionsExhibitions: { text (optional AI-drafted paragraph, cleared
 //     = section omitted), photo (optional, a gallery photo URL the admin
 //     picks for this section) },
+//   testimonials: { intro (optional AI-drafted framing sentence), items:
+//     [{ key, quote, author, role, rating }] } — items are always REAL,
+//     already-published testimonies/feedback the admin selects (see
+//     getTestimonialPickerAssets in pitchDeckGeneratorService.js); the AI
+//     never drafts a quote itself. Section omitted entirely when items has
+//     no entry with a quote.
 //   pricing: optional — omitted (null/undefined) entirely skips the
 //     Investment/pricing slide and its Agenda entry, for a proposal that
 //     isn't ready to talk numbers yet,
@@ -81,6 +87,7 @@ async function buildDeck(content, companyInfo) {
 
   const competitionsExhibitions = content.competitionsExhibitions || {};
   const programDeepDives = content.programDeepDives || [];
+  const testimonials = content.testimonials || {};
 
   const [
     aboutUsPhoto, trackRecordPhoto, closingPhoto,
@@ -150,6 +157,7 @@ async function buildDeck(content, companyInfo) {
   // or partner conversation that isn't ready to talk numbers yet) instead
   // of always needing a placeholder price.
   const hasPricing = !!content.pricing;
+  const hasTestimonials = (testimonials.items || []).some((i) => i && i.quote);
 
   theme.addTocSlide(pptx, "Agenda", [
     "About Us",
@@ -165,6 +173,7 @@ async function buildDeck(content, companyInfo) {
     processTitle,
     ...(hasPricing ? [investmentTitle] : []),
     "Frequently Asked Questions",
+    ...(hasTestimonials ? ["What People Are Saying"] : []),
     "Let's Connect",
     ...(hasAppendix ? ["Appendix — Photo Evidence"] : []),
   ]);
@@ -243,6 +252,10 @@ async function buildDeck(content, companyInfo) {
 
   if ((content.faq || []).length) {
     theme.addFaqSlides(pptx, "Frequently Asked Questions", content.faq);
+  }
+
+  if (hasTestimonials) {
+    theme.addTestimonialsSlides(pptx, "What People Are Saying", testimonials.intro || "", testimonials.items);
   }
 
   if (closingPhoto) {

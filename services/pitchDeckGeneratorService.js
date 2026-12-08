@@ -195,6 +195,58 @@ async function getCurriculumPickerAssets() {
   };
 }
 
+// Real, already-consented, already-admin-approved quotes for the
+// proposal's "What People Are Saying" section — never AI-invented. Two
+// existing sources, both already gated behind an explicit admin
+// publish/approve step before anything here was ever shown anywhere else
+// on the platform, so reusing them needs no new consent model:
+//   - testimonies: the public "/testimony" submission form, shown on the
+//     marketing site only once an admin flips is_published (see
+//     routes/adminTestimonyRoutes.js) — no rating/role captured.
+//   - feedback: the public feedback form, same is_published admin-approval
+//     gate, PLUS an existing sentiment-analysis pass at submission time
+//     (controllers/adminController.js) — filtered here to
+//     sentiment_label = 'positive' so this is specifically the "positive
+//     feedback" the admin asked for, not merely the most recent feedback.
+async function getTestimonialPickerAssets() {
+  const [testimonies, feedback] = await Promise.all([
+    pool.query(`
+      SELECT id, name, message
+      FROM testimonies
+      WHERE is_published = true AND message IS NOT NULL AND message <> ''
+      ORDER BY created_at DESC
+      LIMIT 30
+    `),
+    pool.query(`
+      SELECT id, name, message, rating, user_type
+      FROM feedback
+      WHERE is_published = true AND sentiment_label = 'positive' AND message IS NOT NULL AND message <> ''
+      ORDER BY rating DESC NULLS LAST, created_at DESC
+      LIMIT 30
+    `),
+  ]);
+
+  const testimonyItems = testimonies.rows.map((t) => ({
+    key: `testimony-${t.id}`,
+    quote: t.message,
+    author: t.name || "Anonymous",
+    role: "",
+    rating: null,
+  }));
+  const feedbackItems = feedback.rows.map((f) => ({
+    key: `feedback-${f.id}`,
+    quote: f.message,
+    author: f.name || "Anonymous",
+    role: f.user_type ? f.user_type.charAt(0).toUpperCase() + f.user_type.slice(1) : "",
+    rating: f.rating || null,
+  }));
+
+  return {
+    items: [...testimonyItems, ...feedbackItems],
+    suggestedKeys: [...testimonyItems.slice(0, 3).map((i) => i.key), ...feedbackItems.slice(0, 3).map((i) => i.key)],
+  };
+}
+
 // ---------------------------------------------------------------------
 // Gallery image matching — the platform's photos aren't tagged by "what
 // kind of moment" (existing categories are mostly school/event names like
@@ -383,6 +435,10 @@ async function generateProposalPreview({ audience = "schools", recipientName, fo
     // to a themed illustration on the HTML/PDF preview when unset; see
     // proposalHtmlRenderer.js).
     competitionsExhibitions: { text: draft.competitionsExhibitions || "", photo: null },
+    // items are always real, admin-picked quotes from already-published
+    // testimonies/feedback (see getTestimonialPickerAssets) — the AI only
+    // drafts the framing intro sentence, never a quote itself.
+    testimonials: { intro: draft.testimonialsIntro || "", items: [] },
     benefits: draft.benefits || [],
     processSteps: draft.processSteps || [],
     processTitle: PROCESS_TITLE[audience],
@@ -463,4 +519,5 @@ module.exports = {
   buildProposalPdfFromContent,
   getGalleryImages,
   getCurriculumPickerAssets,
+  getTestimonialPickerAssets,
 };

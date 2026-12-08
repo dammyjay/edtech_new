@@ -249,6 +249,7 @@ const PROPOSAL_DRAFT_SHAPE = {
   careerPathwayIntro: "",
   certificatesBadgesIntro: "",
   competitionsExhibitions: "",
+  testimonialsIntro: "",
   benefits: [{ title: "", description: "" }],
   processSteps: [{ title: "", description: "" }],
   faq: [{ question: "", answer: "" }],
@@ -316,6 +317,8 @@ The deck also has a "The Curriculum" section, a "Career Pathways" section, and a
 
 There's also an optional "competitionsExhibitions" paragraph (2-4 sentences) — how the platform prepares students for project showcases (internal and external) and relevant coding/tech competitions as they become available (see REAL PLATFORM CAPABILITIES below). This whole section is optional in the final deck (the admin can clear it), so write it as a genuine selling point, not a filler afterthought.
 
+There's also a "testimonialsIntro" — one short (1-2 sentence) framing line introducing a "What People Are Saying" section. The actual quotes shown there are always real testimonials/feedback already submitted and approved on the platform, selected by the admin afterward — do NOT write or invent any quote, name, or attribution yourself; just write the brief intro sentence framing the section (e.g. that these are real voices from the community).
+
 Among the "benefits" items, make sure at least one explicitly calls out that students can export their own progress as a CV/portfolio document showcasing their skills and completed courses (see REAL PLATFORM CAPABILITIES below) — this is a genuinely distinctive feature and should read as a dedicated selling point, not be buried inside a generic "tracks progress" bullet.
 
 REAL PLATFORM CAPABILITIES (use these facts directly — this is what the platform genuinely does, weave the relevant ones into programs/benefits/curriculum/FAQ rather than inventing different features):
@@ -326,7 +329,7 @@ ${focusNotes ? `SPECIFIC FOCUS REQUESTED BY THE ADMIN PREPARING THIS PROPOSAL: $
 REAL PLATFORM DATA (use these facts for anything you state as a statistic or track-record claim — do not invent numbers not present here):
 ${JSON.stringify(platformData, null, 2)}
 
-Return ONLY JSON in this exact shape — "programs" should have 3-4 items, "programDeepDives" should cover 1-2 of the most important programs with 3-5 specs each and 3-5 features each, "curriculumIntro", "careerPathwayIntro", "certificatesBadgesIntro" and "competitionsExhibitions" should each be one short paragraph (2-4 sentences), "benefits" should have 5-6 items, "processSteps" should have 4-5 items, "faq" should have 5-6 items:
+Return ONLY JSON in this exact shape — "programs" should have 3-4 items, "programDeepDives" should cover 1-2 of the most important programs with 3-5 specs each and 3-5 features each, "curriculumIntro", "careerPathwayIntro", "certificatesBadgesIntro" and "competitionsExhibitions" should each be one short paragraph (2-4 sentences), "testimonialsIntro" should be one short (1-2 sentence) framing line, "benefits" should have 5-6 items, "processSteps" should have 4-5 items, "faq" should have 5-6 items:
 ${JSON.stringify(PROPOSAL_DRAFT_SHAPE, null, 2)}
 `;
 

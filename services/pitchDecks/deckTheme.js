@@ -1202,6 +1202,77 @@ function addFaqSlides(pptx, title, faqItems, perSlide = 5) {
   });
 }
 
+// --- Real testimonial/feedback quote cards (see
+// pitchDeckGeneratorService.js's getTestimonialPickerAssets — admin-picked,
+// already-published platform data; never an AI-invented quote), paginated
+// 4-per-slide like addFaqSlides. Star rating only drawn when the source
+// actually captured one. ---
+function addTestimonialsSlides(pptx, title, intro, items, perSlide = 4) {
+  const t = pptx.__theme;
+  const usable = (items || []).filter((i) => i && i.quote);
+  if (!usable.length) return;
+  const chunks = [];
+  for (let i = 0; i < usable.length; i += perSlide) chunks.push(usable.slice(i, i + perSlide));
+
+  chunks.forEach((group, chunkIndex) => {
+    const slideTitle = chunks.length > 1 ? `${title} (${chunkIndex + 1}/${chunks.length})` : title;
+    const slide = addContentSlide(pptx, slideTitle);
+    let top = 1.4;
+
+    if (chunkIndex === 0 && intro) {
+      slide.addText(intro, { x: 0.55, y: top, w: 12.23, h: 0.5, fontSize: 13, italic: true, color: t.muted, fontFace: t.bodyFont });
+      top += 0.55;
+    }
+
+    const cols = 2;
+    const rows = Math.ceil(group.length / cols);
+    const cellW = 5.95;
+    const gapX = 0.33;
+    const gapY = 0.22;
+    const availH = 7.15 - top;
+    const cellH = Math.min(2.6, (availH - (rows - 1) * gapY) / rows);
+    const startX = 0.55;
+    const shapeType = t.style === "flat" ? pptx.ShapeType.rect : pptx.ShapeType.roundRect;
+
+    group.forEach((item, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = startX + col * (cellW + gapX);
+      const y = top + row * (cellH + gapY);
+      const attribution = [item.author, item.role].filter(Boolean).join(" · ");
+
+      slide.addShape(shapeType, {
+        x, y, w: cellW, h: cellH, rectRadius: t.radius,
+        fill: { color: t.style === "block" ? t.ink : t.panel },
+        line: t.style === "card" ? { type: "none" } : { color: t.line, width: 1 },
+        shadow: t.shadow ? CARD_SHADOW : undefined,
+      });
+      if (t.style === "card") {
+        slide.addShape(pptx.ShapeType.rect, { x, y, w: 0.08, h: cellH, fill: { color: t.accent }, line: { type: "none" } });
+      }
+      const textColor = t.style === "block" ? t.bg : t.ink;
+      const mutedColor = t.style === "block" ? t.accentLight : t.muted;
+      let textTop = y + 0.18;
+
+      if (item.rating) {
+        const stars = "★".repeat(Math.round(item.rating)) + "☆".repeat(Math.max(0, 5 - Math.round(item.rating)));
+        slide.addText(stars, { x: x + 0.25, y: textTop, w: cellW - 0.45, h: 0.3, fontSize: 13, color: t.accent2 || t.accent, fontFace: t.bodyFont });
+        textTop += 0.32;
+      }
+      slide.addText(`"${item.quote}"`, {
+        x: x + 0.25, y: textTop, w: cellW - 0.45, h: y + cellH - 0.4 - textTop,
+        fontSize: 12, italic: true, color: textColor, valign: "top", fontFace: t.bodyFont,
+      });
+      if (attribution) {
+        slide.addText(attribution.toUpperCase(), {
+          x: x + 0.25, y: y + cellH - 0.35, w: cellW - 0.45, h: 0.3,
+          fontSize: 10, bold: true, color: mutedColor, fontFace: t.bodyFont, charSpacing: 0.5,
+        });
+      }
+    });
+  });
+}
+
 // --- Contact/closing slide with a 3-column contact-details block above
 // the closing banner (phone/WhatsApp, email, social) — a richer variant
 // of addClosingSlide for proposal-style decks that need to leave the
@@ -1299,6 +1370,7 @@ module.exports = {
   addProcessSlide,
   addPricingSlide,
   addFaqSlides,
+  addTestimonialsSlides,
   addContactSlide,
   addClosingSlide,
 };

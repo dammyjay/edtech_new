@@ -904,6 +904,11 @@ router.get(
   reportsAdminController.getProposalCurriculumAssets,
 );
 
+router.get(
+  "/pitch-decks/proposal/testimonial-assets",
+  reportsAdminController.getProposalTestimonialAssets,
+);
+
 // School leads — outreach list of schools not yet on the platform
 // (controllers/schoolLeadsController.js), fed by bulk CSV upload or a
 // manual add, and used to email a built proposal deck straight to a

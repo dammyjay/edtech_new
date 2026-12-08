@@ -15,6 +15,7 @@ const {
   buildProposalPdfFromContent,
   getGalleryImages,
   getCurriculumPickerAssets,
+  getTestimonialPickerAssets,
 } = require("../services/pitchDeckGeneratorService");
 const { getCompanyInfo } = require("../utils/companyInfo");
 const { TEMPLATE_OPTIONS } = require("../services/pitchDecks/deckTheme");
@@ -220,6 +221,20 @@ exports.getProposalCurriculumAssets = async (req, res) => {
   } catch (err) {
     console.error("getProposalCurriculumAssets error:", err);
     res.status(500).json({ success: false, message: "Failed to load curriculum assets" });
+  }
+};
+
+exports.getProposalTestimonialAssets = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const assets = await getTestimonialPickerAssets();
+    res.json({ success: true, ...assets });
+  } catch (err) {
+    console.error("getProposalTestimonialAssets error:", err);
+    res.status(500).json({ success: false, message: "Failed to load testimonial assets" });
   }
 };
 
