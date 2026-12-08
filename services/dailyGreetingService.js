@@ -39,15 +39,24 @@ const ROLE_SUGGESTIONS = {
   // parent route takes a :childId or similar, confirmed by reading
   // routes/userRoutes.js, not assumed.
   parent: [{ label: "Open Dashboard", url: "/parent/dashboard" }],
-  // Teacher has exactly ONE real standalone page — confirmed by the
-  // route file's own comment ("dashboard.ejs (the only standalone page
-  // this router renders) ... every other view is an AJAX section
-  // fragment") and by checking every other .ejs it renders for a header
-  // include/doctype. Not an oversight — a real platform limitation.
-  teacher: [{ label: "Open Dashboard", url: "/teacher/dashboard" }],
+  // Teacher's dashboard genuinely DOES support ?section= deep-linking —
+  // confirmed by reading views/teacher/partials/teacher_sidenav.ejs
+  // (included from dashboard.ejs; an earlier audit pass missed this by
+  // only checking dashboard.ejs itself), which reads URLSearchParams on
+  // load exactly like school admin's dashboard does.
+  teacher: [
+    { label: "Open Dashboard", url: "/teacher/dashboard" },
+    { label: "Grading", url: "/teacher/dashboard?section=grading" },
+    { label: "Attendance", url: "/teacher/dashboard?section=attendance" },
+  ],
+  // Instructor's dashboard was MISSING the same ?section= bootstrap
+  // (public/js/instructorDashboard.js, now fixed) despite every one of
+  // these sections already being a real, working destination
+  // server-side (controllers/instructorController.js's loadSection).
   instructor: [
     { label: "Open Dashboard", url: "/instructor/dashboard" },
     { label: "Chat Conversations", url: "/instructor/chats" },
+    { label: "Class Reports", url: "/instructor/dashboard?section=class_reports" },
   ],
   // Unlike teacher/instructor, school admin's dashboard genuinely DOES
   // read ?section= on load (confirmed: views/school-admin/dashboard.ejs
@@ -96,10 +105,40 @@ const ROLE_ALL_DESTINATIONS = {
     { label: "Shop", url: "/student/dashboard?section=shop" },
   ],
   parent: [{ label: "Dashboard", url: "/parent/dashboard" }],
-  teacher: [{ label: "Dashboard", url: "/teacher/dashboard" }],
+  // All 9 confirmed real via routes/teacher.js's /section/:name switch —
+  // every name below has its own handled case (no silent fallthrough).
+  teacher: [
+    { label: "Dashboard", url: "/teacher/dashboard" },
+    { label: "Classes", url: "/teacher/dashboard?section=classes" },
+    { label: "Students", url: "/teacher/dashboard?section=students" },
+    { label: "Attendance", url: "/teacher/dashboard?section=attendance" },
+    { label: "Grading", url: "/teacher/dashboard?section=grading" },
+    { label: "External Projects", url: "/teacher/dashboard?section=external-projects" },
+    { label: "Reports", url: "/teacher/dashboard?section=reports" },
+    { label: "Lesson Tasks", url: "/teacher/dashboard?section=lesson-tasks" },
+    { label: "Arcade Session", url: "/teacher/dashboard?section=arcade-session" },
+    { label: "Class Reports", url: "/teacher/dashboard?section=class-reports" },
+  ],
+  // All 13 confirmed real via controllers/instructorController.js's
+  // loadSection — the final switch(section) dispatch (dashboard/schools/
+  // classes/students/reports/assigned_courses/attendance/class_reports/
+  // lesson_tasks) plus 4 early-return branches (grading/
+  // external_projects/arcade_session/reminders).
   instructor: [
     { label: "Dashboard", url: "/instructor/dashboard" },
     { label: "Chat Conversations", url: "/instructor/chats" },
+    { label: "Schools", url: "/instructor/dashboard?section=schools" },
+    { label: "Classes", url: "/instructor/dashboard?section=classes" },
+    { label: "Students", url: "/instructor/dashboard?section=students" },
+    { label: "Attendance", url: "/instructor/dashboard?section=attendance" },
+    { label: "Reports", url: "/instructor/dashboard?section=reports" },
+    { label: "Assigned Courses", url: "/instructor/dashboard?section=assigned_courses" },
+    { label: "Class Reports", url: "/instructor/dashboard?section=class_reports" },
+    { label: "Lesson Tasks", url: "/instructor/dashboard?section=lesson_tasks" },
+    { label: "Grading", url: "/instructor/dashboard?section=grading" },
+    { label: "External Projects", url: "/instructor/dashboard?section=external_projects" },
+    { label: "Arcade Session", url: "/instructor/dashboard?section=arcade_session" },
+    { label: "Reminders", url: "/instructor/dashboard?section=reminders" },
   ],
   school_admin: [
     { label: "Dashboard", url: "/school-admin/dashboard" },

@@ -938,5 +938,13 @@ window.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => loadSection(btn.dataset.tab));
   });
   initSidebarToggle();
-  loadSection(currentSection);
+  // Lets a link straight into a section (e.g. ?section=lesson_tasks —
+  // an email reminder link, or the voice assistant) load that section
+  // directly instead of always landing on the Dashboard tab — same
+  // ?section= bootstrap views/teacher/partials/teacher_sidenav.ejs and
+  // views/school-admin/dashboard.ejs already have; this was the one
+  // piece instructor was missing even though every section it names is
+  // already a real, working destination server-side.
+  const sectionFromUrl = new URLSearchParams(location.search).get("section");
+  loadSection(sectionFromUrl || currentSection);
 });
