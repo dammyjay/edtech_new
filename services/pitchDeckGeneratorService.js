@@ -362,11 +362,14 @@ async function generateProposalPreview({ audience = "schools", recipientName, fo
       { label: "Certificates Issued", value: String(platformData.certificatesIssued) },
     ],
     trackRecordQuote: draft.trackRecordQuote || "",
-    programs: draft.programs || [],
+    // imageUrl on each program/deep-dive is admin-picked after the fact
+    // (see views/admin/dashboard.ejs's per-program image pickers) — the AI
+    // never suggests a specific photo for a program.
+    programs: (draft.programs || []).map((p) => ({ ...p, imageUrl: null })),
     programsIntro: PROGRAMS_INTRO[audience],
-    programDeepDives: draft.programDeepDives || [],
-    curriculum: { intro: draft.curriculumIntro || "", courses: [], layout: "threePerSlide" },
-    careerPathways: { intro: draft.careerPathwayIntro || "", pathways: [] },
+    programDeepDives: (draft.programDeepDives || []).map((pd) => ({ ...pd, imageUrl: null })),
+    curriculum: { intro: draft.curriculumIntro || "", courses: [], layout: "threePerSlide", introPhoto: null },
+    careerPathways: { intro: draft.careerPathwayIntro || "", pathways: [], introPhoto: null },
     partnerSchoolLogos: [],
     certificatesBadges: {
       intro: draft.certificatesBadgesIntro || "",
@@ -376,7 +379,10 @@ async function generateProposalPreview({ audience = "schools", recipientName, fo
         ? `${platformData.certificatesIssued} certificate${platformData.certificatesIssued === 1 ? "" : "s"} issued so far`
         : "",
     },
-    competitionsExhibitions: draft.competitionsExhibitions || "",
+    // { text, photo } — photo is an optional admin-picked slot (falls back
+    // to a themed illustration on the HTML/PDF preview when unset; see
+    // proposalHtmlRenderer.js).
+    competitionsExhibitions: { text: draft.competitionsExhibitions || "", photo: null },
     benefits: draft.benefits || [],
     processSteps: draft.processSteps || [],
     processTitle: PROCESS_TITLE[audience],

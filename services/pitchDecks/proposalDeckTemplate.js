@@ -28,25 +28,41 @@ const theme = require("./deckTheme");
 //     specific student's earned badge), statLine (e.g. "N certificates
 //     issued so far") } — whole section omitted if there's no certificate
 //     image and no badge images,
-//   competitionsExhibitions (optional AI-drafted paragraph, cleared = section
-//     omitted),
+//   competitionsExhibitions: { text (optional AI-drafted paragraph, cleared
+//     = section omitted), photo (optional, a gallery photo URL the admin
+//     picks for this section) },
 //   pricing: optional — omitted (null/undefined) entirely skips the
 //     Investment/pricing slide and its Agenda entry, for a proposal that
 //     isn't ready to talk numbers yet,
-//   curriculum: { intro (AI-drafted framing paragraph), courses: [{ title,
-//     description, thumbnailUrl }], layout: 'threePerSlide' | 'twoPerSlide'
-//     (default 'threePerSlide') } (real courses.* rows the admin picks —
-//     not AI-invented steps),
+//   programs: [{ title, description, imageUrl }] (imageUrl optional,
+//     admin-picked — shown on the HTML/PDF preview's cards; the .pptx
+//     export currently renders these cards text-only, see
+//     addFeatureGridSlide in deckTheme.js),
+//   programDeepDives: [{ title, description, specs, features, imageUrl }]
+//     (imageUrl optional, admin-picked per deep-dive page),
+//   curriculum: { intro (AI-drafted framing paragraph), introPhoto
+//     (optional, admin-picked), courses: [{ title, description,
+//     thumbnailUrl }], layout: 'threePerSlide' | 'twoPerSlide' (default
+//     'threePerSlide') } (real courses.* rows the admin picks — not
+//     AI-invented steps),
 //   careerPathways: { intro (AI-drafted "why a real career path matters"
-//     paragraph), pathways: [{ title, description, targetAudience,
-//     durationEstimate, expectedOutcomes (newline-separated string),
-//     thumbnailUrl }] } (real career_pathways rows the admin picks),
+//     paragraph), introPhoto (optional, admin-picked), pathways: [{ title,
+//     description, targetAudience, durationEstimate, expectedOutcomes
+//     (newline-separated string), thumbnailUrl }] } (real career_pathways
+//     rows the admin picks),
 //   template: one of theme.TEMPLATE_OPTIONS' keys (default 'heritageGold') —
 //     selects the deck's whole visual identity (colors + slide composition),
 //     see deckTheme.js's THEMES }
 // companyInfo: { company_name, logo_url }
 // Every photo/logo/course/pathway slot may be empty (nothing picked) —
 // that whole section is simply omitted rather than leaving a broken slide.
+// Note: proposalHtmlRenderer.js (the HTML/PDF preview/export) additionally
+// falls back to a bundled themed illustration wherever one of these photo
+// slots is empty, so its sparser sections never render as bare text on an
+// otherwise-empty page. That fallback is HTML/PDF-only — deliberate, see
+// this feature's commit message — so this file's output has no equivalent
+// for an unset curriculum/pathway/competitions photo slot; it simply omits
+// the image column, same as before.
 async function buildDeck(content, companyInfo) {
   const pptx = theme.newDeck(companyInfo, content.template);
 
@@ -63,11 +79,16 @@ async function buildDeck(content, companyInfo) {
   const partnerSchoolLogos = content.partnerSchoolLogos || [];
   const certificatesBadges = content.certificatesBadges || {};
 
+  const competitionsExhibitions = content.competitionsExhibitions || {};
+  const programDeepDives = content.programDeepDives || [];
+
   const [
     aboutUsPhoto, trackRecordPhoto, closingPhoto,
     resolvedGalleryPhotos, resolvedAppendixPhotos,
     resolvedCourses, resolvedPathways, resolvedPartnerLogos,
     resolvedCertificateImage, resolvedBadgeImages,
+    curriculumIntroPhoto, careerPathwaysIntroPhoto, competitionsPhoto,
+    resolvedDeepDivePhotos,
   ] = await Promise.all([
     theme.resolvePhoto(images.aboutUs),
     theme.resolvePhoto(images.trackRecord),
@@ -106,6 +127,10 @@ async function buildDeck(content, companyInfo) {
       const resolved = await theme.resolveLogo(b.url);
       return resolved ? { ...resolved, caption: b.label || "" } : null;
     })),
+    theme.resolvePhoto(curriculum.introPhoto),
+    theme.resolvePhoto(careerPathways.introPhoto),
+    theme.resolvePhoto(competitionsExhibitions.photo),
+    Promise.all(programDeepDives.map((pd) => theme.resolvePhoto(pd.imageUrl))),
   ]);
 
   theme.addTitleSlide(pptx, {
@@ -119,7 +144,7 @@ async function buildDeck(content, companyInfo) {
   const hasPartnerLogos = resolvedPartnerLogos.filter(Boolean).length > 0;
   const hasCurriculum = resolvedCourses.length > 0;
   const hasCareerPathways = resolvedPathways.length > 0;
-  const hasCompetitions = !!content.competitionsExhibitions;
+  const hasCompetitions = !!competitionsExhibitions.text;
   const hasCertificatesBadges = !!resolvedCertificateImage || resolvedBadgeImages.filter(Boolean).length > 0;
   // Pricing is opt-in — the admin can leave it out entirely (e.g. a grant
   // or partner conversation that isn't ready to talk numbers yet) instead
@@ -149,14 +174,8 @@ async function buildDeck(content, companyInfo) {
     photo: aboutUsPhoto,
   });
 
-  if ((content.trackRecordStats || []).length) {
-    theme.addStatSlide(pptx, "Our Track Record", content.trackRecordStats);
-  }
-  if (content.trackRecordQuote) {
-    theme.addParagraphSlide(pptx, "Our Track Record", content.trackRecordQuote, { quote: content.trackRecordQuote });
-  }
-  if (trackRecordPhoto) {
-    theme.addImageHighlightSlide(pptx, "Our Track Record", trackRecordPhoto, "");
+  if ((content.trackRecordStats || []).length || content.trackRecordQuote || trackRecordPhoto) {
+    theme.addTrackRecordSlide(pptx, "Our Track Record", content.trackRecordStats || [], content.trackRecordQuote || "", trackRecordPhoto);
   }
 
   if (hasPartnerLogos) {
@@ -167,22 +186,28 @@ async function buildDeck(content, companyInfo) {
     theme.addFeatureGridSlide(pptx, "Our Programs", content.programs, content.programsIntro || "");
   }
 
-  (content.programDeepDives || []).forEach((program) => {
-    theme.addSpecTableSlide(pptx, program.title, program.description, program.specs || [], program.features || []);
+  programDeepDives.forEach((program, i) => {
+    theme.addSpecTableSlide(pptx, program.title, program.description, program.specs || [], program.features || [], resolvedDeepDivePhotos[i]);
   });
 
   if (hasCurriculum) {
     const curriculumColumns = curriculum.layout === "twoPerSlide" ? 2 : 3;
-    theme.addCourseCardSlides(pptx, "The Curriculum", curriculum.intro || "", resolvedCourses, { columns: curriculumColumns });
+    if (curriculum.intro) {
+      theme.addParagraphSlide(pptx, "The Curriculum", curriculum.intro, { quote: null, photo: curriculumIntroPhoto });
+    }
+    theme.addCourseCardSlides(pptx, "The Curriculum", "", resolvedCourses, { columns: curriculumColumns });
   }
 
   if (hasCareerPathways) {
-    theme.addPathwaySlides(pptx, "Career Pathways", careerPathways.intro || "", resolvedPathways);
+    if (careerPathways.intro) {
+      theme.addParagraphSlide(pptx, "Career Pathways", careerPathways.intro, { quote: null, photo: careerPathwaysIntroPhoto });
+    }
+    theme.addPathwaySlides(pptx, "Career Pathways", "", resolvedPathways);
   }
 
   if (hasCertificatesBadges) {
     if (certificatesBadges.intro) {
-      theme.addParagraphSlide(pptx, "Certificates & Badges", certificatesBadges.intro, { quote: null, photo: null });
+      theme.addParagraphSlide(pptx, "Certificates & Badges", certificatesBadges.intro, { quote: null, photo: resolvedCertificateImage });
     }
     if (resolvedCertificateImage) {
       theme.addImageHighlightSlide(pptx, "Certificates We Award", resolvedCertificateImage, certificatesBadges.statLine || "");
@@ -192,8 +217,8 @@ async function buildDeck(content, companyInfo) {
     }
   }
 
-  if (content.competitionsExhibitions) {
-    theme.addParagraphSlide(pptx, "Competitions & Exhibitions", content.competitionsExhibitions, { quote: null, photo: null });
+  if (hasCompetitions) {
+    theme.addParagraphSlide(pptx, "Competitions & Exhibitions", competitionsExhibitions.text, { quote: null, photo: competitionsPhoto });
   }
 
   if ((content.benefits || []).length) {

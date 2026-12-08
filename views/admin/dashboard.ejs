@@ -873,7 +873,12 @@
       </div>
 
       <label><strong>Our Programs</strong> <span style="color:#888; font-weight:normal;">— one per line, format: Title | Description</span></label>
-      <textarea id="proposalPrograms" style="width:100%; min-height:90px; margin-bottom:12px;"></textarea>
+      <textarea id="proposalPrograms" style="width:100%; min-height:90px; margin-bottom:8px;" onblur="syncProgramImagePickers()"></textarea>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:12px; color:#888; display:block; margin-bottom:4px;">Program images (optional, shown on each program's card) — matched to the list above by title</label>
+        <div id="proposalProgramImagesContainer"></div>
+        <button type="button" class="photo-picker-btn" onclick="syncProgramImagePickers()">🔄 Refresh image pickers from the list above</button>
+      </div>
 
       <label><strong>Why It Matters (benefits)</strong> <span style="color:#888; font-weight:normal;">— one per line, format: Title | Description</span></label>
       <textarea id="proposalBenefits" style="width:100%; min-height:90px; margin-bottom:12px;"></textarea>
@@ -884,12 +889,21 @@
       <label><strong>FAQ</strong> <span style="color:#888; font-weight:normal;">— one per line, format: Question? | Answer</span></label>
       <textarea id="proposalFaq" style="width:100%; min-height:110px; margin-bottom:12px;"></textarea>
 
-      <p style="color:#888; font-size:13px; margin-bottom:4px;"><em>Program deep-dive pages are included in the deck as AI-drafted (not editable here yet) — everything else on this page is exactly what will appear.</em></p>
+      <div style="margin-bottom:12px;">
+        <label><strong>Program Deep Dive images</strong> <span style="color:#888; font-weight:normal;">— optional; the deep-dive text itself is AI-drafted and not editable here, but you can add a photo to each page</span></label>
+        <div id="proposalDeepDiveImagesContainer" style="margin-top:6px;"></div>
+      </div>
 
       <hr style="margin:18px 0;">
 
       <label><strong>The Curriculum</strong> <span style="color:#888; font-weight:normal;">— optional, real courses with their actual thumbnail &amp; description</span></label>
       <textarea id="proposalCurriculumIntro" placeholder="Short intro framing the curriculum (AI-drafted, editable)" style="width:100%; min-height:60px; margin-top:6px;"></textarea>
+      <div style="margin-top:6px;">
+        <label style="font-size:12px; color:#888; display:block; margin-bottom:4px;">Curriculum intro photo (optional — a themed illustration is used in the preview/PDF if left blank)</label>
+        <select id="proposalCurriculumIntroPhoto" style="display:none;"></select>
+        <div id="proposalCurriculumIntroPhotoPreview" class="photo-picker-preview"></div>
+        <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalCurriculumIntroPhoto', {multi:false, title:'Curriculum intro photo'})">Choose photo</button>
+      </div>
       <select id="proposalCurriculumCourses" multiple style="display:none;"></select>
       <div id="proposalCurriculumCoursesPreview" class="photo-picker-preview" style="margin-top:6px;"></div>
       <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalCurriculumCourses', {multi:true, title:'The Curriculum — pick courses to feature'})">Choose courses</button>
@@ -905,6 +919,12 @@
       <div style="margin-top:16px;">
         <label><strong>Career Pathways</strong> <span style="color:#888; font-weight:normal;">— optional, real pathways this curriculum builds toward</span></label>
         <textarea id="proposalCareerPathwayIntro" placeholder="Why building toward a real career path matters for the learner (AI-drafted, editable)" style="width:100%; min-height:60px; margin-top:6px;"></textarea>
+        <div style="margin-top:6px;">
+          <label style="font-size:12px; color:#888; display:block; margin-bottom:4px;">Career pathways intro photo (optional — a themed illustration is used in the preview/PDF if left blank)</label>
+          <select id="proposalCareerPathwaysIntroPhoto" style="display:none;"></select>
+          <div id="proposalCareerPathwaysIntroPhotoPreview" class="photo-picker-preview"></div>
+          <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalCareerPathwaysIntroPhoto', {multi:false, title:'Career pathways intro photo'})">Choose photo</button>
+        </div>
         <select id="proposalCareerPathways" multiple style="display:none;"></select>
         <div id="proposalCareerPathwaysPreview" class="photo-picker-preview" style="margin-top:6px;"></div>
         <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalCareerPathways', {multi:true, title:'Career Pathways — pick pathways to feature'})">Choose pathways</button>
@@ -923,6 +943,12 @@
       <div style="margin-top:16px;">
         <label><strong>Competitions &amp; Exhibitions</strong> <span style="color:#888; font-weight:normal;">— optional (AI-drafted, editable; leave blank to omit this slide)</span></label>
         <textarea id="proposalCompetitionsExhibitions" placeholder="How students are prepared for showcases and competitions" style="width:100%; min-height:70px; margin-top:6px;"></textarea>
+        <div style="margin-top:6px;">
+          <label style="font-size:12px; color:#888; display:block; margin-bottom:4px;">Photo (optional — a themed illustration is used in the preview/PDF if left blank)</label>
+          <select id="proposalCompetitionsPhoto" style="display:none;"></select>
+          <div id="proposalCompetitionsPhotoPreview" class="photo-picker-preview"></div>
+          <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalCompetitionsPhoto', {multi:false, title:'Competitions & Exhibitions photo'})">Choose photo</button>
+        </div>
       </div>
 
       <hr style="margin:18px 0;">
@@ -2427,6 +2453,81 @@
         });
       });
 
+      // Program images are keyed by TITLE (not array position) so that
+      // editing/reordering the Programs textarea never silently misattaches
+      // an image to the wrong program — re-syncing just re-renders one
+      // picker row per line currently in the textarea, pre-filled from this
+      // map when that title was already assigned a photo.
+      let proposalProgramImagesByTitle = {};
+
+      async function syncProgramImagePickers() {
+        const programs = parsePipeList(document.getElementById("proposalPrograms").value, ["title", "description"]);
+        const container = document.getElementById("proposalProgramImagesContainer");
+        container.innerHTML = "";
+        if (!programs.length) {
+          container.innerHTML = '<p class="photo-picker-empty">Add a program above to pick an image for it.</p>';
+          return;
+        }
+
+        const galleryImages = await loadGalleryImagesIfNeeded();
+        programs.forEach((p, i) => {
+          const selectId = `proposalProgramImage_${i}`;
+          const row = document.createElement("div");
+          row.style.cssText = "margin-bottom:10px;";
+          row.innerHTML = `
+            <label style="font-size:12px; color:#888; display:block; margin-bottom:4px;">${escapeForAttr(p.title || "Program " + (i + 1))}</label>
+            <select id="${selectId}" style="display:none;"></select>
+            <div id="${selectId}Preview" class="photo-picker-preview"></div>
+            <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('${selectId}', {multi:false, title:${JSON.stringify(p.title || "Program image")}})">Choose image</button>
+          `;
+          container.appendChild(row);
+          populateImageSelect(selectId, galleryImages, proposalProgramImagesByTitle[p.title] || null);
+          document.getElementById(selectId).addEventListener("change", () => {
+            proposalProgramImagesByTitle[p.title] = document.getElementById(selectId).value || null;
+          });
+        });
+      }
+
+      function getProgramsWithImages() {
+        return parsePipeList(document.getElementById("proposalPrograms").value, ["title", "description"])
+          .map((p) => ({ ...p, imageUrl: proposalProgramImagesByTitle[p.title] || null }));
+      }
+
+      // Deep-dive text is AI-only (not editable here — see the panel's
+      // label), so unlike Programs these are safely keyed by array INDEX:
+      // the count/order only ever changes when a new preview is generated,
+      // which re-renders this list from scratch anyway.
+      async function renderDeepDiveImagePickers(deepDives) {
+        const container = document.getElementById("proposalDeepDiveImagesContainer");
+        container.innerHTML = "";
+        if (!deepDives.length) {
+          container.innerHTML = '<p class="photo-picker-empty">No deep-dive pages in this draft.</p>';
+          return;
+        }
+
+        const galleryImages = await loadGalleryImagesIfNeeded();
+        deepDives.forEach((pd, i) => {
+          const selectId = `proposalDeepDiveImage_${i}`;
+          const row = document.createElement("div");
+          row.style.cssText = "margin-bottom:10px;";
+          row.innerHTML = `
+            <label style="font-size:12px; color:#888; display:block; margin-bottom:4px;">${escapeForAttr(pd.title || "Program " + (i + 1))}</label>
+            <select id="${selectId}" style="display:none;"></select>
+            <div id="${selectId}Preview" class="photo-picker-preview"></div>
+            <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('${selectId}', {multi:false, title:${JSON.stringify((pd.title || "Deep dive") + " photo")}})">Choose photo</button>
+          `;
+          container.appendChild(row);
+          populateImageSelect(selectId, galleryImages, pd.imageUrl || null);
+        });
+      }
+
+      function getDeepDivesWithImages() {
+        return (proposalPreviewContent.programDeepDives || []).map((pd, i) => {
+          const el = document.getElementById(`proposalDeepDiveImage_${i}`);
+          return { ...pd, imageUrl: el ? (el.value || null) : null };
+        });
+      }
+
       async function generateProposalPreview() {
         const btn = document.getElementById("generateProposalPreviewBtn");
         const status = document.getElementById("proposalPreviewStatus");
@@ -2482,7 +2583,11 @@
           document.getElementById("proposalCurriculumIntro").value = (data.content.curriculum || {}).intro || "";
           document.getElementById("proposalCurriculumLayout").value = (data.content.curriculum || {}).layout || "threePerSlide";
           document.getElementById("proposalCareerPathwayIntro").value = (data.content.careerPathways || {}).intro || "";
-          document.getElementById("proposalCompetitionsExhibitions").value = data.content.competitionsExhibitions || "";
+          document.getElementById("proposalCompetitionsExhibitions").value = (data.content.competitionsExhibitions || {}).text || "";
+
+          proposalProgramImagesByTitle = {};
+          syncProgramImagePickers();
+          renderDeepDiveImagePickers(data.content.programDeepDives || []);
 
           const certBadges = data.content.certificatesBadges || {};
           document.getElementById("proposalCertificatesBadgesIntro").value = certBadges.intro || "";
@@ -2500,6 +2605,9 @@
           populateImageSelect("proposalImageAboutUs", galleryImages, images.aboutUs);
           populateImageSelect("proposalImageTrackRecord", galleryImages, images.trackRecord);
           populateImageSelect("proposalImageClosing", galleryImages, images.closingHighlight);
+          populateImageSelect("proposalCurriculumIntroPhoto", galleryImages, (data.content.curriculum || {}).introPhoto);
+          populateImageSelect("proposalCareerPathwaysIntroPhoto", galleryImages, (data.content.careerPathways || {}).introPhoto);
+          populateImageSelect("proposalCompetitionsPhoto", galleryImages, (data.content.competitionsExhibitions || {}).photo);
           populateMultiImageSelect("proposalGalleryPhotos", galleryImages, images.suggestedGalleryUrls || []);
           populateMultiImageSelect("proposalAppendixPhotos", galleryImages);
           updateProposalImagePreviewLinks();
@@ -2576,7 +2684,8 @@
           tagline: document.getElementById("proposalTagline").value.trim(),
           aboutUs: document.getElementById("proposalAboutUs").value.trim(),
           trackRecordQuote: document.getElementById("proposalTrackRecordQuote").value.trim(),
-          programs: parsePipeList(document.getElementById("proposalPrograms").value, ["title", "description"]),
+          programs: getProgramsWithImages(),
+          programDeepDives: getDeepDivesWithImages(),
           benefits: parsePipeList(document.getElementById("proposalBenefits").value, ["title", "description"]),
           processSteps: parsePipeList(document.getElementById("proposalProcessSteps").value, ["title", "description"]),
           faq: parsePipeList(document.getElementById("proposalFaq").value, ["question", "answer"]),
@@ -2599,14 +2708,19 @@
           partnerSchoolLogos: getSelectedPartnerLogos("proposalPartnerLogos"),
           curriculum: {
             intro: document.getElementById("proposalCurriculumIntro").value.trim(),
+            introPhoto: document.getElementById("proposalCurriculumIntroPhoto").value || null,
             courses: getSelectedCourses("proposalCurriculumCourses"),
             layout: document.getElementById("proposalCurriculumLayout").value,
           },
           careerPathways: {
             intro: document.getElementById("proposalCareerPathwayIntro").value.trim(),
+            introPhoto: document.getElementById("proposalCareerPathwaysIntroPhoto").value || null,
             pathways: getSelectedPathways("proposalCareerPathways"),
           },
-          competitionsExhibitions: document.getElementById("proposalCompetitionsExhibitions").value.trim(),
+          competitionsExhibitions: {
+            text: document.getElementById("proposalCompetitionsExhibitions").value.trim(),
+            photo: document.getElementById("proposalCompetitionsPhoto").value || null,
+          },
           template: document.getElementById("proposalTemplate").value,
         };
       }

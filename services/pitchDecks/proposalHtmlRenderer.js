@@ -21,7 +21,13 @@
 //
 // Mirrors proposalDeckTemplate.js's buildDeck() slide sequence and
 // conditionals as closely as possible so the two never silently diverge on
-// WHICH sections appear — only on how each one is drawn.
+// WHICH sections appear — only on how each one is drawn. One deliberate,
+// documented exception: the bundled illustration fallback (see
+// illustrationSvg() below) only exists on this HTML/PDF path — the .pptx
+// export simply omits a slot's visual when no real photo is picked, same
+// as before. That's a rendering-detail difference (the "not pixel
+// identical" trade-off already established above), not a content/order
+// one — no slide is added or removed by it.
 
 const deckTheme = require("./deckTheme");
 
@@ -43,10 +49,95 @@ function chunk(arr, size) {
   return out;
 }
 
-function slide(title, bodyHtml, { cls = "" } = {}) {
+// A small bundled set of flat-vector "illustration" fillers (not real
+// photos) used whenever a section has a visual slot but no real photo was
+// picked — recolored per-theme from the same 3 layouts so they never look
+// out of place next to real brand colors. Picking by `seed % 3` just
+// varies which of the 3 shows up across a given deck's several empty
+// slots, so they don't all look identical if more than one section goes
+// without a real photo.
+function illustrationSvg(t, seed = 0) {
+  const a = `#${t.accent}`;
+  const a2 = `#${t.accent2 || t.accent}`;
+  const a3 = `#${t.accent3 || t.accent2 || t.accent}`;
+  const ink = `#${t.ink}`;
+  const variant = Math.abs(seed) % 3;
+
+  if (variant === 0) {
+    // Floating stacked blocks — evokes building/coding blocks.
+    return `
+      <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+        <defs>
+          <linearGradient id="g0a-${seed}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${a}" stop-opacity="0.95"/>
+            <stop offset="100%" stop-color="${a2}" stop-opacity="0.85"/>
+          </linearGradient>
+          <filter id="sh0-${seed}" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="${ink}" flood-opacity="0.18"/>
+          </filter>
+        </defs>
+        <g filter="url(#sh0-${seed})">
+          <rect x="95" y="190" width="130" height="130" rx="22" fill="url(#g0a-${seed})" transform="rotate(-8 160 255)"/>
+          <rect x="190" y="110" width="110" height="110" rx="20" fill="${a3}" opacity="0.92" transform="rotate(10 245 165)"/>
+          <rect x="140" y="60" width="90" height="90" rx="18" fill="${a2}" opacity="0.8" transform="rotate(-14 185 105)"/>
+        </g>
+        <circle cx="305" cy="300" r="20" fill="${a}" opacity="0.6"/>
+        <circle cx="75" cy="120" r="13" fill="${a3}" opacity="0.7"/>
+      </svg>
+    `;
+  }
+
+  if (variant === 1) {
+    // Upward growth path with nodes — evokes progress/career pathway.
+    return `
+      <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+        <defs>
+          <linearGradient id="g1a-${seed}" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="${a2}"/>
+            <stop offset="100%" stop-color="${a}"/>
+          </linearGradient>
+          <filter id="sh1-${seed}" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="${ink}" flood-opacity="0.15"/>
+          </filter>
+        </defs>
+        <path d="M60 320 C 140 320, 150 230, 210 230 S 280 140, 340 90" fill="none" stroke="url(#g1a-${seed})" stroke-width="10" stroke-linecap="round" filter="url(#sh1-${seed})"/>
+        <circle cx="60" cy="320" r="16" fill="${a3}"/>
+        <circle cx="210" cy="230" r="16" fill="${a2}"/>
+        <circle cx="340" cy="90" r="20" fill="${a}"/>
+        <path d="M340 90 l -22 4 m 22 -4 l -2 22" stroke="${a}" stroke-width="8" stroke-linecap="round" fill="none"/>
+      </svg>
+    `;
+  }
+
+  // Achievement badge/ribbon — evokes certificates/competitions.
+  return `
+    <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+      <defs>
+        <radialGradient id="g2a-${seed}" cx="50%" cy="40%" r="65%">
+          <stop offset="0%" stop-color="${a2}"/>
+          <stop offset="100%" stop-color="${a}"/>
+        </radialGradient>
+        <filter id="sh2-${seed}" x="-40%" y="-40%" width="180%" height="180%">
+          <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="${ink}" flood-opacity="0.18"/>
+        </filter>
+      </defs>
+      <path d="M150 230 L120 340 L170 320 L200 360 L230 320 L280 340 L250 230 Z" fill="${a3}" opacity="0.85"/>
+      <circle cx="200" cy="190" r="100" fill="url(#g2a-${seed})" filter="url(#sh2-${seed})"/>
+      <path d="M160 190 l28 28 l56 -58" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `;
+}
+
+// Returns ready-to-place HTML for a "real photo, or themed illustration
+// filler" visual slot — never a bare empty cell.
+function visualHtml(url, theme, seed) {
+  return url ? `<img src="${escapeHtml(url)}" />` : `<div class="illustration">${illustrationSvg(theme, seed)}</div>`;
+}
+
+function slide(title, bodyHtml, { cls = "", titleCls = "" } = {}) {
   return `
     <section class="slide ${cls}">
-      ${title ? `<h2 class="slide-title">${escapeHtml(title)}</h2>` : ""}
+      ${title ? `<h2 class="slide-title ${titleCls}">${escapeHtml(title)}</h2>` : ""}
       <div class="slide-body">${bodyHtml}</div>
     </section>
   `;
@@ -70,28 +161,36 @@ function tocSlideHtml(items) {
   return slide("Agenda", `<ol class="toc-list">${list}</ol>`);
 }
 
-function paragraphSlideHtml(title, text, { photo, quote } = {}) {
+// "Section intro" slides — a short framing paragraph (or pull-quote) next
+// to a real photo or a themed illustration filler — used for every
+// sparse, single-paragraph section (About Us, Curriculum/Pathway/
+// Certificates intros, Competitions) so none of them ever renders as a
+// lone sentence floating над mostly-empty whitespace. Larger, bolder
+// title treatment (see .slide-title-feature) marks these as deliberate
+// section openers rather than data slides.
+function introSlideHtml(title, text, { photo, quote, theme, seed = 0 } = {}) {
   const textHtml = quote
     ? `<blockquote class="pull-quote">"${nl2br(quote)}"</blockquote>`
     : `<div class="body-text">${nl2br(text)}</div>`;
-  const body = photo
-    ? `<div class="split-row"><div class="split-text">${textHtml}</div><div class="split-photo"><img src="${escapeHtml(photo)}" /></div></div>`
-    : textHtml;
-  return slide(title, body);
+  const body = `<div class="split-row"><div class="split-text">${textHtml}</div><div class="split-photo">${visualHtml(photo, theme, seed)}</div></div>`;
+  return slide(title, body, { titleCls: "slide-title-feature" });
 }
 
-function statSlideHtml(title, stats) {
-  const cells = stats
+// Merges what used to be up to 3 near-empty "Our Track Record" slides
+// (stats grid, pull-quote, photo highlight) into one well-filled slide —
+// stats across the top, quote and photo/illustration sharing the bottom.
+function trackRecordSlideHtml(title, stats, quote, photo, theme, seed) {
+  const cells = (stats || [])
     .map((s) => `<div class="stat-cell"><div class="stat-value">${escapeHtml(s.value)}</div><div class="stat-label">${escapeHtml(s.label)}</div></div>`)
     .join("");
-  return slide(title, `<div class="stat-row">${cells}</div>`);
-}
-
-function imageHighlightSlideHtml(title, imageUrl, caption) {
-  return slide(
-    title,
-    `<div class="highlight-photo-wrap"><img src="${escapeHtml(imageUrl)}" />${caption ? `<div class="highlight-caption">${escapeHtml(caption)}</div>` : ""}</div>`
-  );
+  const body = `
+    ${stats && stats.length ? `<div class="stat-row">${cells}</div>` : ""}
+    <div class="split-row" style="margin-top:24px;">
+      <div class="split-text">${quote ? `<blockquote class="pull-quote">"${nl2br(quote)}"</blockquote>` : ""}</div>
+      <div class="split-photo">${visualHtml(photo, theme, seed)}</div>
+    </div>
+  `;
+  return slide(title, body, { titleCls: "slide-title-feature" });
 }
 
 function logoWallSlideHtml(title, items) {
@@ -108,30 +207,48 @@ function logoWallSlideHtml(title, items) {
     .join("");
 }
 
+// "Our Programs" / "Why It Matters" cards — image at the top when the
+// admin picked one for that program (see pitchDeckGeneratorService.js's
+// programs[].imageUrl), otherwise just the text (no illustration filler
+// here — these are small repeating cards, not a single section-opening
+// visual, so a filler image per card would look busy rather than helpful).
 function featureGridSlideHtml(title, items, intro) {
   const cards = items
-    .map((item) => `<div class="feature-card"><h4>${escapeHtml(item.title)}</h4><p>${nl2br(item.description)}</p></div>`)
+    .map(
+      (item) => `<div class="feature-card">
+        ${item.imageUrl ? `<img class="feature-card-img" src="${escapeHtml(item.imageUrl)}" />` : ""}
+        <div class="feature-card-body">
+          <h4>${escapeHtml(item.title)}</h4>
+          <p>${nl2br(item.description)}</p>
+        </div>
+      </div>`
+    )
     .join("");
   return slide(title, `${intro ? `<p class="section-intro">${escapeHtml(intro)}</p>` : ""}<div class="feature-grid">${cards}</div>`);
 }
 
-function specTableSlideHtml(title, description, specs, features) {
+// Program "deep dive" page — spec table + feature checklist on the left,
+// a real photo (if the admin picked one for this program) or a themed
+// illustration on the right, instead of a table alone on an otherwise
+// bare page.
+function specTableSlideHtml(title, description, specs, features, imageUrl, theme, seed) {
   const specRows = (specs || [])
     .map((s) => `<tr><td class="spec-label">${escapeHtml(s.label)}</td><td>${escapeHtml(s.value)}</td></tr>`)
     .join("");
   const featureItems = (features || []).map((f) => `<li>${escapeHtml(f)}</li>`).join("");
-  return slide(
-    title,
-    `${description ? `<p class="section-intro">${escapeHtml(description)}</p>` : ""}
-     <table class="spec-table">${specRows}</table>
-     ${featureItems ? `<ul class="feature-list">${featureItems}</ul>` : ""}`
-  );
+  const left = `
+    ${description ? `<p class="section-intro">${escapeHtml(description)}</p>` : ""}
+    <table class="spec-table">${specRows}</table>
+    ${featureItems ? `<ul class="feature-list">${featureItems}</ul>` : ""}
+  `;
+  const body = `<div class="split-row"><div class="split-text">${left}</div><div class="split-photo">${visualHtml(imageUrl, theme, seed)}</div></div>`;
+  return slide(title, body);
 }
 
-function courseCardsSlideHtml(title, intro, courses, { columns = 3 } = {}) {
+function courseCardsSlideHtml(title, intro, courses, { columns = 3 } = {}, theme, seed) {
   const usable = courses.filter(Boolean);
   if (!usable.length) return "";
-  const introHtml = intro ? paragraphSlideHtml(title, intro) : "";
+  const introHtml = intro ? introSlideHtml(title, intro, { theme, seed }) : "";
   const groups = chunk(usable, columns);
   const slides = groups
     .map((group, i) => {
@@ -140,8 +257,10 @@ function courseCardsSlideHtml(title, intro, courses, { columns = 3 } = {}) {
         .map(
           (c) => `<div class="course-card">
             ${c.thumbnailUrl ? `<img src="${escapeHtml(c.thumbnailUrl)}" />` : ""}
-            <h4>${escapeHtml(c.title)}</h4>
-            <p>${escapeHtml(c.description)}</p>
+            <div class="course-card-body">
+              <h4>${escapeHtml(c.title)}</h4>
+              <p>${escapeHtml(c.description)}</p>
+            </div>
           </div>`
         )
         .join("");
@@ -151,7 +270,7 @@ function courseCardsSlideHtml(title, intro, courses, { columns = 3 } = {}) {
   return introHtml + slides;
 }
 
-function pathwaySlideHtml(pathway) {
+function pathwaySlideHtml(pathway, theme, seed) {
   const outcomes = (pathway.expectedOutcomes || []).filter(Boolean);
   const metaRows = [
     pathway.targetAudience ? { label: "Who it's for", value: pathway.targetAudience } : null,
@@ -165,7 +284,7 @@ function pathwaySlideHtml(pathway) {
         ${metaRows.map((m) => `<div class="meta-row"><span class="meta-label">${escapeHtml(m.label).toUpperCase()}</span><span>${escapeHtml(m.value)}</span></div>`).join("")}
         ${outcomes.length ? `<div class="meta-label" style="margin-top:14px;">WHERE THIS CAN LEAD</div><ul class="checklist">${outcomes.map((o) => `<li>${escapeHtml(o)}</li>`).join("")}</ul>` : ""}
       </div>
-      ${pathway.thumbnailUrl ? `<div class="split-photo"><img src="${escapeHtml(pathway.thumbnailUrl)}" /></div>` : ""}
+      <div class="split-photo">${visualHtml(pathway.thumbnailUrl, theme, seed)}</div>
     </div>
   `;
   return slide(pathway.title || "Career Pathway", body);
@@ -249,7 +368,45 @@ function contactSlideHtml({ preamble, contacts, headline, cta }) {
   `;
 }
 
+// Per-theme "style" token (card/flat/block/organic) — same 4 treatments
+// proposalDeckTemplate.js's pptxgenjs shapes already branch on — mirrored
+// here so switching the Deck Template dropdown visibly changes the
+// preview, not just its title font.
+function styleTokens(t) {
+  const radius = `${t.radius || 0}in`;
+  const shadow = t.shadow ? "0 6px 18px rgba(0,0,0,0.12)" : "none";
+
+  if (t.style === "flat") {
+    return {
+      cardBg: "transparent", cardBorder: `2px solid #${t.line}`, cardRadius: "0", cardShadow: "none",
+      cardText: `#${t.ink}`, cardMuted: `#${t.muted}`, numberColor: `#${t.accent2 || t.accent}`,
+      barAccent: `#${t.line}`,
+    };
+  }
+  if (t.style === "block") {
+    return {
+      cardBg: `#${t.ink}`, cardBorder: "none", cardRadius: "0", cardShadow: "none",
+      cardText: `#${t.bg}`, cardMuted: `#${t.accentLight}`, numberColor: `#${t.accent2 || t.accent}`,
+      barAccent: `#${t.accent2 || t.accent}`,
+    };
+  }
+  if (t.style === "organic") {
+    return {
+      cardBg: `#${t.panel}`, cardBorder: "none", cardRadius: radius, cardShadow: shadow,
+      cardText: `#${t.ink}`, cardMuted: `#${t.muted}`, numberColor: `#${t.accent2 || t.accent}`,
+      barAccent: `#${t.accent3 || t.accent2 || t.accent}`,
+    };
+  }
+  // "card" (default/heritageGold)
+  return {
+    cardBg: `#${t.panel}`, cardBorder: `1px solid #${t.line}`, cardRadius: radius, cardShadow: shadow,
+    cardText: `#${t.ink}`, cardMuted: `#${t.muted}`, numberColor: `#${t.accent}`,
+    barAccent: `#${t.accent}`,
+  };
+}
+
 function cssForTheme(t) {
+  const tok = styleTokens(t);
   return `
     @page { size: 13.333in 7.5in; margin: 0; }
     * { box-sizing: border-box; }
@@ -265,10 +422,17 @@ function cssForTheme(t) {
       font-size: 26px; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #${t.line};
       flex-shrink: 0;
     }
-    .slide-body { flex: 1 1 auto; overflow: hidden; }
+    .slide-title-feature {
+      font-size: 38px; border-bottom: none; padding-bottom: 0; margin-bottom: 22px;
+      padding-left: 18px; border-left: 6px solid ${tok.barAccent};
+    }
+    .slide-body { flex: 1 1 auto; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
     .body-text { font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
-    .section-intro { font-size: 14px; font-style: italic; color: #${t.muted}; margin: 0 0 14px; }
-    .pull-quote { font-size: 20px; font-style: italic; font-weight: 600; color: #${t.accent}; line-height: 1.5; }
+    .section-intro { font-size: 14px; font-style: italic; color: #${t.muted}; margin: 0 0 14px; flex: 0 0 auto; }
+    .pull-quote { font-size: 22px; font-style: italic; font-weight: 600; color: #${t.accent}; line-height: 1.55; }
+
+    .illustration { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    .illustration svg { width: 80%; height: 80%; }
 
     .cover-slide {
       background: #${t.ink}; color: #${t.white}; justify-content: center; align-items: flex-start; padding: 1in 0.9in;
@@ -281,79 +445,89 @@ function cssForTheme(t) {
     .toc-list li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid #${t.line}; }
     .toc-num { color: #${t.accent}; font-weight: 700; font-family: "${t.displayFont}", Georgia, serif; }
 
-    .split-row { display: flex; gap: 28px; height: 100%; }
-    .split-text { flex: 1 1 55%; }
+    .split-row { display: flex; gap: 28px; flex: 1 1 auto; min-height: 0; }
+    .split-text { flex: 1 1 55%; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
     .split-photo { flex: 1 1 45%; }
-    .split-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+    .split-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: ${tok.cardRadius}; }
 
-    .stat-row { display: flex; gap: 20px; margin-top: 30px; }
-    .stat-cell { flex: 1; text-align: center; background: #${t.panel}; border: 1px solid #${t.line}; border-radius: 10px; padding: 24px 10px; }
-    .stat-value { font-family: "${t.displayFont}", Georgia, serif; font-size: 34px; font-weight: 800; color: #${t.accent}; }
-    .stat-label { font-size: 12px; color: #${t.muted}; letter-spacing: 1px; margin-top: 8px; text-transform: uppercase; }
+    .stat-row { display: flex; gap: 20px; flex: 0 0 auto; }
+    .stat-cell {
+      flex: 1; text-align: center; background: ${tok.cardBg}; border: ${tok.cardBorder};
+      border-radius: ${tok.cardRadius}; box-shadow: ${tok.cardShadow}; padding: 24px 10px;
+    }
+    .stat-value { font-family: "${t.displayFont}", Georgia, serif; font-size: 34px; font-weight: 800; color: ${tok.numberColor}; }
+    .stat-label { font-size: 12px; color: ${tok.cardMuted}; letter-spacing: 1px; margin-top: 8px; text-transform: uppercase; }
 
-    .highlight-photo-wrap { height: 100%; position: relative; border-radius: 12px; overflow: hidden; }
+    .highlight-photo-wrap { flex: 1 1 auto; min-height: 0; position: relative; border-radius: ${tok.cardRadius}; overflow: hidden; }
     .highlight-photo-wrap img { width: 100%; height: 100%; object-fit: cover; }
     .highlight-caption { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.6); color: #fff; padding: 10px 16px; font-size: 13px; font-style: italic; }
 
-    .logo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
-    .logo-tile { background: #${t.panel}; border: 1px solid #${t.line}; border-radius: 10px; padding: 14px; text-align: center; height: 140px; display:flex; flex-direction:column; justify-content:center; }
+    .logo-grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 20px; flex: 1 1 auto; min-height: 0; }
+    .logo-tile { background: ${tok.cardBg}; border: ${tok.cardBorder}; border-radius: ${tok.cardRadius}; box-shadow: ${tok.cardShadow}; padding: 14px; text-align: center; display:flex; flex-direction:column; justify-content:center; }
     .logo-tile img { max-width: 100%; max-height: 80px; object-fit: contain; margin: 0 auto; }
-    .logo-caption { font-size: 11px; color: #${t.muted}; margin-top: 8px; }
+    .logo-caption { font-size: 11px; color: ${tok.cardMuted}; margin-top: 8px; }
 
-    .feature-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-    .feature-card { background: #${t.panel}; border: 1px solid #${t.line}; border-radius: 10px; padding: 16px; }
-    .feature-card h4 { margin: 0 0 6px; font-family: "${t.displayFont}", Georgia, serif; color: #${t.ink}; font-size: 15px; }
-    .feature-card p { margin: 0; font-size: 12.5px; color: #${t.muted}; line-height: 1.5; }
+    .feature-grid { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 16px; flex: 1 1 auto; min-height: 0; }
+    .feature-card {
+      background: ${tok.cardBg}; border: ${tok.cardBorder}; border-radius: ${tok.cardRadius}; box-shadow: ${tok.cardShadow};
+      overflow: hidden; display: flex; flex-direction: column;
+      border-left: ${t.style === "card" ? `4px solid #${t.accent}` : tok.cardBorder};
+    }
+    .feature-card-img { width: 100%; height: 38%; object-fit: cover; flex: 0 0 auto; }
+    .feature-card-body { padding: 14px 16px; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+    .feature-card h4 { margin: 0 0 6px; font-family: "${t.displayFont}", Georgia, serif; color: ${tok.cardText}; font-size: 15px; }
+    .feature-card p { margin: 0; font-size: 12.5px; color: ${tok.cardMuted}; line-height: 1.5; }
 
-    .spec-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    .spec-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; flex: 0 0 auto; }
     .spec-table td { padding: 10px 8px; border-bottom: 1px solid #${t.line}; font-size: 13px; }
     .spec-label { color: #${t.accent}; font-weight: 700; width: 220px; text-transform: uppercase; font-size: 11px; }
-    .feature-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; }
+    .feature-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; flex: 0 0 auto; }
 
-    .course-grid { display: grid; gap: 16px; }
+    .course-grid { display: grid; gap: 16px; grid-auto-rows: 1fr; flex: 1 1 auto; min-height: 0; }
     .course-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
     .course-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
-    .course-card { background: #${t.panel}; border: 1px solid #${t.line}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
-    .course-card img { width: 100%; height: 110px; object-fit: cover; }
-    .course-card h4 { margin: 10px 12px 4px; font-size: 14px; font-family: "${t.displayFont}", Georgia, serif; }
-    .course-card p { margin: 0 12px 12px; font-size: 11px; color: #${t.muted}; line-height: 1.5; }
+    .course-card { background: ${tok.cardBg}; border: ${tok.cardBorder}; border-radius: ${tok.cardRadius}; box-shadow: ${tok.cardShadow}; overflow: hidden; display: flex; flex-direction: column; }
+    .course-card img { width: 100%; height: 40%; object-fit: cover; flex: 0 0 auto; }
+    .course-card-body { padding: 10px 12px 12px; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+    .course-card h4 { margin: 0 0 4px; font-size: 14px; font-family: "${t.displayFont}", Georgia, serif; color: ${tok.cardText}; }
+    .course-card p { margin: 0; font-size: 11px; color: ${tok.cardMuted}; line-height: 1.5; }
 
     .meta-row { display: flex; gap: 10px; margin-top: 10px; font-size: 13px; }
     .meta-label { color: #${t.accent}; font-weight: 700; font-size: 11px; letter-spacing: 0.5px; }
     .checklist { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; line-height: 1.8; }
     .checklist li::before { content: "✓ "; color: #2E7D4F; font-weight: 700; }
 
-    .photo-grid { display: grid; gap: 14px; }
+    .photo-grid { display: grid; gap: 14px; grid-auto-rows: 1fr; flex: 1 1 auto; min-height: 0; }
     .photo-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
-    .photo-tile { position: relative; border-radius: 8px; overflow: hidden; height: 190px; }
+    .photo-tile { position: relative; border-radius: ${tok.cardRadius}; overflow: hidden; }
     .photo-tile img { width: 100%; height: 100%; object-fit: cover; }
     .photo-caption { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.55); color: #fff; font-size: 10.5px; padding: 4px 8px; }
 
-    .process-list { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+    .process-list { display: flex; flex-direction: column; justify-content: space-evenly; gap: 14px; flex: 1 1 auto; min-height: 0; }
     .process-step { display: flex; align-items: flex-start; gap: 16px; }
     .process-num { background: #${t.accent}; color: #${t.white}; font-weight: 800; border-radius: 50%; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-family: "${t.displayFont}", Georgia, serif; }
     .process-step h4 { margin: 0 0 4px; font-size: 14px; }
     .process-step p { margin: 0; font-size: 12.5px; color: #${t.muted}; }
 
-    .pricing-row { display: flex; gap: 24px; margin-top: 10px; }
-    .pricing-card { flex: 0 0 300px; background: #${t.ink}; color: #${t.white}; border-radius: 12px; padding: 24px; text-align: center; }
+    .pricing-row { display: flex; gap: 24px; flex: 1 1 auto; min-height: 0; align-items: stretch; }
+    .pricing-card { flex: 0 0 300px; background: #${t.ink}; color: #${t.white}; border-radius: ${tok.cardRadius}; padding: 24px; text-align: center; }
     .pricing-amount-label { font-size: 11px; letter-spacing: 1px; color: #${t.accentLight}; }
-    .pricing-price { font-family: "${t.displayFont}", Georgia, serif; font-size: 34px; font-weight: 800; margin: 10px 0; color: #${t.accentLight}; }
+    .pricing-price { font-family: "${t.displayFont}", Georgia, serif; font-size: 38px; font-weight: 800; margin: 10px 0; color: #${t.accentLight}; }
     .pricing-unit { font-size: 12px; }
     .pricing-note2 { font-size: 10px; margin-top: 10px; color: #${t.accentLight}; }
     .pricing-includes { flex: 1; }
-    .pricing-banner { margin-top: 18px; font-size: 12px; font-style: italic; background: #${t.panel}; border: 1px solid #${t.line}; border-radius: 8px; padding: 10px 14px; }
+    .pricing-banner { margin-top: 18px; font-size: 12px; font-style: italic; background: ${tok.cardBg}; border: ${tok.cardBorder}; border-radius: ${tok.cardRadius}; padding: 10px 14px; flex: 0 0 auto; }
 
-    .faq-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    .faq-list { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 16px; flex: 1 1 auto; min-height: 0; }
     .faq-item h4 { margin: 0 0 4px; font-size: 13.5px; color: #${t.accent}; }
     .faq-item p { margin: 0; font-size: 12px; color: #${t.ink}; line-height: 1.5; }
 
     .closing-slide { background: #${t.ink}; color: #${t.white}; }
     .closing-slide .slide-title { color: #${t.white}; border-bottom-color: rgba(255,255,255,0.2); }
-    .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
-    .contact-card { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 14px; }
+    .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; flex: 0 0 auto; }
+    .contact-card { background: rgba(255,255,255,0.06); border-radius: ${tok.cardRadius}; padding: 14px; }
     .contact-value { font-size: 14px; font-weight: 700; margin-top: 4px; }
-    .closing-band { margin-top: 40px; text-align: center; }
+    .closing-band { margin-top: 40px; text-align: center; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
     .closing-headline { font-size: 20px; font-weight: 700; }
     .closing-cta { font-size: 13px; color: #${t.accentLight}; margin-top: 8px; }
   `;
@@ -374,6 +548,7 @@ async function buildHtml(content, companyInfo) {
   const partnerSchoolLogos = (content.partnerSchoolLogos || []).map((l) => ({ url: l.logoUrl, caption: l.name || "" }));
   const certificatesBadges = content.certificatesBadges || {};
   const badgeImages = (certificatesBadges.badgeImages || []).map((b) => ({ url: b.url, caption: b.label || "" }));
+  const competitions = content.competitionsExhibitions || {};
 
   const resolvedCourses = (curriculum.courses || []).map((c) => ({
     title: c.title || "",
@@ -395,9 +570,11 @@ async function buildHtml(content, companyInfo) {
   const hasPartnerLogos = partnerSchoolLogos.length > 0;
   const hasCurriculum = resolvedCourses.length > 0;
   const hasCareerPathways = resolvedPathways.length > 0;
-  const hasCompetitions = !!content.competitionsExhibitions;
+  const hasCompetitions = !!competitions.text;
   const hasCertificatesBadges = !!certificatesBadges.certificateImageUrl || badgeImages.length > 0;
   const hasPricing = !!content.pricing;
+
+  let seed = 0; // increments once per illustration placed, so repeated fallbacks cycle through variants
 
   let body = "";
   body += titleSlideHtml(content);
@@ -419,16 +596,10 @@ async function buildHtml(content, companyInfo) {
     ...(hasAppendix ? ["Appendix — Photo Evidence"] : []),
   ]);
 
-  body += paragraphSlideHtml("About Us", content.aboutUs || "", { photo: images.aboutUs });
+  body += introSlideHtml("About Us", content.aboutUs || "", { photo: images.aboutUs, theme, seed: seed++ });
 
-  if ((content.trackRecordStats || []).length) {
-    body += statSlideHtml("Our Track Record", content.trackRecordStats);
-  }
-  if (content.trackRecordQuote) {
-    body += paragraphSlideHtml("Our Track Record", content.trackRecordQuote, { quote: content.trackRecordQuote });
-  }
-  if (images.trackRecord) {
-    body += imageHighlightSlideHtml("Our Track Record", images.trackRecord, "");
+  if ((content.trackRecordStats || []).length || content.trackRecordQuote || images.trackRecord) {
+    body += trackRecordSlideHtml("Our Track Record", content.trackRecordStats || [], content.trackRecordQuote || "", images.trackRecord, theme, seed++);
   }
 
   if (hasPartnerLogos) {
@@ -440,22 +611,22 @@ async function buildHtml(content, companyInfo) {
   }
 
   (content.programDeepDives || []).forEach((program) => {
-    body += specTableSlideHtml(program.title, program.description, program.specs || [], program.features || []);
+    body += specTableSlideHtml(program.title, program.description, program.specs || [], program.features || [], program.imageUrl, theme, seed++);
   });
 
   if (hasCurriculum) {
     const curriculumColumns = curriculum.layout === "twoPerSlide" ? 2 : 3;
-    body += courseCardsSlideHtml("The Curriculum", curriculum.intro || "", resolvedCourses, { columns: curriculumColumns });
+    body += courseCardsSlideHtml("The Curriculum", curriculum.intro || "", resolvedCourses, { columns: curriculumColumns }, theme, seed++);
   }
 
   if (hasCareerPathways) {
-    if (careerPathways.intro) body += paragraphSlideHtml("Career Pathways", careerPathways.intro);
-    resolvedPathways.forEach((p) => { body += pathwaySlideHtml(p); });
+    if (careerPathways.intro) body += introSlideHtml("Career Pathways", careerPathways.intro, { photo: careerPathways.introPhoto, theme, seed: seed++ });
+    resolvedPathways.forEach((p) => { body += pathwaySlideHtml(p, theme, seed++); });
   }
 
   if (hasCertificatesBadges) {
     if (certificatesBadges.intro) {
-      body += paragraphSlideHtml("Certificates & Badges", certificatesBadges.intro);
+      body += introSlideHtml("Certificates & Badges", certificatesBadges.intro, { photo: certificatesBadges.certificateImageUrl, theme, seed: seed++ });
     }
     if (certificatesBadges.certificateImageUrl) {
       body += imageHighlightSlideHtml("Certificates We Award", certificatesBadges.certificateImageUrl, certificatesBadges.statLine || "");
@@ -465,8 +636,8 @@ async function buildHtml(content, companyInfo) {
     }
   }
 
-  if (content.competitionsExhibitions) {
-    body += paragraphSlideHtml("Competitions & Exhibitions", content.competitionsExhibitions);
+  if (hasCompetitions) {
+    body += introSlideHtml("Competitions & Exhibitions", competitions.text, { photo: competitions.photo, theme, seed: seed++ });
   }
 
   if ((content.benefits || []).length) {
@@ -516,6 +687,17 @@ async function buildHtml(content, companyInfo) {
 ${body}
 </body>
 </html>`;
+}
+
+// imageHighlightSlideHtml is also used above for "Certificates We Award"
+// / closing photo — a single real photo filling the whole body; no
+// illustration fallback since both call sites already gate on the photo
+// existing.
+function imageHighlightSlideHtml(title, imageUrl, caption) {
+  return slide(
+    title,
+    `<div class="highlight-photo-wrap"><img src="${escapeHtml(imageUrl)}" />${caption ? `<div class="highlight-caption">${escapeHtml(caption)}</div>` : ""}</div>`
+  );
 }
 
 module.exports = { buildHtml };

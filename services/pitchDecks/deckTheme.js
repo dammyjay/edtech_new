@@ -804,6 +804,56 @@ function addStatSlide(pptx, title, stats) {
   return slide;
 }
 
+// Merges what used to be up to 3 separate "Our Track Record" slides
+// (stats grid, pull-quote, photo highlight) into one well-filled slide —
+// stats across the top, quote and photo sharing the bottom half — instead
+// of 2-3 slides that were each mostly empty whitespace on their own.
+// photo: optional, a resolved { url, width, height } (see resolvePhoto()).
+function addTrackRecordSlide(pptx, title, stats, quote, photo) {
+  const t = pptx.__theme;
+  const slide = addContentSlide(pptx, title);
+  let top = 1.5;
+
+  if (stats && stats.length) {
+    const cols = Math.min(stats.length, 4);
+    const gap = 0.3;
+    const cellW = (12.23 - gap * (cols - 1)) / cols;
+    const cellH = 1.7;
+    stats.forEach((s, i) => {
+      const x = 0.55 + i * (cellW + gap);
+      slide.addShape(pptx.ShapeType.roundRect, {
+        x, y: top, w: cellW, h: cellH, rectRadius: t.radius,
+        fill: { color: t.panel }, line: { color: t.line, width: 1 }, shadow: t.shadow ? CARD_SHADOW : undefined,
+      });
+      slide.addText(String(s.value), { x, y: top + 0.25, w: cellW, h: 0.8, align: "center", fontSize: 26, bold: true, color: t.ink, fontFace: t.displayFont });
+      slide.addText(s.label.toUpperCase(), { x: x + 0.15, y: top + 1.1, w: cellW - 0.3, h: 0.5, align: "center", fontSize: 10.5, color: t.muted, fontFace: t.bodyFont, charSpacing: 1 });
+    });
+    top += cellH + 0.4;
+  }
+
+  const bottomH = 7.05 - top;
+  const hasPhoto = !!photo;
+  const textW = hasPhoto ? 6.9 : 12.23;
+
+  if (quote) {
+    slide.addShape(pptx.ShapeType.rect, { x: 0.55, y: top, w: 0.08, h: 0.6, fill: { color: t.accent }, line: { type: "none" } });
+    slide.addText(`"${quote}"`, {
+      x: 0.8, y: top, w: textW - 0.3, h: bottomH, fontSize: 16, italic: true, bold: true, color: t.accent, valign: "middle", fontFace: t.displayFont,
+    });
+  }
+
+  if (hasPhoto) {
+    const imgX = 8.15, imgW = 4.3, imgH = Math.min(bottomH, 3.4), imgY = top;
+    slide.addShape(pptx.ShapeType.roundRect, {
+      x: imgX - 0.06, y: imgY - 0.06, w: imgW + 0.12, h: imgH + 0.12, rectRadius: t.radius,
+      fill: { color: t.accentPale }, line: { type: "none" },
+    });
+    addCoverImage(slide, photo, imgX, imgY, imgW, imgH);
+  }
+
+  return slide;
+}
+
 function addLineChartSlide(pptx, title, labels, values, seriesName) {
   const t = pptx.__theme;
   const slide = addContentSlide(pptx, title);
@@ -1013,13 +1063,19 @@ function addFeatureGridSlide(pptx, title, items, description) {
 
 // --- Spec table + optional checklist, for a single program/offering
 // "deep dive" page (age range, class size, frequency, etc.). ---
-function addSpecTableSlide(pptx, title, description, specs, features) {
+// photo: optional, a resolved { url, width, height } (see resolvePhoto())
+// — when present, the table/checklist narrow to make room for a framed
+// photo on the right (same treatment as addParagraphSlide's image column),
+// instead of a table alone on an otherwise bare page.
+function addSpecTableSlide(pptx, title, description, specs, features, photo) {
   const t = pptx.__theme;
   const slide = addContentSlide(pptx, title);
   let top = 1.4;
+  const hasPhoto = !!photo;
+  const contentW = hasPhoto ? 7.3 : 12.23;
 
   if (description) {
-    slide.addText(description, { x: 0.55, y: top, w: 12.23, h: 0.5, fontSize: 13, italic: true, color: t.muted, fontFace: t.bodyFont });
+    slide.addText(description, { x: 0.55, y: top, w: contentW, h: 0.5, fontSize: 13, italic: true, color: t.muted, fontFace: t.bodyFont });
     top += 0.55;
   }
 
@@ -1027,19 +1083,28 @@ function addSpecTableSlide(pptx, title, description, specs, features) {
   (specs || []).forEach((spec, i) => {
     const y = top + i * rowH;
     slide.addShape(pptx.ShapeType.rect, {
-      x: 0.55, y, w: 12.23, h: rowH,
+      x: 0.55, y, w: contentW, h: rowH,
       fill: { color: i % 2 === 0 ? t.accentPale : t.panel }, line: { type: "none" },
     });
-    slide.addText(spec.label.toUpperCase(), { x: 0.75, y, w: 3.2, h: rowH, valign: "middle", fontSize: 11, bold: true, color: t.accent, fontFace: t.bodyFont });
-    slide.addText(spec.value, { x: 4.1, y, w: 8.5, h: rowH, valign: "middle", fontSize: 12.5, color: t.ink, fontFace: t.bodyFont });
+    slide.addText(spec.label.toUpperCase(), { x: 0.75, y, w: 2.9, h: rowH, valign: "middle", fontSize: 11, bold: true, color: t.accent, fontFace: t.bodyFont });
+    slide.addText(spec.value, { x: 3.8, y, w: contentW - 3.25, h: rowH, valign: "middle", fontSize: 12.5, color: t.ink, fontFace: t.bodyFont });
   });
 
   if (features && features.length) {
     const featTop = top + (specs || []).length * rowH + 0.35;
     slide.addText(
       features.map((f) => ({ text: f, options: { bullet: { code: "2713", indent: 20 }, breakLine: true, color: ACCENT_GREEN } })),
-      { x: 0.55, y: featTop, w: 12.23, h: Math.max(0.5, 6.9 - featTop), fontSize: 12.5, color: t.ink, valign: "top", paraSpaceAfter: 8, fontFace: t.bodyFont }
+      { x: 0.55, y: featTop, w: contentW, h: Math.max(0.5, 6.9 - featTop), fontSize: 12.5, color: t.ink, valign: "top", paraSpaceAfter: 8, fontFace: t.bodyFont }
     );
+  }
+
+  if (hasPhoto) {
+    const imgX = 8.15, imgW = 4.3, imgY = 1.5, imgH = 5.3;
+    slide.addShape(pptx.ShapeType.roundRect, {
+      x: imgX - 0.06, y: imgY - 0.06, w: imgW + 0.12, h: imgH + 0.12, rectRadius: t.radius,
+      fill: { color: t.accentPale }, line: { type: "none" },
+    });
+    addCoverImage(slide, photo, imgX, imgY, imgW, imgH);
   }
 
   return slide;
@@ -1224,6 +1289,7 @@ module.exports = {
   stripHtmlToText,
   fitText,
   addStatSlide,
+  addTrackRecordSlide,
   addLineChartSlide,
   addBarChartSlide,
   addAiSlide,
