@@ -8,6 +8,8 @@
 // reports.
 
 const pool = require("../models/db");
+const Sentiment = require("sentiment");
+const sentiment = new Sentiment();
 const analyticsAggregationService = require("./analyticsAggregationService");
 const platformReportAIService = require("./platformReportAIService");
 const { getCompanyInfo } = require("../utils/companyInfo");
@@ -196,20 +198,31 @@ async function getCurriculumPickerAssets() {
 }
 
 // Real, already-consented, already-admin-approved quotes for the
-// proposal's "What People Are Saying" section — never AI-invented. Two
-// existing sources, both already gated behind an explicit admin
-// publish/approve step before anything here was ever shown anywhere else
-// on the platform, so reusing them needs no new consent model:
+// proposal's "What People Are Saying" section — never AI-invented. Three
+// existing sources:
 //   - testimonies: the public "/testimony" submission form, shown on the
 //     marketing site only once an admin flips is_published (see
-//     routes/adminTestimonyRoutes.js) — no rating/role captured.
+//     routes/adminTestimonyRoutes.js) — no rating/role captured. Already
+//     gated behind an explicit admin publish/approve step, so reusing it
+//     needs no new consent model.
 //   - feedback: the public feedback form, same is_published admin-approval
 //     gate, PLUS an existing sentiment-analysis pass at submission time
 //     (controllers/adminController.js) — filtered here to
 //     sentiment_label = 'positive' so this is specifically the "positive
 //     feedback" the admin asked for, not merely the most recent feedback.
+//   - survey_answers: the compulsory in-app student feedback survey
+//     (controllers/surveyController.js) — free-text answers only
+//     (question_type = 'text'). Unlike the two sources above, these were
+//     collected for internal quality review, with no is_published gate and
+//     no expectation a student's named answer would be quoted in an
+//     external sales proposal — many respondents are minors. So these are
+//     ALWAYS anonymized here (author fixed to "A Student", no real name
+//     ever leaves this function) rather than reusing the student's real
+//     name, and "positive" is computed the same way feedback's
+//     sentiment_label already is (same `sentiment` package, same > 1
+//     threshold) since survey_answers has no sentiment column of its own.
 async function getTestimonialPickerAssets() {
-  const [testimonies, feedback] = await Promise.all([
+  const [testimonies, feedback, surveyAnswers] = await Promise.all([
     pool.query(`
       SELECT id, name, message
       FROM testimonies
@@ -223,6 +236,15 @@ async function getTestimonialPickerAssets() {
       WHERE is_published = true AND sentiment_label = 'positive' AND message IS NOT NULL AND message <> ''
       ORDER BY rating DESC NULLS LAST, created_at DESC
       LIMIT 30
+    `),
+    pool.query(`
+      SELECT sa.id, sa.answer_text
+      FROM survey_answers sa
+      JOIN survey_questions q ON q.id = sa.question_id
+      JOIN survey_submissions ss ON ss.id = sa.submission_id
+      WHERE q.question_type = 'text' AND sa.answer_text IS NOT NULL AND length(trim(sa.answer_text)) > 15
+      ORDER BY ss.submitted_at DESC
+      LIMIT 150
     `),
   ]);
 
@@ -240,10 +262,26 @@ async function getTestimonialPickerAssets() {
     role: f.user_type ? f.user_type.charAt(0).toUpperCase() + f.user_type.slice(1) : "",
     rating: f.rating || null,
   }));
+  const surveyItems = surveyAnswers.rows
+    .map((row) => ({ row, score: sentiment.analyze(row.answer_text).score }))
+    .filter(({ score }) => score > 1)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 20)
+    .map(({ row }) => ({
+      key: `survey-${row.id}`,
+      quote: row.answer_text,
+      author: "A Student",
+      role: "",
+      rating: null,
+    }));
 
   return {
-    items: [...testimonyItems, ...feedbackItems],
-    suggestedKeys: [...testimonyItems.slice(0, 3).map((i) => i.key), ...feedbackItems.slice(0, 3).map((i) => i.key)],
+    items: [...testimonyItems, ...feedbackItems, ...surveyItems],
+    suggestedKeys: [
+      ...testimonyItems.slice(0, 3).map((i) => i.key),
+      ...feedbackItems.slice(0, 3).map((i) => i.key),
+      ...surveyItems.slice(0, 3).map((i) => i.key),
+    ],
   };
 }
 

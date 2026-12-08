@@ -2176,7 +2176,7 @@
       function renderProposalTestimonialsPicker(items, checkedKeys) {
         const box = document.getElementById("proposalTestimonialsPicker");
         if (!items.length) {
-          box.innerHTML = '<p style="color:#888; font-size:13px;">No published testimonials/feedback yet — approve some in <a href="/admin/testimonies" target="_blank">Testimonials</a> or Feedback management first.</p>';
+          box.innerHTML = '<p style="color:#888; font-size:13px;">No published testimonials/feedback yet, and no positive student survey answers found — approve some in <a href="/admin/testimonies" target="_blank">Testimonials</a> or Feedback management first.</p>';
           return;
         }
         box.innerHTML = items.map((item) => `

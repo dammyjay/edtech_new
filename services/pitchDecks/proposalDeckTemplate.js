@@ -32,11 +32,15 @@ const theme = require("./deckTheme");
 //     = section omitted), photo (optional, a gallery photo URL the admin
 //     picks for this section) },
 //   testimonials: { intro (optional AI-drafted framing sentence), items:
-//     [{ key, quote, author, role, rating }] } — items are always REAL,
-//     already-published testimonies/feedback the admin selects (see
-//     getTestimonialPickerAssets in pitchDeckGeneratorService.js); the AI
-//     never drafts a quote itself. Section omitted entirely when items has
-//     no entry with a quote.
+//     [{ key, quote, author, role, rating }] } — items are always REAL
+//     quotes the admin selects (see getTestimonialPickerAssets in
+//     pitchDeckGeneratorService.js), from already-published testimonies/
+//     feedback (real name/role/rating) or the in-app student feedback
+//     survey's free-text answers (always anonymized — author is always
+//     "A Student", no real name, since those were collected for internal
+//     quality review, not external publication); the AI never drafts a
+//     quote itself. Section omitted entirely when items has no entry with
+//     a quote.
 //   pricing: optional — omitted (null/undefined) entirely skips the
 //     Investment/pricing slide and its Agenda entry, for a proposal that
 //     isn't ready to talk numbers yet,
