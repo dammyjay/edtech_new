@@ -21,8 +21,18 @@ const theme = require("./deckTheme");
 //   appendixLayout: 'grid' | 'twoPerSlide' (default 'grid'),
 //   partnerSchoolLogos: [{ name, logoUrl }] (optional "Schools We Partner
 //     With" logo wall, real schools.logo_url rows the admin picks),
+//   certificatesBadges: { intro (optional AI-drafted paragraph),
+//     certificateImageUrl (the real company_info.certificate_background_url,
+//     not any specific student's issued certificate), badgeImages: [{ url,
+//     label }] (real modules.badge_image designs the admin picks — never a
+//     specific student's earned badge), statLine (e.g. "N certificates
+//     issued so far") } — whole section omitted if there's no certificate
+//     image and no badge images,
 //   competitionsExhibitions (optional AI-drafted paragraph, cleared = section
 //     omitted),
+//   pricing: optional — omitted (null/undefined) entirely skips the
+//     Investment/pricing slide and its Agenda entry, for a proposal that
+//     isn't ready to talk numbers yet,
 //   curriculum: { intro (AI-drafted framing paragraph), courses: [{ title,
 //     description, thumbnailUrl }], layout: 'threePerSlide' | 'twoPerSlide'
 //     (default 'threePerSlide') } (real courses.* rows the admin picks —
@@ -51,11 +61,13 @@ async function buildDeck(content, companyInfo) {
   const curriculum = content.curriculum || {};
   const careerPathways = content.careerPathways || {};
   const partnerSchoolLogos = content.partnerSchoolLogos || [];
+  const certificatesBadges = content.certificatesBadges || {};
 
   const [
     aboutUsPhoto, trackRecordPhoto, closingPhoto,
     resolvedGalleryPhotos, resolvedAppendixPhotos,
     resolvedCourses, resolvedPathways, resolvedPartnerLogos,
+    resolvedCertificateImage, resolvedBadgeImages,
   ] = await Promise.all([
     theme.resolvePhoto(images.aboutUs),
     theme.resolvePhoto(images.trackRecord),
@@ -89,6 +101,11 @@ async function buildDeck(content, companyInfo) {
       const resolved = await theme.resolveLogo(l.logoUrl);
       return resolved ? { ...resolved, caption: l.name || "" } : null;
     })),
+    theme.resolvePhoto(certificatesBadges.certificateImageUrl),
+    Promise.all((certificatesBadges.badgeImages || []).map(async (b) => {
+      const resolved = await theme.resolveLogo(b.url);
+      return resolved ? { ...resolved, caption: b.label || "" } : null;
+    })),
   ]);
 
   theme.addTitleSlide(pptx, {
@@ -103,6 +120,11 @@ async function buildDeck(content, companyInfo) {
   const hasCurriculum = resolvedCourses.length > 0;
   const hasCareerPathways = resolvedPathways.length > 0;
   const hasCompetitions = !!content.competitionsExhibitions;
+  const hasCertificatesBadges = !!resolvedCertificateImage || resolvedBadgeImages.filter(Boolean).length > 0;
+  // Pricing is opt-in — the admin can leave it out entirely (e.g. a grant
+  // or partner conversation that isn't ready to talk numbers yet) instead
+  // of always needing a placeholder price.
+  const hasPricing = !!content.pricing;
 
   theme.addTocSlide(pptx, "Agenda", [
     "About Us",
@@ -112,10 +134,11 @@ async function buildDeck(content, companyInfo) {
     "Program Deep Dive",
     ...(hasCurriculum ? ["The Curriculum"] : []),
     ...(hasCareerPathways ? ["Career Pathways"] : []),
+    ...(hasCertificatesBadges ? ["Certificates & Badges"] : []),
     ...(hasCompetitions ? ["Competitions & Exhibitions"] : []),
     "Why It Matters",
     processTitle,
-    investmentTitle,
+    ...(hasPricing ? [investmentTitle] : []),
     "Frequently Asked Questions",
     "Let's Connect",
     ...(hasAppendix ? ["Appendix — Photo Evidence"] : []),
@@ -155,6 +178,18 @@ async function buildDeck(content, companyInfo) {
 
   if (hasCareerPathways) {
     theme.addPathwaySlides(pptx, "Career Pathways", careerPathways.intro || "", resolvedPathways);
+  }
+
+  if (hasCertificatesBadges) {
+    if (certificatesBadges.intro) {
+      theme.addParagraphSlide(pptx, "Certificates & Badges", certificatesBadges.intro, { quote: null, photo: null });
+    }
+    if (resolvedCertificateImage) {
+      theme.addImageHighlightSlide(pptx, "Certificates We Award", resolvedCertificateImage, certificatesBadges.statLine || "");
+    }
+    if (resolvedBadgeImages.filter(Boolean).length) {
+      theme.addLogoWallSlide(pptx, "Badges Students Can Earn", resolvedBadgeImages, { columns: 4, rows: 2 });
+    }
   }
 
   if (content.competitionsExhibitions) {

@@ -885,6 +885,11 @@ router.post(
 );
 
 router.post(
+  "/pitch-decks/proposal/preview-html",
+  reportsAdminController.previewProposalHtml,
+);
+
+router.post(
   "/pitch-decks/proposal/download",
   reportsAdminController.downloadProposal,
 );

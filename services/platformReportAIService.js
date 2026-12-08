@@ -247,6 +247,7 @@ const PROPOSAL_DRAFT_SHAPE = {
   programDeepDives: [{ title: "", description: "", specs: [{ label: "", value: "" }], features: [""] }],
   curriculumIntro: "",
   careerPathwayIntro: "",
+  certificatesBadgesIntro: "",
   competitionsExhibitions: "",
   benefits: [{ title: "", description: "" }],
   processSteps: [{ title: "", description: "" }],
@@ -311,9 +312,11 @@ ${focus}
 
 The goal is to make the reader genuinely excited — professional, warm, and grounded in real facts, not generic filler. Model the structure and tone on a well-produced partnership proposal: a confident "About Us", a track-record section backed by real stats, a clear breakdown of programs/offerings, a benefits section, a numbered "how it works" process, and an FAQ addressing likely objections. The deck's pricing/ask section will be titled "${investmentTitle}" — you are not writing that section's numbers, but keep your other sections' framing consistent with it (e.g. don't call it "tuition fees" if this is an investor deck).
 
-The deck also has a "The Curriculum" section and a "Career Pathways" section, but their actual course/pathway cards are built directly from real database records the admin selects afterward, not from anything you write — your only job for those two sections is a short (2-4 sentence) framing paragraph each: "curriculumIntro" introduces the curriculum section (e.g. what kind of learning progression it represents), and "careerPathwayIntro" makes the case for WHY building toward a real career pathway matters — the purpose of preparing a learner who can go on to build an actual career in that field, not just complete a course. Use the real course/pathway titles listed in the platform data below where it reads naturally, but do not invent specific curriculum steps or pathway details — those come from the real records.
+The deck also has a "The Curriculum" section, a "Career Pathways" section, and a "Certificates & Badges" section, but their actual cards/images are built directly from real database records the admin selects afterward, not from anything you write — your only job for those three sections is a short (2-4 sentence) framing paragraph each: "curriculumIntro" introduces the curriculum section (e.g. what kind of learning progression it represents) — reference the real "topCourses" names listed in the platform data below by name where it reads naturally, since these are the platform's genuinely most-enrolled courses, not a guess; "careerPathwayIntro" makes the case for WHY building toward a real career pathway matters — the purpose of preparing a learner who can go on to build an actual career in that field, not just complete a course; "certificatesBadgesIntro" sells the platform's certificate-on-completion and per-module badge system as a tangible, motivating marker of achievement students and parents can point to. Do not invent specific curriculum steps, pathway details, or certificate/badge designs — those come from the real records.
 
 There's also an optional "competitionsExhibitions" paragraph (2-4 sentences) — how the platform prepares students for project showcases (internal and external) and relevant coding/tech competitions as they become available (see REAL PLATFORM CAPABILITIES below). This whole section is optional in the final deck (the admin can clear it), so write it as a genuine selling point, not a filler afterthought.
+
+Among the "benefits" items, make sure at least one explicitly calls out that students can export their own progress as a CV/portfolio document showcasing their skills and completed courses (see REAL PLATFORM CAPABILITIES below) — this is a genuinely distinctive feature and should read as a dedicated selling point, not be buried inside a generic "tracks progress" bullet.
 
 REAL PLATFORM CAPABILITIES (use these facts directly — this is what the platform genuinely does, weave the relevant ones into programs/benefits/curriculum/FAQ rather than inventing different features):
 ${PLATFORM_CAPABILITIES}
@@ -323,7 +326,7 @@ ${focusNotes ? `SPECIFIC FOCUS REQUESTED BY THE ADMIN PREPARING THIS PROPOSAL: $
 REAL PLATFORM DATA (use these facts for anything you state as a statistic or track-record claim — do not invent numbers not present here):
 ${JSON.stringify(platformData, null, 2)}
 
-Return ONLY JSON in this exact shape — "programs" should have 3-4 items, "programDeepDives" should cover 1-2 of the most important programs with 3-5 specs each and 3-5 features each, "curriculumIntro", "careerPathwayIntro" and "competitionsExhibitions" should each be one short paragraph (2-4 sentences), "benefits" should have 5-6 items, "processSteps" should have 4-5 items, "faq" should have 5-6 items:
+Return ONLY JSON in this exact shape — "programs" should have 3-4 items, "programDeepDives" should cover 1-2 of the most important programs with 3-5 specs each and 3-5 features each, "curriculumIntro", "careerPathwayIntro", "certificatesBadgesIntro" and "competitionsExhibitions" should each be one short paragraph (2-4 sentences), "benefits" should have 5-6 items, "processSteps" should have 4-5 items, "faq" should have 5-6 items:
 ${JSON.stringify(PROPOSAL_DRAFT_SHAPE, null, 2)}
 `;
 

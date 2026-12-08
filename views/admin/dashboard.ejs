@@ -911,6 +911,16 @@
       </div>
 
       <div style="margin-top:16px;">
+        <label><strong>Certificates &amp; Badges</strong> <span style="color:#888; font-weight:normal;">— optional, the certificate template design &amp; badge designs students can earn (never a specific student's real certificate/badge)</span></label>
+        <textarea id="proposalCertificatesBadgesIntro" placeholder="Why certificates and badges matter as a motivating marker of achievement (AI-drafted, editable)" style="width:100%; min-height:60px; margin-top:6px;"></textarea>
+        <p style="font-size:12px; color:#888; margin-top:8px;">Certificate template on file: <span id="proposalCertificateTemplatePreview">—</span></p>
+        <label style="font-size:12px; color:#888; display:block; margin-top:10px; margin-bottom:4px;">Badges to feature</label>
+        <select id="proposalBadgeImages" multiple style="display:none;"></select>
+        <div id="proposalBadgeImagesPreview" class="photo-picker-preview" style="margin-top:6px;"></div>
+        <button type="button" class="photo-picker-btn" onclick="openPhotoPicker('proposalBadgeImages', {multi:true, title:'Badges Students Can Earn'})">Choose badges</button>
+      </div>
+
+      <div style="margin-top:16px;">
         <label><strong>Competitions &amp; Exhibitions</strong> <span style="color:#888; font-weight:normal;">— optional (AI-drafted, editable; leave blank to omit this slide)</span></label>
         <textarea id="proposalCompetitionsExhibitions" placeholder="How students are prepared for showcases and competitions" style="width:100%; min-height:70px; margin-top:6px;"></textarea>
       </div>
@@ -964,15 +974,21 @@
 
       <hr style="margin:18px 0;">
 
-      <label><strong id="proposalPriceLabel">Investment</strong> <span style="color:#c0762a;">(always set this yourself — never AI-generated)</span></label>
-      <div class="filter-bar" style="flex-wrap:wrap; gap:10px; margin-top:8px;">
-        <input type="text" id="proposalPriceAmount" placeholder="Label, e.g. PER PUPIL" style="min-width:160px;">
-        <input type="text" id="proposalPriceValue" placeholder="Price, e.g. ₦8,000" style="min-width:140px;">
-        <input type="text" id="proposalPriceUnit" placeholder="Unit, e.g. per term" style="min-width:140px;">
-        <input type="text" id="proposalPriceNote2" placeholder="Small note under price, e.g. Materials included" style="min-width:220px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="proposalIncludePricing" checked onchange="toggleProposalPricingFields()">
+        <label for="proposalIncludePricing" style="margin:0;"><strong id="proposalPriceLabel">Investment</strong> <span style="color:#c0762a;">(always set this yourself — never AI-generated)</span></label>
       </div>
-      <textarea id="proposalPriceIncludes" placeholder="What's included — one item per line" style="width:100%; min-height:70px; margin-top:8px;"></textarea>
-      <textarea id="proposalPriceNote" placeholder="Note banner, e.g. custom pricing for whole-school partnerships..." style="width:100%; min-height:50px; margin-top:8px;"></textarea>
+      <p style="font-size:12px; color:#888; margin-top:2px;">Uncheck to leave pricing out of the proposal entirely — useful for a grant/partner conversation that isn't ready to talk numbers yet.</p>
+      <div id="proposalPricingFields">
+        <div class="filter-bar" style="flex-wrap:wrap; gap:10px; margin-top:8px;">
+          <input type="text" id="proposalPriceAmount" placeholder="Label, e.g. PER PUPIL" style="min-width:160px;">
+          <input type="text" id="proposalPriceValue" placeholder="Price, e.g. ₦8,000" style="min-width:140px;">
+          <input type="text" id="proposalPriceUnit" placeholder="Unit, e.g. per term" style="min-width:140px;">
+          <input type="text" id="proposalPriceNote2" placeholder="Small note under price, e.g. Materials included" style="min-width:220px;">
+        </div>
+        <textarea id="proposalPriceIncludes" placeholder="What's included — one item per line" style="width:100%; min-height:70px; margin-top:8px;"></textarea>
+        <textarea id="proposalPriceNote" placeholder="Note banner, e.g. custom pricing for whole-school partnerships..." style="width:100%; min-height:50px; margin-top:8px;"></textarea>
+      </div>
 
       <hr style="margin:18px 0;">
 
@@ -990,7 +1006,16 @@
         <p id="proposalTemplateDescription" style="font-size:12px; color:#888; margin-top:6px;"></p>
       </div>
 
-      <button class="jk-btn-dark" onclick="downloadProposal()" id="downloadProposalBtn" type="button">Download Proposal</button>
+      <div class="filter-bar" style="flex-wrap:wrap; gap:10px; margin-top:12px; align-items:center;">
+        <label style="font-size:13px;">Export format:
+          <select id="proposalExportFormat" class="jk-select">
+            <option value="pptx">PowerPoint (.pptx)</option>
+            <option value="pdf">PDF</option>
+          </select>
+        </label>
+        <button class="jk-btn-outline" onclick="previewProposalBeforeDownload()" id="previewProposalBtn" type="button">👁 Preview</button>
+        <button class="jk-btn-dark" onclick="downloadProposal()" id="downloadProposalBtn" type="button">Download Proposal</button>
+      </div>
       <p id="proposalDownloadStatus" style="margin-top:10px; color:#666;"></p>
 
       <hr style="margin:18px 0;">
@@ -1037,6 +1062,16 @@
     <div style="margin-top:18px; text-align:right;">
       <button type="button" onclick="closePhotoPickerModal()">Done</button>
     </div>
+  </div>
+</div>
+
+<div id="proposalPreviewModal" class="modal">
+  <div class="modal-content" style="max-width:1100px; width:92vw;">
+    <span class="close" onclick="closeProposalPreviewModal()">&times;</span>
+    <h3>Proposal Preview</h3>
+    <p style="color:#888; font-size:13px; margin-top:-10px;">An accurate mock-up of the content, photos and template colors below — this is exactly what the PDF export will look like. The .pptx export uses a different rendering engine, so it carries the same content and order but isn't pixel-identical to this preview.</p>
+    <p id="proposalPreviewModalStatus" style="color:#666; font-size:13px;"></p>
+    <iframe id="proposalPreviewFrame" style="width:100%; height:70vh; border:1px solid #eee; border-radius:8px; margin-top:10px; background:#fff;"></iframe>
   </div>
 </div>
 
@@ -2071,11 +2106,18 @@
           const res = await fetch("/admin/pitch-decks/proposal/curriculum-assets");
           const data = await res.json();
           curriculumAssetsCache = data.success
-            ? { courses: data.courses, careerPathways: data.careerPathways, partnerSchools: data.partnerSchools }
-            : { courses: [], careerPathways: [], partnerSchools: [] };
+            ? {
+                courses: data.courses,
+                careerPathways: data.careerPathways,
+                partnerSchools: data.partnerSchools,
+                badgeModules: data.badgeModules || [],
+                suggestedCourseIds: data.suggestedCourseIds || [],
+                suggestedPathwayIds: data.suggestedPathwayIds || [],
+              }
+            : { courses: [], careerPathways: [], partnerSchools: [], badgeModules: [], suggestedCourseIds: [], suggestedPathwayIds: [] };
         } catch (err) {
           console.error("Failed to load curriculum assets:", err);
-          curriculumAssetsCache = { courses: [], careerPathways: [], partnerSchools: [] };
+          curriculumAssetsCache = { courses: [], careerPathways: [], partnerSchools: [], badgeModules: [], suggestedCourseIds: [], suggestedPathwayIds: [] };
         }
         return curriculumAssetsCache;
       }
@@ -2247,7 +2289,11 @@
       // services/pitchDeckGeneratorService.js's suggestProposalImages)
       // pre-checked so the admin sees them and can uncheck any that don't
       // fit, rather than starting from an empty picker every time.
-      function populateMultiImageSelect(selectId, images, selectedUrls) {
+      // selectedIds: optional — pre-selects by the item's own database id
+      // (img.id) instead of/alongside its thumbnail URL, for items where
+      // the URL alone isn't a reliable unique key (e.g. several courses
+      // with no thumbnail would all share the same empty-string value).
+      function populateMultiImageSelect(selectId, images, selectedUrls, selectedIds) {
         const select = document.getElementById(selectId);
         select.innerHTML = "";
         images.forEach((img) => {
@@ -2256,7 +2302,10 @@
           opt.innerText = imageOptionLabel(img);
           opt.dataset.title = img.title || "";
           opt.dataset.description = img.description || "";
-          if (selectedUrls && selectedUrls.includes(opt.value)) opt.selected = true;
+          if (img.id != null) opt.dataset.id = String(img.id);
+          if ((selectedUrls && selectedUrls.includes(opt.value)) || (selectedIds && img.id != null && selectedIds.includes(img.id))) {
+            opt.selected = true;
+          }
           select.appendChild(opt);
         });
         renderPhotoPreview(selectId);
@@ -2266,7 +2315,7 @@
       // Career pathways carry more metadata than a plain photo/course, so
       // they get their own populate function (still reusing the same tile
       // picker/preview machinery via dataset fields).
-      function populatePathwaySelect(selectId, pathways) {
+      function populatePathwaySelect(selectId, pathways, selectedIds) {
         const select = document.getElementById(selectId);
         select.innerHTML = "";
         pathways.forEach((p) => {
@@ -2278,6 +2327,7 @@
           opt.dataset.targetAudience = p.target_audience || "";
           opt.dataset.durationEstimate = p.duration_estimate || "";
           opt.dataset.expectedOutcomes = p.expected_outcomes || "";
+          if (selectedIds && selectedIds.includes(p.id)) opt.selected = true;
           select.appendChild(opt);
         });
         renderPhotoPreview(selectId);
@@ -2344,6 +2394,14 @@
         return Array.from(select.selectedOptions).map((opt) => ({
           name: opt.dataset.title || "",
           logoUrl: opt.value || null,
+        }));
+      }
+
+      function getSelectedBadgeImages(selectId) {
+        const select = document.getElementById(selectId);
+        return Array.from(select.selectedOptions).map((opt) => ({
+          label: opt.dataset.title || "",
+          url: opt.value || null,
         }));
       }
 
@@ -2426,6 +2484,15 @@
           document.getElementById("proposalCareerPathwayIntro").value = (data.content.careerPathways || {}).intro || "";
           document.getElementById("proposalCompetitionsExhibitions").value = data.content.competitionsExhibitions || "";
 
+          const certBadges = data.content.certificatesBadges || {};
+          document.getElementById("proposalCertificatesBadgesIntro").value = certBadges.intro || "";
+          document.getElementById("proposalCertificateTemplatePreview").innerHTML = certBadges.certificateImageUrl
+            ? `<a href="${certBadges.certificateImageUrl}" target="_blank">View template ↗</a>`
+            : "None on file yet.";
+
+          document.getElementById("proposalIncludePricing").checked = true;
+          toggleProposalPricingFields();
+
           populateTemplateSelect(data.templateOptions || [], data.content.template);
 
           const galleryImages = await loadGalleryImagesIfNeeded();
@@ -2444,9 +2511,15 @@
           );
           populateMultiImageSelect(
             "proposalCurriculumCourses",
-            curriculumAssets.courses.map((c) => ({ image_url: c.thumbnail_url, title: c.title, category: c.level, description: c.description }))
+            curriculumAssets.courses.map((c) => ({ image_url: c.thumbnail_url, title: c.title, category: c.level, description: c.description, id: c.id })),
+            [],
+            curriculumAssets.suggestedCourseIds || []
           );
-          populatePathwaySelect("proposalCareerPathways", curriculumAssets.careerPathways);
+          populatePathwaySelect("proposalCareerPathways", curriculumAssets.careerPathways, curriculumAssets.suggestedPathwayIds || []);
+          populateMultiImageSelect(
+            "proposalBadgeImages",
+            curriculumAssets.badgeModules.map((b) => ({ image_url: b.badge_image, title: b.title }))
+          );
 
           document.getElementById("proposalEditArea").style.display = "block";
           status.innerText = "Draft ready — review and edit below, then download when you're happy with it.";
@@ -2464,6 +2537,11 @@
         }
       }
 
+      function toggleProposalPricingFields() {
+        const include = document.getElementById("proposalIncludePricing").checked;
+        document.getElementById("proposalPricingFields").style.display = include ? "block" : "none";
+      }
+
       // Shared by downloadProposal() and sendProposalToLeads() so the
       // emailed deck is always built from exactly the same reviewed/edited
       // content as a manual download — never a second, divergent copy.
@@ -2475,10 +2553,22 @@
           return null;
         }
 
-        const priceValue = document.getElementById("proposalPriceValue").value.trim();
-        if (!priceValue) {
-          if (statusEl) statusEl.innerText = "Please set a price first — pricing is never auto-generated.";
-          return null;
+        const includePricing = document.getElementById("proposalIncludePricing").checked;
+        let pricing = null;
+        if (includePricing) {
+          const priceValue = document.getElementById("proposalPriceValue").value.trim();
+          if (!priceValue) {
+            if (statusEl) statusEl.innerText = 'Please set a price first — pricing is never auto-generated. Or uncheck "Include pricing" to leave it out.';
+            return null;
+          }
+          pricing = {
+            amount: document.getElementById("proposalPriceAmount").value.trim(),
+            price: priceValue,
+            unit: document.getElementById("proposalPriceUnit").value.trim(),
+            note2: document.getElementById("proposalPriceNote2").value.trim(),
+            includes: document.getElementById("proposalPriceIncludes").value.split("\n").map((s) => s.trim()).filter(Boolean),
+            note: document.getElementById("proposalPriceNote").value.trim(),
+          };
         }
 
         return {
@@ -2490,13 +2580,11 @@
           benefits: parsePipeList(document.getElementById("proposalBenefits").value, ["title", "description"]),
           processSteps: parsePipeList(document.getElementById("proposalProcessSteps").value, ["title", "description"]),
           faq: parsePipeList(document.getElementById("proposalFaq").value, ["question", "answer"]),
-          pricing: {
-            amount: document.getElementById("proposalPriceAmount").value.trim(),
-            price: priceValue,
-            unit: document.getElementById("proposalPriceUnit").value.trim(),
-            note2: document.getElementById("proposalPriceNote2").value.trim(),
-            includes: document.getElementById("proposalPriceIncludes").value.split("\n").map((s) => s.trim()).filter(Boolean),
-            note: document.getElementById("proposalPriceNote").value.trim(),
+          pricing,
+          certificatesBadges: {
+            ...(proposalPreviewContent.certificatesBadges || {}),
+            intro: document.getElementById("proposalCertificatesBadgesIntro").value.trim(),
+            badgeImages: getSelectedBadgeImages("proposalBadgeImages"),
           },
           contacts: parsePipeList(document.getElementById("proposalContacts").value, ["label", "value"]),
           connectPreamble: document.getElementById("proposalConnectPreamble").value.trim(),
@@ -2530,6 +2618,8 @@
         const content = buildProposalContentFromForm(status);
         if (!content) return;
 
+        const format = document.getElementById("proposalExportFormat").value;
+
         btn.disabled = true;
         status.innerText = "Building the final deck...";
 
@@ -2537,7 +2627,7 @@
           const res = await fetch("/admin/pitch-decks/proposal/download", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content }),
+            body: JSON.stringify({ content, format }),
           });
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));
@@ -2548,7 +2638,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = `partnership-proposal-${content.audience || "schools"}-${(content.recipientName || "draft").replace(/[^\w-]+/g, "_")}.pptx`;
+          a.download = `partnership-proposal-${content.audience || "schools"}-${(content.recipientName || "draft").replace(/[^\w-]+/g, "_")}.${format === "pdf" ? "pdf" : "pptx"}`;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -2561,6 +2651,38 @@
         } finally {
           btn.disabled = false;
         }
+      }
+
+      async function previewProposalBeforeDownload() {
+        const modalStatus = document.getElementById("proposalPreviewModalStatus");
+        const content = buildProposalContentFromForm(document.getElementById("proposalDownloadStatus"));
+        if (!content) return;
+
+        document.getElementById("proposalPreviewModal").style.display = "block";
+        document.getElementById("proposalPreviewFrame").srcdoc = "";
+        modalStatus.innerText = "Rendering preview...";
+
+        try {
+          const res = await fetch("/admin/pitch-decks/proposal/preview-html", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content }),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            modalStatus.innerText = "Failed to render preview: " + (data.message || "Unknown error");
+            return;
+          }
+          document.getElementById("proposalPreviewFrame").srcdoc = data.html;
+          modalStatus.innerText = "";
+        } catch (err) {
+          console.error(err);
+          modalStatus.innerText = "Error rendering preview. Check console.";
+        }
+      }
+
+      function closeProposalPreviewModal() {
+        document.getElementById("proposalPreviewModal").style.display = "none";
       }
 
       // --- Send proposal to school leads (controllers/schoolLeadsController.js) ---
@@ -2629,6 +2751,8 @@
           return;
         }
 
+        const format = document.getElementById("proposalExportFormat").value;
+
         btn.disabled = true;
         status.innerText = `Building the deck and sending to ${leadIds.length} lead(s)...`;
 
@@ -2636,7 +2760,7 @@
           const res = await fetch("/admin/school-leads/send-proposal", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ leadIds, content, subject, message }),
+            body: JSON.stringify({ leadIds, content, subject, message, format }),
           });
           const data = await res.json();
           if (!data.success) {

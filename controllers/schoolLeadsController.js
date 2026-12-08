@@ -10,7 +10,7 @@
 const fs = require("fs");
 const csvParser = require("csv-parser");
 const pool = require("../models/db");
-const { buildProposalDeckFromContent } = require("../services/pitchDeckGeneratorService");
+const { buildProposalDeckFromContent, buildProposalPdfFromContent } = require("../services/pitchDeckGeneratorService");
 const sendEmailWithAttachment = require("../utils/sendEmailWithAttachment");
 
 function isAdminSession(req) {
@@ -196,7 +196,7 @@ exports.sendProposalToLeads = async (req, res) => {
     return res.status(403).json({ success: false, message: "Admin access required" });
   }
 
-  const { leadIds, content, subject, message } = req.body;
+  const { leadIds, content, subject, message, format } = req.body;
   if (!Array.isArray(leadIds) || !leadIds.length) {
     return res.status(400).json({ success: false, message: "No leads selected" });
   }
@@ -208,7 +208,10 @@ exports.sendProposalToLeads = async (req, res) => {
   }
 
   try {
-    const deck = await buildProposalDeckFromContent(content, { triggeredByUserId: req.session.user.id });
+    const deck =
+      String(format || "pptx").toLowerCase() === "pdf"
+        ? await buildProposalPdfFromContent(content, { triggeredByUserId: req.session.user.id })
+        : await buildProposalDeckFromContent(content, { triggeredByUserId: req.session.user.id });
 
     const leadsResult = await pool.query(
       "SELECT id, school_name, email FROM school_leads WHERE id = ANY($1::int[])",

@@ -17,7 +17,9 @@ const grantsDeckTemplate = require("./pitchDecks/grantsDeckTemplate");
 const investorsDeckTemplate = require("./pitchDecks/investorsDeckTemplate");
 const partnersDeckTemplate = require("./pitchDecks/partnersDeckTemplate");
 const proposalDeckTemplate = require("./pitchDecks/proposalDeckTemplate");
+const proposalHtmlRenderer = require("./pitchDecks/proposalHtmlRenderer");
 const deckTheme = require("./pitchDecks/deckTheme");
+const generatePdf = require("../utils/generatePdf");
 
 const TEMPLATES = {
   schools: schoolsDeckTemplate,
@@ -108,6 +110,16 @@ async function getProposalPlatformData() {
     `),
   ]);
 
+  // "Top courses" = highest real enrollment (learning.courses is already
+  // sorted by enrollments DESC — see analyticsAggregationService.js's
+  // getLearningAnalytics), the same definition the main analytics
+  // dashboard already uses for its own "top courses" card. Named here so
+  // the AI can reference them by name instead of guessing which courses
+  // matter most.
+  const topCourses = (learning.courses || [])
+    .slice(0, 5)
+    .map((c) => c.title);
+
   return {
     totalUsers: overview.totalUsers,
     totalSchools: schools.totalSchools,
@@ -118,6 +130,7 @@ async function getProposalPlatformData() {
     avgQuizScore: overview.avgQuizScore,
     courseCatalog: courses.rows,
     careerPathwayCatalog: careerPathways.rows,
+    topCourses,
   };
 }
 
@@ -126,7 +139,7 @@ async function getProposalPlatformData() {
 // which stays lean since that one gets dumped straight into the AI
 // prompt and extra fields there would just be wasted tokens.
 async function getCurriculumPickerAssets() {
-  const [courses, pathways, schools] = await Promise.all([
+  const [courses, pathways, schools, badgeModules, learning] = await Promise.all([
     pool.query(`
       SELECT id, title, description, thumbnail_url, level, career_pathway_id
       FROM courses
@@ -147,12 +160,38 @@ async function getCurriculumPickerAssets() {
       WHERE logo_url IS NOT NULL AND logo_url <> '' AND logo_url NOT LIKE '%default-school%'
       ORDER BY name
     `),
+    // Real badge DESIGNS (per-module artwork), not any specific student's
+    // earned badge — showing a platform-wide badge actually earns no
+    // student's personal data a place in a sales deck.
+    pool.query(`
+      SELECT id, title, badge_image
+      FROM modules
+      WHERE badge_image IS NOT NULL AND badge_image <> ''
+      ORDER BY id
+      LIMIT 12
+    `),
+    analyticsAggregationService.getLearningAnalytics(null),
   ]);
+
+  // Pre-selection hints for the admin UI — same "top by real enrollment"
+  // definition as getProposalPlatformData()'s topCourses, plus whichever
+  // career pathways those top courses actually belong to (never an
+  // arbitrary/unrelated pathway).
+  const suggestedCourseIds = (learning.courses || [])
+    .slice(0, 5)
+    .map((c) => c.id);
+  const topCourseRows = courses.rows.filter((c) => suggestedCourseIds.includes(c.id));
+  const suggestedPathwayIds = [
+    ...new Set(topCourseRows.map((c) => c.career_pathway_id).filter(Boolean)),
+  ];
 
   return {
     courses: courses.rows,
     careerPathways: pathways.rows,
     partnerSchools: schools.rows,
+    badgeModules: badgeModules.rows,
+    suggestedCourseIds,
+    suggestedPathwayIds,
   };
 }
 
@@ -329,6 +368,14 @@ async function generateProposalPreview({ audience = "schools", recipientName, fo
     curriculum: { intro: draft.curriculumIntro || "", courses: [], layout: "threePerSlide" },
     careerPathways: { intro: draft.careerPathwayIntro || "", pathways: [] },
     partnerSchoolLogos: [],
+    certificatesBadges: {
+      intro: draft.certificatesBadgesIntro || "",
+      certificateImageUrl: companyInfo.certificate_background_url || null,
+      badgeImages: [],
+      statLine: platformData.certificatesIssued
+        ? `${platformData.certificatesIssued} certificate${platformData.certificatesIssued === 1 ? "" : "s"} issued so far`
+        : "",
+    },
     competitionsExhibitions: draft.competitionsExhibitions || "",
     benefits: draft.benefits || [],
     processSteps: draft.processSteps || [],
@@ -371,10 +418,43 @@ async function buildProposalDeckFromContent(content, { triggeredByUserId } = {})
   }
 }
 
+// Used both for the admin's on-screen "Preview" (shown directly in an
+// iframe — see routes/adminRoutes.js's proposal/preview-html endpoint) and
+// as the exact source rendered to PDF below, so the preview is never a
+// lie about what the PDF will look like. Never used for the .pptx export
+// (that stays pptxgenjs via proposalDeckTemplate.js, a different rendering
+// engine — same content/order, not pixel-identical to the HTML/PDF).
+async function buildProposalHtmlPreview(content, companyInfo) {
+  return proposalHtmlRenderer.buildHtml(content, companyInfo);
+}
+
+async function buildProposalPdfFromContent(content, { triggeredByUserId } = {}) {
+  const audience = VALID_PROPOSAL_AUDIENCES.includes(content.audience) ? content.audience : "schools";
+
+  try {
+    const companyInfo = await getCompanyInfo();
+    const html = await buildProposalHtmlPreview(content, companyInfo);
+    const buffer = await generatePdf(html);
+
+    await logPitchDeckGeneration({ audience: `proposal-${audience}`, triggeredByUserId, status: "success" });
+
+    return {
+      buffer,
+      filename: `partnership-proposal-${audience}-${(content.recipientName || "draft").replace(/[^\w-]+/g, "_")}.pdf`,
+      mimeType: "application/pdf",
+    };
+  } catch (err) {
+    await logPitchDeckGeneration({ audience: `proposal-${audience}`, triggeredByUserId, status: "error", errorMessage: err.message });
+    throw err;
+  }
+}
+
 module.exports = {
   generatePitchDeck,
   generateProposalPreview,
   buildProposalDeckFromContent,
+  buildProposalHtmlPreview,
+  buildProposalPdfFromContent,
   getGalleryImages,
   getCurriculumPickerAssets,
 };

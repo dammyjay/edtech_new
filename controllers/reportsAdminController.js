@@ -11,9 +11,12 @@ const {
   generatePitchDeck,
   generateProposalPreview,
   buildProposalDeckFromContent,
+  buildProposalHtmlPreview,
+  buildProposalPdfFromContent,
   getGalleryImages,
   getCurriculumPickerAssets,
 } = require("../services/pitchDeckGeneratorService");
+const { getCompanyInfo } = require("../utils/companyInfo");
 const { TEMPLATE_OPTIONS } = require("../services/pitchDecks/deckTheme");
 const sendEmailWithAttachment = require("../utils/sendEmailWithAttachment");
 const { sendEmailWithAttachments } = sendEmailWithAttachment;
@@ -147,6 +150,26 @@ exports.previewProposal = async (req, res) => {
   }
 };
 
+exports.previewProposalHtml = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const content = req.body.content;
+    if (!content || typeof content !== "object") {
+      return res.status(400).json({ success: false, message: "Missing proposal content" });
+    }
+
+    const companyInfo = await getCompanyInfo();
+    const html = await buildProposalHtmlPreview(content, companyInfo);
+    res.json({ success: true, html });
+  } catch (err) {
+    console.error("previewProposalHtml error:", err);
+    res.status(500).json({ success: false, message: "Failed to render proposal preview" });
+  }
+};
+
 exports.downloadProposal = async (req, res) => {
   if (!isAdminSession(req)) {
     return res.status(403).json({ success: false, message: "Admin access required" });
@@ -158,7 +181,11 @@ exports.downloadProposal = async (req, res) => {
       return res.status(400).json({ success: false, message: "Missing proposal content" });
     }
 
-    const deck = await buildProposalDeckFromContent(content, { triggeredByUserId: req.session.user.id });
+    const format = String(req.body.format || "pptx").toLowerCase();
+    const deck =
+      format === "pdf"
+        ? await buildProposalPdfFromContent(content, { triggeredByUserId: req.session.user.id })
+        : await buildProposalDeckFromContent(content, { triggeredByUserId: req.session.user.id });
     res.setHeader("Content-Type", deck.mimeType);
     res.setHeader("Content-Disposition", `attachment; filename=${deck.filename}`);
     res.send(deck.buffer);
