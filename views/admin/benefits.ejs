@@ -13,7 +13,7 @@
       <h2>Create Benefit</h2>
       <form method="POST" action="/admin/benefits" enctype="multipart/form-data">
         <input type="text" name="title" class="jk-select" style="width:100%;" placeholder="Benefit Title" required />
-        <textarea name="description" placeholder="Benefit Description" required></textarea>
+        <textarea name="description" id="createBenefitDescription" placeholder="Benefit Description" required></textarea>
         <input type="file" name="icon" />
         <button type="submit" class="jk-btn-dark" style="margin-top:10px;">Save</button>
       </form>
@@ -28,7 +28,7 @@
           <img src="<%= benefit.icon || '/images/default-user.png' %>" alt="Icon" style="width:40px; height:40px; border-radius:8px; object-fit:cover; background:#FAF8F2;" />
           <h4 style="margin:0;"><%= benefit.title %></h4>
         </div>
-        <p class="card-body"><%= benefit.description %></p>
+        <div class="card-body"><%- benefit.description %></div>
 
         <div class="article-buttons">
           <button class="btn-edit" onclick="openEditModal('<%= benefit.id %>')">Edit</button>
@@ -46,7 +46,7 @@
         <h2>Edit Benefit</h2>
         <form method="POST" action="/admin/benefits/edit/<%= benefit.id %>" enctype="multipart/form-data">
           <input type="text" name="title" class="jk-select" style="width:100%;" value="<%= benefit.title %>" required />
-          <textarea name="description" required><%= benefit.description %></textarea>
+          <textarea name="description" id="editBenefitDescription-<%= benefit.id %>" required><%= benefit.description %></textarea>
           <% if (benefit.icon) { %>
           <img src="<%= benefit.icon %>" width="40" style="margin-bottom: 10px; border-radius:8px;" />
           <% } %>
@@ -98,3 +98,10 @@
         }
     };
   </script>
+
+<script>
+  CKEDITOR.replace("createBenefitDescription");
+  <% benefits.forEach(function(benefit) { %>
+    CKEDITOR.replace("editBenefitDescription-<%= benefit.id %>");
+  <% }) %>
+</script>

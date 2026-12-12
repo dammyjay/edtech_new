@@ -32,7 +32,7 @@
       <section class="hero-section" style="background-image: url('<%= info.hero_image_url %>');">
         <div class="hero-overlay">
           <h1>Welcome to <%= (info?.company_name || 'JKT Hub').trim() %></h1>
-          <p><%= info?.vision || 'Empowering lives through the gospel of Christ.' %></p>
+          <div class="hero-vision-text"><%- info?.vision || 'Empowering lives through the gospel of Christ.' %></div>
           
           <div class="cta-actions" style="display: flex; justify-content: center; gap: 10px;">
             <button onclick="window.location.href='/courses'" class="btn-sec">Know more about us</button>
@@ -134,7 +134,7 @@
             </div>
             <div class="card_thumbnail_horizontal-details">
               <h4><%= benefit.title %></h4>
-              <p><%= benefit.description %></p>
+              <div><%- benefit.description %></div>
             </div>
           </div>
         <% }) %>

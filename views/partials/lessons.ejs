@@ -192,7 +192,7 @@
         <h3 id="qmFormTitle" class="qm-form-title">Add a Question</h3>
 
         <label>Question</label>
-        <textarea name="question" rows="2" required></textarea>
+        <textarea name="question" id="qmQuestionInput" rows="2" required></textarea>
 
         <label>Question Image (optional)</label>
         <div class="qm-image-slot" id="qmQuestionImageSlot" tabindex="0" onclick="triggerImageSlotFile(this)">
@@ -452,10 +452,18 @@ document.querySelectorAll('.ai-generate-form').forEach(form => {
     const data = await res.json();
     if (data.preview) {
       previewData = data.preview;
+
+      // Rebuilding this innerHTML on a second AI-preview run would orphan
+      // any CKEditor instances from the previous run (their textareas are
+      // gone the instant innerHTML is reassigned) — destroy them all first.
+      Object.keys(CKEDITOR.instances)
+        .filter((id) => id.startsWith('aiq-question-') || id.startsWith('aiq-expl-'))
+        .forEach((id) => CKEDITOR.instances[id].destroy(true));
+
       previewBox.innerHTML = previewData.map((q, i) => `
         <div class="quiz-edit-block">
           <label><strong>Q${i+1}:</strong></label>
-          <textarea class="quiz-question-input">${q.question}</textarea><br>
+          <textarea class="quiz-question-input" id="aiq-question-${i}">${q.question}</textarea><br>
 
           <label>Type:</label>
           <select class="quiz-type-input">
@@ -471,10 +479,16 @@ document.querySelectorAll('.ai-generate-form').forEach(form => {
           <input type="text" class="quiz-answer-input" value="${q.correct_option || ""}"><br>
 
           <label>Explanation:</label>
-          <textarea class="quiz-expl-input">${q.explanation || ""}</textarea><br>
+          <textarea class="quiz-expl-input" id="aiq-expl-${i}">${q.explanation || ""}</textarea><br>
           <hr>
         </div>
       `).join("");
+
+      previewData.forEach((q, i) => {
+        CKEDITOR.replace(`aiq-question-${i}`, { height: 60 });
+        CKEDITOR.replace(`aiq-expl-${i}`, { height: 60 });
+      });
+
       modal.classList.remove('hidden');
     } else {
       showAlert(data.error || "Failed to generate quiz.");
@@ -489,13 +503,19 @@ document.querySelectorAll('.ai-generate-form').forEach(form => {
   }
 
   const blocks = document.querySelectorAll('.quiz-edit-block');
-  const editedQuestions = Array.from(blocks).map(block => {
-    const question = block.querySelector('.quiz-question-input').value;
+  const editedQuestions = Array.from(blocks).map((block, i) => {
+    const questionInput = document.getElementById(`aiq-question-${i}`);
+    const explInput = document.getElementById(`aiq-expl-${i}`);
+    const question = CKEDITOR.instances[`aiq-question-${i}`]
+      ? CKEDITOR.instances[`aiq-question-${i}`].getData()
+      : (questionInput ? questionInput.value : "");
     const question_type = block.querySelector('.quiz-type-input').value;
     const optionsText = block.querySelector('.quiz-options-input')?.value || "";
     const options = optionsText.split("\n").filter(x => x.trim() !== "");
     const correct_option = block.querySelector('.quiz-answer-input').value;
-    const explanation = block.querySelector('.quiz-expl-input').value;
+    const explanation = CKEDITOR.instances[`aiq-expl-${i}`]
+      ? CKEDITOR.instances[`aiq-expl-${i}`].getData()
+      : (explInput ? explInput.value : "");
 
     return { question, question_type, options, correct_option, explanation };
   });
@@ -546,6 +566,10 @@ let selectedQuestionIds = new Set();
 
 function openQuizModal(lessonId) {
   currentLessonId = lessonId;
+
+  if (!CKEDITOR.instances['qmQuestionInput']) {
+    CKEDITOR.replace('qmQuestionInput', { height: 60 });
+  }
 
   fetch(`/admin/lesson/${lessonId}/quiz`, { method: 'POST' })
     .then(res => res.json())
@@ -776,7 +800,7 @@ function renderQuestions(questions) {
           <span class="qm-qnum">Q${i + 1}</span>
           <span class="qm-type-badge">${QUESTION_TYPE_LABELS[q.question_type] || q.question_type || ""}</span>
         </div>
-        <p class="qm-question-text">${escapeHtml(q.question)}</p>
+        <div class="qm-question-text">${q.question}</div>
         ${q.question_image_url ? `<img class="qm-thumb" src="${escapeHtml(q.question_image_url)}" alt="">` : ''}
         ${q.options && q.options.length ? `
           <div class="qm-options-preview">
@@ -863,7 +887,11 @@ function editQuestion(q) {
   isEditing = true;
   editingQuestionId = q.id;
 
-  document.querySelector('#quizForm textarea[name="question"]').value = q.question;
+  if (CKEDITOR.instances['qmQuestionInput']) {
+    CKEDITOR.instances['qmQuestionInput'].setData(q.question || '');
+  } else {
+    document.querySelector('#quizForm textarea[name="question"]').value = q.question;
+  }
   document.querySelector('#quizForm select[name="question_type"]').value = q.question_type;
   document.querySelector('#quizForm input[name="correct_option"]').value = q.correct_option;
   setImageSlotPreview(document.getElementById('qmQuestionImageSlot'), q.question_image_url || null);
@@ -890,6 +918,11 @@ function resetQuizForm() {
   isEditing = false;
   editingQuestionId = null;
   document.getElementById('quizForm').reset();
+  // form.reset() doesn't touch CKEditor's own iframe content, only the
+  // underlying (now-hidden) textarea.
+  if (CKEDITOR.instances['qmQuestionInput']) {
+    CKEDITOR.instances['qmQuestionInput'].setData('');
+  }
   // toggleOptions() below rebuilds #options_container's image slots from
   // scratch, but the question image slot is static markup — .reset()
   // clears its hidden input's value natively, but not the <img>/preview
@@ -946,6 +979,9 @@ function toggleOptions() {
 document.getElementById('quizForm').addEventListener('submit', function(e) {
   e.preventDefault();
 
+  if (CKEDITOR.instances['qmQuestionInput']) {
+    CKEDITOR.instances['qmQuestionInput'].updateElement();
+  }
   const formData = new FormData(this);
   const url = isEditing
     ? `/admin/quiz-question/${editingQuestionId}/edit`
@@ -1164,8 +1200,18 @@ function openLabModal(lessonId) {
       document.getElementById('lab_type').value = lab?.lab_type || 'web';
       document.getElementById('lab_title').value = lab?.title || '';
       document.getElementById('lab_description').value = lab?.description || '';
-      document.getElementById('lab_instructions').value = lab?.instructions || '';
       document.getElementById('lab_points').value = lab?.points ?? 10;
+
+      // This one modal is reused for every lesson (re-populated on each
+      // open, not recreated), so the CKEditor instance is created once
+      // and just re-filled with setData() on every later open.
+      if (!CKEDITOR.instances['lab_instructions']) {
+        CKEDITOR.replace('lab_instructions');
+      }
+      setTimeout(() => {
+        CKEDITOR.instances['lab_instructions'].setData(lab?.instructions || '');
+      }, 200);
+
       document.getElementById('labModal').style.display = 'block';
     })
     .catch(err => console.error('openLabModal error:', err));
@@ -1179,6 +1225,9 @@ document.getElementById('labForm').addEventListener('submit', function (e) {
   e.preventDefault();
   if (!currentLabLessonId) return;
 
+  if (CKEDITOR.instances['lab_instructions']) {
+    CKEDITOR.instances['lab_instructions'].updateElement();
+  }
   const formData = new FormData(e.target);
 
   fetch(`/admin/lesson/${currentLabLessonId}/lab`, {

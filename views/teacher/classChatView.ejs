@@ -135,11 +135,27 @@
   <% if (!announcements.length) { %>
     <p class="tc-announcement-empty">No announcements yet — post one to pin it here for the whole class.</p>
   <% } %>
+  <%
+    // Lightweight WhatsApp-style formatting — announcements are stored as
+    // plain text always, formatted only here at display time. Escape
+    // first so this can never become an HTML-injection path: the only
+    // tags it can ever produce are the literal <b>/<i>/<s>/<br> below,
+    // never anything from the original text.
+    function fmtAnnouncementMessage(str) {
+      const esc = String(str || "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      return esc
+        .replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<b>$1</b>")
+        .replace(/_([^\s_](?:[^_]*[^\s_])?)_/g, "<i>$1</i>")
+        .replace(/~([^\s~](?:[^~]*[^\s~])?)~/g, "<s>$1</s>")
+        .replace(/\n/g, "<br>");
+    }
+  %>
   <% announcements.forEach(a => { %>
     <div class="tc-announcement-card">
       <button class="tc-announcement-del" onclick="deleteAnnouncement(<%= a.id %>)" title="Delete">🗑</button>
       <h4><span class="pin-icon"><i class="fa-solid fa-thumbtack"></i></span><%= a.title %></h4>
-      <p><%= a.message %></p>
+      <p><%- fmtAnnouncementMessage(a.message) %></p>
       <small><%= new Date(a.created_at).toLocaleString() %></small>
     </div>
   <% }) %>
@@ -244,7 +260,7 @@
         <div class="tc-chat-col">
           ${grouped ? '' : `<div class="tc-chat-name">${escapeHtml(msg.fullname)} <span class="tc-chat-role">${msg.role}</span></div>`}
           <div class="tc-chat-bubble">
-            ${escapeHtml(msg.message)}${delBtn}
+            ${formatChatText(msg.message)}${delBtn}
             <small class="tc-chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>
           </div>
         </div>
@@ -258,6 +274,19 @@
     const div = document.createElement('div');
     div.textContent = str;
     return div.innerHTML;
+  }
+
+  // Lightweight WhatsApp-style formatting — stored as plain text always,
+  // formatted only at display time. Escape first so this can never
+  // become an HTML-injection path: the only tags it can ever produce
+  // are the literal <b>/<i>/<s>/<br> below, never anything from the
+  // original text.
+  function formatChatText(str) {
+    let s = escapeHtml(str);
+    s = s.replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<b>$1</b>");
+    s = s.replace(/_([^\s_](?:[^_]*[^\s_])?)_/g, "<i>$1</i>");
+    s = s.replace(/~([^\s~](?:[^~]*[^\s~])?)~/g, "<s>$1</s>");
+    return s.replace(/\n/g, "<br>");
   }
 
   // loadMessages() fires from three places that can overlap (the initial

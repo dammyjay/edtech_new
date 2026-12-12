@@ -115,6 +115,22 @@
 </div>
 
 <div class="jk-section-head"><h3>✉️ Recent Messages (<%= (receivedMessages || []).length %>)</h3></div>
+<%
+  // Lightweight WhatsApp-style formatting — messages are stored as plain
+  // text always, formatted only here at display time. Escape first so
+  // this can never become an HTML-injection path: the only tags it can
+  // ever produce are the literal <b>/<i>/<s>/<br> below, never anything
+  // from the original text.
+  function fmtReceivedMessage(str) {
+    const esc = String(str || "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return esc
+      .replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<b>$1</b>")
+      .replace(/_([^\s_](?:[^_]*[^\s_])?)_/g, "<i>$1</i>")
+      .replace(/~([^\s~](?:[^~]*[^\s~])?)~/g, "<s>$1</s>")
+      .replace(/\n/g, "<br>");
+  }
+%>
 <% if (receivedMessages && receivedMessages.length > 0) { %>
   <div class="jk-table-wrap">
     <table class="jk-table sortable-table">
@@ -132,7 +148,7 @@
             <td><%= msg.sender_name %></td>
             <td><%= msg.sender_email %></td>
             <td>
-              <%= msg.message %><br>
+              <%- fmtReceivedMessage(msg.message) %><br>
               <button class="btn-blue" style="margin-top:4px; padding:4px 10px; font-size:12px;"
                 onclick="openReplyBox(<%= msg.sender_id %>, '<%= msg.sender_name.replace(/'/g, "\\'") %>')">💬 Reply</button>
             </td>

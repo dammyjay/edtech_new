@@ -177,7 +177,7 @@
                 <div class="pr-card-price-big">₦<%= Number(plan.price_amount).toLocaleString() %><%= plan.price_usd ? ' / $' + Number(plan.price_usd).toLocaleString() : '' %></div>
                 <div class="pr-card-price-unit"><%= plan.billing_cycle ? 'per ' + plan.billing_cycle : 'one-time' %></div>
                 <% if (plan.schedule_text) { %><div class="pr-card-schedule">🗓️ <%= plan.schedule_text %></div><% } %>
-                <% if (plan.description) { %><p class="pr-card-desc"><%= plan.description %></p><% } %>
+                <% if (plan.description) { %><div class="pr-card-desc"><%- plan.description %></div><% } %>
                 <% const features = Array.isArray(plan.features) ? plan.features : []; %>
                 <% if (features.length) { %>
                   <ul class="pr-card-features">
@@ -206,7 +206,7 @@
                 <h3 class="pr-card-name"><%= plan.name %></h3>
                 <div class="pr-card-price-big">₦<%= Number(plan.price_amount).toLocaleString() %></div>
                 <div class="pr-card-price-unit">per student / term</div>
-                <% if (plan.description) { %><p class="pr-card-desc"><%= plan.description %></p><% } %>
+                <% if (plan.description) { %><div class="pr-card-desc"><%- plan.description %></div><% } %>
                 <% const sFeatures = Array.isArray(plan.features) ? plan.features : []; %>
                 <% if (sFeatures.length) { %>
                   <ul class="pr-card-features">

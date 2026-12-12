@@ -22,7 +22,7 @@
           <option value="annual" <%= plan.billing_cycle === 'annual' ? 'selected' : '' %>>Annual</option>
         </select>
       <% } %>
-      <textarea name="description"><%= plan.description || '' %></textarea>
+      <textarea name="description" id="editPlanDescription-<%= plan.id %>"><%= plan.description || '' %></textarea>
       <textarea name="features"><%= (Array.isArray(plan.features) ? plan.features : []).join('\n') %></textarea>
       <input type="number" name="sort_order" value="<%= plan.sort_order %>" />
       <label style="display:flex; align-items:center; gap:6px; margin-top:8px;">

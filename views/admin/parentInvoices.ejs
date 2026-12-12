@@ -249,7 +249,7 @@
       <input type="number" name="grace_days" class="jk-select" style="width:100%;" value="5" min="0">
 
       <label>Notes</label>
-      <textarea name="notes" rows="4" class="jk-select" style="width:100%;"></textarea>
+      <textarea name="notes" id="invoiceNotesField" rows="4" class="jk-select" style="width:100%;"></textarea>
 
       <button type="submit" class="jk-btn-dark" style="align-self:flex-start;">Create Invoice</button>
 
@@ -287,7 +287,7 @@
       <input type="date" name="payment_date" class="jk-select" style="width:100%;" value="<%= new Date().toISOString().split('T')[0] %>" required>
 
       <label>Payment Note</label>
-      <textarea name="payment_note" rows="3" class="jk-select" style="width:100%;"></textarea>
+      <textarea name="payment_note" id="paymentNoteField" rows="3" class="jk-select" style="width:100%;"></textarea>
 
       <button type="submit" class="jk-btn-dark" style="align-self:flex-start;">Save Payment</button>
 
@@ -403,6 +403,13 @@ window.onclick=function(e){
 
     document.getElementById("invoiceId").value = invoiceId;
 
+    // These are native form POSTs (not fetch), so CKEditor's own
+    // submit-time sync (it auto-binds to the enclosing <form>) handles
+    // getting the WYSIWYG content back into this hidden textarea — no
+    // extra getData()/updateElement() call needed here.
+    if (!CKEDITOR.instances["paymentNoteField"]) CKEDITOR.replace("paymentNoteField", { height: 100, versionCheck: false });
+    else CKEDITOR.instances["paymentNoteField"].setData("");
+
     document.getElementById("paymentModal").style.display = "flex";
 
 }
@@ -495,6 +502,9 @@ window.onclick=function(e){
 <script>
 
 function openCreateInvoiceModal(){
+
+    if (!CKEDITOR.instances["invoiceNotesField"]) CKEDITOR.replace("invoiceNotesField", { height: 100, versionCheck: false });
+    else CKEDITOR.instances["invoiceNotesField"].setData("");
 
     document.getElementById("createInvoiceModal").style.display="flex";
 

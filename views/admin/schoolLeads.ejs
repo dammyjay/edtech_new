@@ -26,7 +26,7 @@
         <label>Phone <span class="label-hint">(optional)</span>:</label>
         <input type="text" name="phone" />
         <label>Notes <span class="label-hint">(optional)</span>:</label>
-        <textarea name="notes" style="width:100%; min-height:60px;"></textarea>
+        <textarea name="notes" id="leadNotesField" style="width:100%; min-height:60px;"></textarea>
         <button type="submit" class="jk-btn-dark" style="margin-top:10px;">➕ Add</button>
       </form>
     </div>
@@ -108,6 +108,15 @@
 
 <script>
   function openModal(id) {
+    // addLeadModal's "notes" field is this page's one static instance (no
+    // per-row duplicates), and its form is a plain native POST (full page
+    // reload on submit, not fetch), so a single unconditional init here —
+    // with CKEditor's own built-in submit-time sync — is enough; there's
+    // no stale-content-on-reopen case to guard against since a submit
+    // reloads the whole page anyway.
+    if (id === "addLeadModal" && !CKEDITOR.instances["leadNotesField"]) {
+      CKEDITOR.replace("leadNotesField", { height: 100, versionCheck: false });
+    }
     document.getElementById(id).style.display = "block";
   }
   function closeModal(id) {

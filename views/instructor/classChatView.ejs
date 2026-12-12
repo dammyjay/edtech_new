@@ -88,6 +88,19 @@
         return div.innerHTML;
     }
 
+    // Lightweight WhatsApp-style formatting — stored as plain text always,
+    // formatted only at display time. Escape first so this can never
+    // become an HTML-injection path: the only tags it can ever produce
+    // are the literal <b>/<i>/<s>/<br> below, never anything from the
+    // original text.
+    function formatChatText(str) {
+        let s = escapeHtml(str);
+        s = s.replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<b>$1</b>");
+        s = s.replace(/_([^\s_](?:[^_]*[^\s_])?)_/g, "<i>$1</i>");
+        s = s.replace(/~([^\s~](?:[^~]*[^\s~])?)~/g, "<s>$1</s>");
+        return s.replace(/\n/g, "<br>");
+    }
+
     function renderMessages(messages) {
         if (!messages.length) {
             chatContainer.innerHTML = '<p style="text-align:center; color:#999;">No messages yet — start the conversation 👋</p>';
@@ -107,7 +120,7 @@
                             <span class="chat-role role-${msg.role}">${msg.role}</span>
                         </div>
                         <div class="chat-bubble msg-${msg.role}">
-                            ${escapeHtml(msg.message)}
+                            ${formatChatText(msg.message)}
                             <br>
                             <small class="chat-time">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>
                             ${msg.role !== 'instructor' || isSelf ? `<button class="btn-nobg" onclick="deleteMessage(${msg.id})" style="margin-left:8px;">🗑</button>` : ''}

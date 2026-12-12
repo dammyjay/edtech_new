@@ -44,7 +44,7 @@
         <div class="plan-card-price-big">₦<%= Number(plan.price_amount).toLocaleString() %><%= plan.price_usd ? ' / $' + Number(plan.price_usd).toLocaleString() : '' %></div>
         <div class="plan-card-price-unit"><%= plan.billing_cycle ? 'per ' + plan.billing_cycle : 'one-time' %></div>
         <% if (plan.schedule_text) { %><div class="plan-card-schedule">🗓️ <%= plan.schedule_text %></div><% } %>
-        <% if (plan.description) { %><p class="plan-card-desc"><%= plan.description %></p><% } %>
+        <% if (plan.description) { %><div class="plan-card-desc"><%- plan.description %></div><% } %>
         <% const features = Array.isArray(plan.features) ? plan.features : []; %>
         <% if (features.length) { %>
           <ul class="plan-card-features">
@@ -80,7 +80,7 @@
         <h4 class="plan-card-name"><%= plan.name %></h4>
         <div class="plan-card-price-big">₦<%= Number(plan.price_amount).toLocaleString() %></div>
         <div class="plan-card-price-unit">per student / term</div>
-        <% if (plan.description) { %><p class="plan-card-desc"><%= plan.description %></p><% } %>
+        <% if (plan.description) { %><div class="plan-card-desc"><%- plan.description %></div><% } %>
         <% const sFeatures = Array.isArray(plan.features) ? plan.features : []; %>
         <% if (sFeatures.length) { %>
           <ul class="plan-card-features">
@@ -119,7 +119,7 @@
         <h4 class="plan-card-name"><%= plan.name %></h4>
         <div class="plan-card-price-big">₦<%= Number(plan.price_amount).toLocaleString() %></div>
         <div class="plan-card-price-unit">per term (flat)</div>
-        <% if (plan.description) { %><p class="plan-card-desc"><%= plan.description %></p><% } %>
+        <% if (plan.description) { %><div class="plan-card-desc"><%- plan.description %></div><% } %>
         <% const aFeatures = Array.isArray(plan.features) ? plan.features : []; %>
         <% if (aFeatures.length) { %>
           <ul class="plan-card-features">
@@ -158,7 +158,7 @@
         <option value="monthly">Monthly</option>
         <option value="annual">Annual</option>
       </select>
-      <textarea name="description" placeholder="Short description"></textarea>
+      <textarea name="description" id="createInstructorLedDescription" placeholder="Short description"></textarea>
       <textarea name="features" placeholder="One feature per line"></textarea>
       <input type="number" name="sort_order" placeholder="Sort order (lower shows first)" value="0" />
       <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px;">
@@ -177,7 +177,7 @@
       <input type="hidden" name="segment" value="school">
       <input type="text" name="name" placeholder="Plan name (e.g. Standard)" required />
       <input type="number" name="price_amount" placeholder="Price per student per term (₦)" min="0" required />
-      <textarea name="description" placeholder="Short description"></textarea>
+      <textarea name="description" id="createSchoolDescription" placeholder="Short description"></textarea>
       <textarea name="features" placeholder="One feature per line"></textarea>
       <input type="number" name="sort_order" placeholder="Sort order (lower shows first)" value="0" />
       <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px;">
@@ -197,7 +197,7 @@
       <input type="hidden" name="is_addon" value="on">
       <input type="text" name="name" placeholder="Add-on name (e.g. Internet Support)" required />
       <input type="number" name="price_amount" placeholder="Flat price per term (₦)" min="0" required />
-      <textarea name="description" placeholder="Short description"></textarea>
+      <textarea name="description" id="createAddonDescription" placeholder="Short description"></textarea>
       <textarea name="features" placeholder="One feature per line"></textarea>
       <input type="number" name="sort_order" placeholder="Sort order (lower shows first)" value="0" />
       <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px;">
@@ -347,4 +347,19 @@
       event.target.style.display = "none";
     }
   });
+</script>
+
+<script>
+  CKEDITOR.replace("createInstructorLedDescription");
+  CKEDITOR.replace("createSchoolDescription");
+  CKEDITOR.replace("createAddonDescription");
+  <% instructorLedPlans.forEach(function(plan) { %>
+    CKEDITOR.replace("editPlanDescription-<%= plan.id %>");
+  <% }) %>
+  <% schoolBasePlans.forEach(function(plan) { %>
+    CKEDITOR.replace("editPlanDescription-<%= plan.id %>");
+  <% }) %>
+  <% schoolAddonPlans.forEach(function(plan) { %>
+    CKEDITOR.replace("editPlanDescription-<%= plan.id %>");
+  <% }) %>
 </script>

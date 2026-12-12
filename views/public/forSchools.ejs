@@ -264,7 +264,7 @@
                 <h3 class="fs-card-name"><%= plan.name %></h3>
                 <div class="fs-card-price-big">₦<%= Number(plan.price_amount).toLocaleString() %></div>
                 <div class="fs-card-price-unit">per student / term</div>
-                <% if (plan.description) { %><p class="fs-card-desc"><%= plan.description %></p><% } %>
+                <% if (plan.description) { %><div class="fs-card-desc"><%- plan.description %></div><% } %>
                 <% const features = Array.isArray(plan.features) ? plan.features : []; %>
                 <% if (features.length) { %>
                   <ul class="fs-card-features">
@@ -299,7 +299,7 @@
               <div class="fs-extra-card">
                 <span class="fs-extra-icon"><%= extraIcon(addon.name) %></span>
                 <h4><%= addon.name %></h4>
-                <% if (addon.description) { %><p><%= addon.description %></p><% } %>
+                <% if (addon.description) { %><div><%- addon.description %></div><% } %>
                 <% const extraFeatures = Array.isArray(addon.features) ? addon.features : []; %>
                 <% if (extraFeatures.length) { %>
                   <ul>

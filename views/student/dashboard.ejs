@@ -1466,7 +1466,23 @@
               <div class="pf-timeline-meta">
                 <%= e.entry_type %><%= e.entry_year ? ' · ' + e.entry_year : '' %><%= e.organization ? ' · ' + e.organization : '' %>
               </div>
-              <% if (e.description) { %><div class="pf-timeline-desc"><%= e.description %></div><% } %>
+              <%
+                // Lightweight WhatsApp-style formatting — stored as plain
+                // text always, formatted only here at display time.
+                // Escape first so this can never become an HTML-injection
+                // path: the only tags it can ever produce are the literal
+                // <b>/<i>/<s>/<br> below, never anything from the text.
+                function fmtPortfolioDesc(str) {
+                  const esc = String(str || "")
+                    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+                  return esc
+                    .replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<b>$1</b>")
+                    .replace(/_([^\s_](?:[^_]*[^\s_])?)_/g, "<i>$1</i>")
+                    .replace(/~([^\s~](?:[^~]*[^\s~])?)~/g, "<s>$1</s>")
+                    .replace(/\n/g, "<br>");
+                }
+              %>
+              <% if (e.description) { %><div class="pf-timeline-desc"><%- fmtPortfolioDesc(e.description) %></div><% } %>
               <% if (e.link_url) { %><a href="<%= e.link_url %>" target="_blank" style="font-size:11.5px;">🔗 Link</a><% } %>
             </div>
           <% }) %>
@@ -1545,7 +1561,7 @@
       </div>
 
       <textarea id="classMessage"
-        placeholder="Message the class..."
+        placeholder="Message the class... (*bold*, _italic_, ~strikethrough~)"
         style="width:80%;margin-top:10px;">
       </textarea>
 
@@ -2688,7 +2704,7 @@ async function loadPrivateMessages(teacherId){
         <div>
 
           <div class="chat-name">
-            ${msg.fullname}
+            ${escapeHtmlEp(msg.fullname)}
 
             <span class="chat-role role-${msg.role}">
               ${msg.role}
@@ -2696,7 +2712,7 @@ async function loadPrivateMessages(teacherId){
           </div>
 
           <div class="chat-bubble msg-${msg.role}">
-            ${msg.message}
+            ${formatChatText(msg.message)}
 
             <br>
 
@@ -2792,7 +2808,7 @@ async function loadClassMessages(){
 
           <div class="chat-name">
 
-            ${msg.fullname}
+            ${escapeHtmlEp(msg.fullname)}
 
             <span class="chat-role role-${msg.role}">
               ${msg.role}
@@ -2802,7 +2818,7 @@ async function loadClassMessages(){
 
           <div class="chat-bubble msg-${msg.role}">
 
-            ${msg.message}
+            ${formatChatText(msg.message)}
 
             <br>
 
@@ -3002,7 +3018,7 @@ if(classroomId){
         review.forEach((q) => {
           html += `
             <div class="quiz-review-card ${q.isCorrect ? 'quiz-review-correct' : 'quiz-review-wrong'}">
-              <p class="quiz-review-question">${escapeHtml(q.question)}</p>
+              <div class="quiz-review-question">${q.question}</div>
               <p><strong>Your answer:</strong> ${escapeHtml(q.yourAnswer || "No answer")}</p>
               ${!q.isCorrect ? `<p><strong>Correct answer:</strong> ${escapeHtml(q.correctAnswer)}</p>` : ""}
               <p class="quiz-review-status">${q.isCorrect ? "✅ Correct!" : "❌ Not quite"}</p>
@@ -3125,7 +3141,7 @@ if(classroomId){
 
           ${opts.qa ? `
             <div class="bb-qa-card ${opts.qa.isCorrect ? "bb-qa-correct" : "bb-qa-wrong"}">
-              <p class="bb-qa-question">${escapeHtml(opts.qa.question)}</p>
+              <div class="bb-qa-question">${opts.qa.question}</div>
               <p class="bb-qa-line bb-qa-your-answer ${opts.qa.isCorrect ? "bb-qa-is-right" : "bb-qa-is-wrong"}">Your answer: <strong>${escapeHtml(opts.qa.yourAnswer || "(no answer)")}</strong></p>
               ${!opts.qa.isCorrect ? `<p class="bb-qa-line bb-qa-correct-answer">Correct answer: <strong>${escapeHtml(opts.qa.correctAnswer || "")}</strong></p>` : ""}
             </div>
@@ -6077,7 +6093,7 @@ async function loadMyReviews() {
     container.innerHTML = data.reviews.map(r => `
       <div style="margin-bottom:12px; padding:14px; border:1px solid #eee; border-radius:10px;">
         <p style="margin:0 0 4px;">${"⭐".repeat(r.rating)} <strong>${escapeHtml(r.project_name || r.lab_type)}</strong></p>
-        ${r.comment ? `<p style="margin:0 0 4px; color:#444;">"${escapeHtml(r.comment)}"</p>` : ""}
+        ${r.comment ? `<p style="margin:0 0 4px; color:#444;">"${formatChatText(r.comment)}"</p>` : ""}
         <p style="margin:0; color:#888; font-size:12px;">— ${escapeHtml(r.reviewer_name)}</p>
       </div>
     `).join("");

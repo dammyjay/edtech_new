@@ -20,10 +20,10 @@
       <% } %><br /><br />
 
       <label>Vision:</label><br />
-      <textarea name="vision"><%= info?.vision || '' %></textarea><br /><br />
+      <textarea name="vision" id="visionContent"><%= info?.vision || '' %></textarea><br /><br />
 
       <label>Mission:</label><br />
-      <textarea name="mission"><%= info?.mission || '' %></textarea><br /><br />
+      <textarea name="mission" id="missionContent"><%= info?.mission || '' %></textarea><br /><br />
 
       <label>History:</label><br />
       <textarea name="history" id="historyContent"><%= info?.history || '' %></textarea
@@ -142,6 +142,8 @@
 
 <script>
   CKEDITOR.replace("historyContent");
+  CKEDITOR.replace("visionContent");
+  CKEDITOR.replace("missionContent");
 
   document.getElementById("addCertTemplateForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();

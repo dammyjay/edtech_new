@@ -281,6 +281,16 @@ function downloadAdminFinalReportPdf() {
 // "Send flow" decision in instructorController.js's generateFinalReportEmailDraft/
 // sendFinalReportEmail: a preview step, not a one-click blind send, since
 // this reaches a real school inbox).
+// Same CKEditor-ready-wait shape ensureAdminFinalReportEditors' fields use
+// below — `bodyHtml` is sent to a real school inbox as actual HTML (see
+// controllers/instructorController.js's sendFinalReportEmail), so editing
+// it in a plain textarea meant looking at raw `<p>` tags instead of
+// formatted text.
+function ensureEmailFinalReportEditor() {
+  if (CKEDITOR.instances.emailFinalReportBodyField) return CKEDITOR.instances.emailFinalReportBodyField;
+  return CKEDITOR.replace("emailFinalReportBodyField", { height: 200, versionCheck: false });
+}
+
 async function openEmailFinalReportModal() {
   const { classroomId, termId } = currentAdminFinalReportScope();
   if (!classroomId || !termId) return;
@@ -302,7 +312,12 @@ async function openEmailFinalReportModal() {
     document.getElementById("emailFinalReportRecipients").textContent =
       data.recipients.map((r) => `${r.fullname} <${r.email}>`).join(", ");
     document.getElementById("emailFinalReportSubject").value = data.subject;
-    document.getElementById("emailFinalReportBodyField").value = data.bodyHtml;
+
+    const editor = ensureEmailFinalReportEditor();
+    const ready = editor.status === "ready" ? Promise.resolve() : new Promise((r) => editor.once("instanceReady", r));
+    await ready;
+    editor.setData(data.bodyHtml || "");
+
     document.getElementById("emailFinalReportLoading").style.display = "none";
     document.getElementById("emailFinalReportForm").style.display = "";
   } catch (err) {
@@ -315,7 +330,9 @@ async function openEmailFinalReportModal() {
 async function sendFinalReportEmailConfirmed() {
   const { classroomId, termId } = currentAdminFinalReportScope();
   const subject = document.getElementById("emailFinalReportSubject").value;
-  const bodyHtml = document.getElementById("emailFinalReportBodyField").value;
+  const editor = ensureEmailFinalReportEditor();
+  editor.updateElement();
+  const bodyHtml = editor.getData();
   const btn = document.getElementById("emailFinalReportSendBtn");
   const originalHtml = btn.innerHTML;
   btn.disabled = true;
