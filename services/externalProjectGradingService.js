@@ -31,16 +31,20 @@ const AdmZip = require("adm-zip");
 // verified working end to end (real PDF round-trip, real submission
 // grading) before this ever shipped.
 const { PDFParse } = require("pdf-parse");
+const ExcelJS = require("exceljs");
 const { askTutor } = require("../utils/ai");
 
 const MAX_CONTENT_CHARS = 20000; // per attachment, before it goes into the AI prompt
 const MAX_ZIP_KEY_FILES = 6;
 const MAX_FETCH_BYTES = 30 * 1024 * 1024;
+const MAX_EXCEL_ROWS_PER_SHEET = 200; // keeps a large workbook from blowing past MAX_CONTENT_CHARS on its own
 
 const TEXT_EXTENSIONS = new Set([
   "py", "js", "jsx", "ts", "tsx", "md", "txt", "json", "html", "css", "scss",
   "yml", "yaml", "java", "c", "cpp", "h", "cs", "go", "rb", "php", "sql", "sh",
+  "csv", // plain delimited text — already readable as-is, no parsing needed
 ]);
+const EXCEL_EXTENSIONS = new Set(["xlsx", "xlsm"]); // OOXML only — exceljs can't read the legacy binary .xls format
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
 const KEY_ZIP_FILENAMES = new Set([
   "readme.md", "readme.txt", "readme",
@@ -100,6 +104,40 @@ async function readPdfBuffer(buffer) {
   return truncate(result.text);
 }
 
+// Renders every worksheet as a plain-text grid (tab-separated, like a
+// student would see in the formula bar vs. the cell) so the AI can check
+// actual values/formulas rather than just knowing a spreadsheet exists —
+// exactly what this grader's existing "unrecognized type" fallback could
+// never tell it. `cell.value` is read over `cell.text` so a formula cell
+// reports both its formula and its computed result, not just the display
+// string.
+async function readExcelBuffer(buffer) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+
+  let content = "";
+  workbook.eachSheet((sheet) => {
+    content += `\n--- Sheet: ${sheet.name} (${sheet.rowCount} rows x ${sheet.columnCount} cols) ---\n`;
+    let rowsWritten = 0;
+    sheet.eachRow((row) => {
+      if (rowsWritten >= MAX_EXCEL_ROWS_PER_SHEET) return;
+      const cells = row.values.slice(1).map((v) => {
+        if (v == null) return "";
+        if (typeof v === "object" && v.formula) return `${v.result ?? ""} (=${v.formula})`;
+        if (typeof v === "object" && v.text) return v.text;
+        if (typeof v === "object" && v.richText) return v.richText.map((t) => t.text).join("");
+        return String(v);
+      });
+      content += cells.join("\t") + "\n";
+      rowsWritten++;
+    });
+    if (sheet.rowCount > MAX_EXCEL_ROWS_PER_SHEET) {
+      content += `...[${sheet.rowCount - MAX_EXCEL_ROWS_PER_SHEET} more rows truncated]\n`;
+    }
+  });
+  return truncate(content || "(empty workbook)");
+}
+
 // A single uploaded "file" deliverable — text/code read directly, zip
 // extracted, PDF text-extracted, image/unrecognized noted (not silently
 // ignored, unlike the existing assignment grader's file_url).
@@ -109,7 +147,11 @@ async function readFileDeliverable(url) {
     const buffer = await fetchBuffer(url);
     if (ext === "zip") return { content: readZipBuffer(buffer) };
     if (ext === "pdf") return { content: await readPdfBuffer(buffer) };
+    if (EXCEL_EXTENSIONS.has(ext)) return { content: await readExcelBuffer(buffer) };
     if (TEXT_EXTENSIONS.has(ext)) return { content: truncate(buffer.toString("utf8")) };
+    if (ext === "xls") {
+      return { content: null, note: "An Excel file in the older .xls format was attached — only the newer .xlsx format can be read by this grader. Ask the student to re-save it as .xlsx." };
+    }
     if (IMAGE_EXTENSIONS.has(ext)) {
       return { content: null, note: "An image was attached — its visual content is not analyzed by this grader (text-only)." };
     }

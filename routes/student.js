@@ -4,7 +4,7 @@ const pool = require("../models/db");
 const multer = require("multer");
 // const upload = multer({ dest: 'uploads/' }); // temp local storage
 // const upload = require("../middlewares/upload");
-const { upload, lessonUpload } = require("../middlewares/upload");
+const { upload, lessonUpload, externalProjectSubmissionUpload } = require("../middlewares/upload");
 const activityLoggerMiddleware = require("../middlewares/activityMiddleware");
 const studentController = require("../controllers/studentController");
 const externalProjectController = require("../controllers/externalProjectController");
@@ -344,7 +344,7 @@ router.get(
 // instead of an HTML page since this route is fetch()-driven, not a native
 // form submit.
 function safeExternalProjectUpload(req, res, next) {
-  upload.any()(req, res, (err) => {
+  externalProjectSubmissionUpload.any()(req, res, (err) => {
     if (!err) return next();
     console.error("External project upload error:", err);
     const isTooLarge = err.code === "LIMIT_FILE_SIZE" || /file size too large/i.test(err.message || "");

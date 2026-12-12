@@ -175,10 +175,54 @@ function lessonSlideUpload(req, res, next) {
 }
 
 /* ============================
+   📎 External Project Submission Upload Storage
+   Handles: student deliverable files for external_projects tasks
+   (controllers/externalProjectController.js submitExternalProject) — any
+   file type (code, zip, pdf, Office docs, spreadsheets, images), later
+   read back by services/externalProjectGradingService.js's by-extension
+   dispatch. generalStorage above strips the extension from the public_id
+   and sets no `format`, which Cloudinary needs to keep the delivered URL's
+   extension for non-image/video ("raw") resources — confirmed live: an
+   uploaded .xlsx came back as a URL ending in just "...Shipment_Register_
+   Cleaned", no extension at all, which silently defeated the grader's
+   by-extension file-type detection (logged "unrecognized type (.unknown)")
+   and also meant "view" in the browser had no extension to go on. Mirrors
+   lessonStorage's existing, working fix for the same Cloudinary behavior,
+   but for an open set of file types rather than one fixed allowlist.
+============================ */
+const externalProjectSubmissionStorage = new CloudinaryStorage({
+  cloudinary,
+  params: async (req, file) => {
+    const isImageOrVideo = /^(image|video)\//.test(file.mimetype || "");
+    const ext = file.originalname.includes(".")
+      ? file.originalname.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "")
+      : "";
+    const baseName = file.originalname.replace(/\.[^/.]+$/, "");
+    const publicId = `${Date.now()}-${sanitizeForPublicId(baseName)}`;
+
+    if (isImageOrVideo) {
+      return { folder: "external-project-submissions", resource_type: "auto", public_id: publicId };
+    }
+    return {
+      folder: "external-project-submissions",
+      resource_type: "raw",
+      format: ext || undefined,
+      public_id: publicId,
+    };
+  },
+});
+
+const externalProjectSubmissionUpload = multer({
+  storage: externalProjectSubmissionStorage,
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
+
+/* ============================
    ✅ Export both
 ============================ */
 module.exports = {
   upload,         // for general uploads (thumbnails, curriculums, logos)
   lessonUpload,   // for lesson files
   lessonSlideUpload, // safe wrapper for lesson create/edit routes
+  externalProjectSubmissionUpload, // for student external-project submission files
 };
