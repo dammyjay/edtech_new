@@ -853,6 +853,13 @@
     <button class="jk-btn-dark" onclick="generateProposalPreview()" id="generateProposalPreviewBtn" style="margin-top:10px;" type="button">Generate Preview</button>
     <p id="proposalPreviewStatus" style="margin-top:10px; color:#6E6350;"></p>
 
+    <div style="margin-top:18px; border-top:1px solid #eee; padding-top:14px;">
+      <label><strong>Recent Proposals</strong> <span style="color:#888; font-weight:normal;">— come back to a draft you already generated/edited and liked, without regenerating it</span></label>
+      <div id="proposalDraftsList" style="margin-top:8px;">
+        <p style="color:#888; font-size:13px;">Loading...</p>
+      </div>
+    </div>
+
     <div id="proposalEditArea" style="display:none; margin-top:20px; border-top:1px solid #eee; padding-top:20px;">
 
       <label><strong>Tagline</strong></label>
@@ -1050,6 +1057,7 @@
         </label>
         <button class="jk-btn-outline" onclick="previewProposalBeforeDownload()" id="previewProposalBtn" type="button">👁 Preview</button>
         <button class="jk-btn-dark" onclick="downloadProposal()" id="downloadProposalBtn" type="button">Download Proposal</button>
+        <button class="jk-btn-outline" onclick="saveProposalDraftManually()" id="saveProposalDraftBtn" type="button">💾 Save to Recent Proposals</button>
       </div>
       <p id="proposalDownloadStatus" style="margin-top:10px; color:#666;"></p>
 
@@ -2122,6 +2130,13 @@
       let galleryImagesCache = null;
       let curriculumAssetsCache = null;
       let testimonialAssetsCache = null;
+      // The saved proposal_drafts row this edit session is tied to, if any
+      // — null for a freshly-AI-generated draft not yet saved/downloaded/
+      // sent. Set on "Load"/"Duplicate" from Recent Proposals, and on the
+      // first auto-save triggered by Download/Send (see
+      // autoSaveProposalDraft) so later saves in the same session update
+      // that same row instead of piling up duplicates.
+      let currentProposalDraftId = null;
 
       async function loadGalleryImagesIfNeeded() {
         if (galleryImagesCache) return galleryImagesCache;
@@ -2378,7 +2393,11 @@
       // (img.id) instead of/alongside its thumbnail URL, for items where
       // the URL alone isn't a reliable unique key (e.g. several courses
       // with no thumbnail would all share the same empty-string value).
-      function populateMultiImageSelect(selectId, images, selectedUrls, selectedIds) {
+      // selectedTitles: optional — pre-selects by title instead; used when
+      // reloading a SAVED proposal draft, since the saved content only ever
+      // kept each selected course/pathway/logo/badge's title (see
+      // getSelectedCourses etc.), never its database id.
+      function populateMultiImageSelect(selectId, images, selectedUrls, selectedIds, selectedTitles) {
         const select = document.getElementById(selectId);
         select.innerHTML = "";
         images.forEach((img) => {
@@ -2388,7 +2407,11 @@
           opt.dataset.title = img.title || "";
           opt.dataset.description = img.description || "";
           if (img.id != null) opt.dataset.id = String(img.id);
-          if ((selectedUrls && selectedUrls.includes(opt.value)) || (selectedIds && img.id != null && selectedIds.includes(img.id))) {
+          if (
+            (selectedUrls && selectedUrls.includes(opt.value)) ||
+            (selectedIds && img.id != null && selectedIds.includes(img.id)) ||
+            (selectedTitles && selectedTitles.includes(img.title || ""))
+          ) {
             opt.selected = true;
           }
           select.appendChild(opt);
@@ -2400,7 +2423,7 @@
       // Career pathways carry more metadata than a plain photo/course, so
       // they get their own populate function (still reusing the same tile
       // picker/preview machinery via dataset fields).
-      function populatePathwaySelect(selectId, pathways, selectedIds) {
+      function populatePathwaySelect(selectId, pathways, selectedIds, selectedTitles) {
         const select = document.getElementById(selectId);
         select.innerHTML = "";
         pathways.forEach((p) => {
@@ -2412,7 +2435,9 @@
           opt.dataset.targetAudience = p.target_audience || "";
           opt.dataset.durationEstimate = p.duration_estimate || "";
           opt.dataset.expectedOutcomes = p.expected_outcomes || "";
-          if (selectedIds && selectedIds.includes(p.id)) opt.selected = true;
+          if ((selectedIds && selectedIds.includes(p.id)) || (selectedTitles && selectedTitles.includes(p.title || ""))) {
+            opt.selected = true;
+          }
           select.appendChild(opt);
         });
         renderPhotoPreview(selectId);
@@ -2443,6 +2468,7 @@
       document.addEventListener("DOMContentLoaded", () => {
         const el = document.getElementById("proposalTemplate");
         if (el) el.addEventListener("change", updateProposalTemplateDescription);
+        if (document.getElementById("proposalDraftsList")) loadRecentProposalDrafts();
       });
 
       function getSelectedPhotosWithCaptions(selectId) {
@@ -2617,95 +2643,134 @@
             return;
           }
 
-          proposalPreviewContent = data.content;
-
-          document.getElementById("proposalTagline").value = data.content.tagline || "";
-          document.getElementById("proposalAboutUs").value = data.content.aboutUs || "";
-          document.getElementById("proposalTrackRecordQuote").value = data.content.trackRecordQuote || "";
-          document.getElementById("proposalStatsPreview").innerText =
-            (data.content.trackRecordStats || []).map((s) => `${s.value} ${s.label}`).join("  •  ");
-          document.getElementById("proposalPrograms").value = formatPipeList(data.content.programs, ["title", "description"]);
-          document.getElementById("proposalBenefits").value = formatPipeList(data.content.benefits, ["title", "description"]);
-          document.getElementById("proposalProcessSteps").value = formatPipeList(data.content.processSteps, ["title", "description"]);
-          document.getElementById("proposalFaq").value = formatPipeList(data.content.faq, ["question", "answer"]);
-
-          document.getElementById("proposalPriceLabel").innerText = data.content.investmentTitle || "Investment";
-          document.getElementById("proposalPriceAmount").value = data.content.pricing.amount || "";
-          document.getElementById("proposalPriceValue").value = "";
-          document.getElementById("proposalPriceUnit").value = data.content.pricing.unit || "";
-          document.getElementById("proposalPriceNote2").value = "";
-          document.getElementById("proposalPriceIncludes").value = "";
-          document.getElementById("proposalPriceNote").value = "";
-          document.getElementById("proposalContacts").value = formatPipeList(data.content.contacts, ["label", "value"]);
-          document.getElementById("proposalConnectPreamble").value = "";
-
-          document.getElementById("proposalCurriculumIntro").value = (data.content.curriculum || {}).intro || "";
-          document.getElementById("proposalCurriculumLayout").value = (data.content.curriculum || {}).layout || "threePerSlide";
-          document.getElementById("proposalCareerPathwayIntro").value = (data.content.careerPathways || {}).intro || "";
-          document.getElementById("proposalCompetitionsExhibitions").value = (data.content.competitionsExhibitions || {}).text || "";
-          document.getElementById("proposalTestimonialsIntro").value = (data.content.testimonials || {}).intro || "";
-
-          proposalProgramImagesByTitle = {};
-          syncProgramImagePickers();
-          renderDeepDiveImagePickers(data.content.programDeepDives || []);
-
-          const certBadges = data.content.certificatesBadges || {};
-          document.getElementById("proposalCertificatesBadgesIntro").value = certBadges.intro || "";
-          document.getElementById("proposalCertificateTemplatePreview").innerHTML = certBadges.certificateImageUrl
-            ? `<a href="${certBadges.certificateImageUrl}" target="_blank">View template ↗</a>`
-            : "None on file yet.";
-
-          document.getElementById("proposalIncludePricing").checked = true;
-          toggleProposalPricingFields();
-
-          populateTemplateSelect(data.templateOptions || [], data.content.template);
-
-          const galleryImages = await loadGalleryImagesIfNeeded();
-          const images = data.content.images || {};
-          populateImageSelect("proposalImageAboutUs", galleryImages, images.aboutUs);
-          populateImageSelect("proposalImageTrackRecord", galleryImages, images.trackRecord);
-          populateImageSelect("proposalImageClosing", galleryImages, images.closingHighlight);
-          populateImageSelect("proposalCurriculumIntroPhoto", galleryImages, (data.content.curriculum || {}).introPhoto);
-          populateImageSelect("proposalCareerPathwaysIntroPhoto", galleryImages, (data.content.careerPathways || {}).introPhoto);
-          populateImageSelect("proposalCompetitionsPhoto", galleryImages, (data.content.competitionsExhibitions || {}).photo);
-          populateMultiImageSelect("proposalGalleryPhotos", galleryImages, images.suggestedGalleryUrls || []);
-          populateMultiImageSelect("proposalAppendixPhotos", galleryImages);
-          updateProposalImagePreviewLinks();
-
-          const curriculumAssets = await loadCurriculumAssetsIfNeeded();
-          populateMultiImageSelect(
-            "proposalPartnerLogos",
-            curriculumAssets.partnerSchools.map((s) => ({ image_url: s.logo_url, title: s.name }))
-          );
-          populateMultiImageSelect(
-            "proposalCurriculumCourses",
-            curriculumAssets.courses.map((c) => ({ image_url: c.thumbnail_url, title: c.title, category: c.level, description: c.description, id: c.id })),
-            [],
-            curriculumAssets.suggestedCourseIds || []
-          );
-          populatePathwaySelect("proposalCareerPathways", curriculumAssets.careerPathways, curriculumAssets.suggestedPathwayIds || []);
-          populateMultiImageSelect(
-            "proposalBadgeImages",
-            curriculumAssets.badgeModules.map((b) => ({ image_url: b.badge_image, title: b.title }))
-          );
-
-          const testimonialAssets = await loadTestimonialAssetsIfNeeded();
-          renderProposalTestimonialsPicker(testimonialAssets.items, new Set(testimonialAssets.suggestedKeys || []));
-
-          document.getElementById("proposalEditArea").style.display = "block";
+          currentProposalDraftId = null; // a fresh AI draft isn't a saved row yet
+          await populateProposalForm(data.content, data.templateOptions, { isFreshDraft: true });
           status.innerText = "Draft ready — review and edit below, then download when you're happy with it.";
-
-          const recipientForEmail = data.content.recipientName || "your school";
-          document.getElementById("proposalEmailSubject").value = `Partnership proposal for ${recipientForEmail} — ${data.content.companyName || ""}`.trim();
-          document.getElementById("proposalEmailMessage").value =
-            `Hi,\n\nPlease find attached a partnership proposal from ${data.content.companyName || "us"}. We'd love the chance to work with you — happy to answer any questions.\n\nBest regards.`;
-          loadProposalLeadsPicker();
         } catch (err) {
           console.error(err);
           status.innerText = "Error generating preview. Check console.";
         } finally {
           btn.disabled = false;
         }
+      }
+
+      // Fills every field in the proposal editor from a `content` object —
+      // shared by a fresh AI-generated draft (generateProposalPreview) and
+      // a saved draft being reopened (loadProposalDraftIntoForm). The two
+      // differ only in pricing/connect-preamble and which items in a
+      // multi-select get pre-checked: a fresh AI draft always leaves
+      // pricing blank (never AI-guessed) and pre-checks AI/analytics
+      // "suggested" picks; a saved draft restores exactly what the admin
+      // had actually entered/selected last time.
+      async function populateProposalForm(content, templateOptions, { isFreshDraft = false } = {}) {
+        proposalPreviewContent = content;
+
+        document.getElementById("proposalRecipient").value = content.recipientName || document.getElementById("proposalRecipient").value;
+        if (content.audience) document.getElementById("proposalAudience").value = content.audience;
+
+        document.getElementById("proposalTagline").value = content.tagline || "";
+        document.getElementById("proposalAboutUs").value = content.aboutUs || "";
+        document.getElementById("proposalTrackRecordQuote").value = content.trackRecordQuote || "";
+        document.getElementById("proposalStatsPreview").innerText =
+          (content.trackRecordStats || []).map((s) => `${s.value} ${s.label}`).join("  •  ");
+        document.getElementById("proposalPrograms").value = formatPipeList(content.programs, ["title", "description"]);
+        document.getElementById("proposalBenefits").value = formatPipeList(content.benefits, ["title", "description"]);
+        document.getElementById("proposalProcessSteps").value = formatPipeList(content.processSteps, ["title", "description"]);
+        document.getElementById("proposalFaq").value = formatPipeList(content.faq, ["question", "answer"]);
+
+        const pricing = content.pricing || {};
+        document.getElementById("proposalPriceLabel").innerText = content.investmentTitle || "Investment";
+        document.getElementById("proposalPriceAmount").value = pricing.amount || "";
+        document.getElementById("proposalPriceUnit").value = pricing.unit || "";
+        if (isFreshDraft) {
+          document.getElementById("proposalPriceValue").value = "";
+          document.getElementById("proposalPriceNote2").value = "";
+          document.getElementById("proposalPriceIncludes").value = "";
+          document.getElementById("proposalPriceNote").value = "";
+          document.getElementById("proposalConnectPreamble").value = "";
+        } else {
+          document.getElementById("proposalPriceValue").value = pricing.price || "";
+          document.getElementById("proposalPriceNote2").value = pricing.note2 || "";
+          document.getElementById("proposalPriceIncludes").value = (pricing.includes || []).join("\n");
+          document.getElementById("proposalPriceNote").value = pricing.note || "";
+          document.getElementById("proposalConnectPreamble").value = content.connectPreamble || "";
+        }
+        document.getElementById("proposalContacts").value = formatPipeList(content.contacts, ["label", "value"]);
+
+        document.getElementById("proposalCurriculumIntro").value = (content.curriculum || {}).intro || "";
+        document.getElementById("proposalCurriculumLayout").value = (content.curriculum || {}).layout || "threePerSlide";
+        document.getElementById("proposalCareerPathwayIntro").value = (content.careerPathways || {}).intro || "";
+        document.getElementById("proposalCompetitionsExhibitions").value = (content.competitionsExhibitions || {}).text || "";
+        document.getElementById("proposalTestimonialsIntro").value = (content.testimonials || {}).intro || "";
+
+        proposalProgramImagesByTitle = {};
+        (content.programs || []).forEach((p) => { if (p.imageUrl) proposalProgramImagesByTitle[p.title] = p.imageUrl; });
+        syncProgramImagePickers();
+        renderDeepDiveImagePickers(content.programDeepDives || []);
+
+        const certBadges = content.certificatesBadges || {};
+        document.getElementById("proposalCertificatesBadgesIntro").value = certBadges.intro || "";
+        document.getElementById("proposalCertificateTemplatePreview").innerHTML = certBadges.certificateImageUrl
+          ? `<a href="${certBadges.certificateImageUrl}" target="_blank">View template ↗</a>`
+          : "None on file yet.";
+
+        document.getElementById("proposalIncludePricing").checked = isFreshDraft ? true : !!content.pricing;
+        toggleProposalPricingFields();
+
+        populateTemplateSelect(templateOptions || [], content.template);
+
+        const galleryImages = await loadGalleryImagesIfNeeded();
+        const images = content.images || {};
+        populateImageSelect("proposalImageAboutUs", galleryImages, images.aboutUs);
+        populateImageSelect("proposalImageTrackRecord", galleryImages, images.trackRecord);
+        populateImageSelect("proposalImageClosing", galleryImages, images.closingHighlight);
+        populateImageSelect("proposalCurriculumIntroPhoto", galleryImages, (content.curriculum || {}).introPhoto);
+        populateImageSelect("proposalCareerPathwaysIntroPhoto", galleryImages, (content.careerPathways || {}).introPhoto);
+        populateImageSelect("proposalCompetitionsPhoto", galleryImages, (content.competitionsExhibitions || {}).photo);
+        populateMultiImageSelect("proposalGalleryPhotos", galleryImages, isFreshDraft ? (images.suggestedGalleryUrls || []) : (content.galleryPhotos || []).map((p) => p.url));
+        populateMultiImageSelect("proposalAppendixPhotos", galleryImages, isFreshDraft ? [] : (content.appendixPhotos || []).map((p) => p.url));
+        updateProposalImagePreviewLinks();
+
+        const curriculumAssets = await loadCurriculumAssetsIfNeeded();
+        populateMultiImageSelect(
+          "proposalPartnerLogos",
+          curriculumAssets.partnerSchools.map((s) => ({ image_url: s.logo_url, title: s.name })),
+          [], [],
+          isFreshDraft ? null : (content.partnerSchoolLogos || []).map((l) => l.name)
+        );
+        populateMultiImageSelect(
+          "proposalCurriculumCourses",
+          curriculumAssets.courses.map((c) => ({ image_url: c.thumbnail_url, title: c.title, category: c.level, description: c.description, id: c.id })),
+          [],
+          isFreshDraft ? (curriculumAssets.suggestedCourseIds || []) : [],
+          isFreshDraft ? null : ((content.curriculum || {}).courses || []).map((c) => c.title)
+        );
+        populatePathwaySelect(
+          "proposalCareerPathways",
+          curriculumAssets.careerPathways,
+          isFreshDraft ? (curriculumAssets.suggestedPathwayIds || []) : [],
+          isFreshDraft ? null : ((content.careerPathways || {}).pathways || []).map((p) => p.title)
+        );
+        populateMultiImageSelect(
+          "proposalBadgeImages",
+          curriculumAssets.badgeModules.map((b) => ({ image_url: b.badge_image, title: b.title })),
+          [], [],
+          isFreshDraft ? null : (certBadges.badgeImages || []).map((b) => b.label)
+        );
+
+        const testimonialAssets = await loadTestimonialAssetsIfNeeded();
+        const checkedTestimonialKeys = isFreshDraft
+          ? new Set(testimonialAssets.suggestedKeys || [])
+          : new Set(((content.testimonials || {}).items || []).map((i) => i.key));
+        renderProposalTestimonialsPicker(testimonialAssets.items, checkedTestimonialKeys);
+
+        document.getElementById("proposalEditArea").style.display = "block";
+
+        const recipientForEmail = content.recipientName || "your school";
+        document.getElementById("proposalEmailSubject").value = `Partnership proposal for ${recipientForEmail} — ${content.companyName || ""}`.trim();
+        document.getElementById("proposalEmailMessage").value =
+          `Hi,\n\nPlease find attached a partnership proposal from ${content.companyName || "us"}. We'd love the chance to work with you — happy to answer any questions.\n\nBest regards.`;
+        loadProposalLeadsPicker();
       }
 
       function toggleProposalPricingFields() {
@@ -2803,6 +2868,7 @@
 
         btn.disabled = true;
         status.innerText = "Building the final deck...";
+        await autoSaveProposalDraft(content);
 
         try {
           const res = await fetch("/admin/pitch-decks/proposal/download", {
@@ -2936,6 +3002,7 @@
 
         btn.disabled = true;
         status.innerText = `Building the deck and sending to ${leadIds.length} lead(s)...`;
+        await autoSaveProposalDraft(content);
 
         try {
           const res = await fetch("/admin/school-leads/send-proposal", {
@@ -2959,6 +3026,127 @@
           status.innerText = "Error sending proposal. Check console.";
         } finally {
           btn.disabled = false;
+        }
+      }
+
+      // Silently persists the exact content the admin just acted on
+      // (downloaded or sent) so it survives a refresh and can be
+      // downloaded/sent again later without regenerating/re-editing from
+      // scratch — see services/proposalDraftService.js. Updates the same
+      // row on repeat saves within one edit session (currentProposalDraftId),
+      // rather than piling up a new row per download/send. Never blocks or
+      // fails the actual download/send on error — losing the save isn't
+      // worth losing the file the admin is actively trying to get.
+      async function autoSaveProposalDraft(content) {
+        try {
+          const res = await fetch("/admin/pitch-decks/proposal/drafts/save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ draftId: currentProposalDraftId, content }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            currentProposalDraftId = data.draftId;
+            loadRecentProposalDrafts();
+          }
+        } catch (err) {
+          console.error("Auto-save proposal draft failed:", err);
+        }
+      }
+
+      async function saveProposalDraftManually() {
+        const status = document.getElementById("proposalDownloadStatus");
+        const content = buildProposalContentFromForm(status);
+        if (!content) return;
+        await autoSaveProposalDraft(content);
+        status.innerText = "Saved to Recent Proposals.";
+      }
+
+      let proposalDraftsCache = [];
+
+      async function loadRecentProposalDrafts() {
+        const box = document.getElementById("proposalDraftsList");
+        try {
+          const res = await fetch("/admin/pitch-decks/proposal/drafts");
+          const data = await res.json();
+          proposalDraftsCache = data.success ? data.drafts : [];
+        } catch (err) {
+          console.error("Failed to load recent proposals:", err);
+          proposalDraftsCache = [];
+        }
+        renderRecentProposalDrafts();
+      }
+
+      function renderRecentProposalDrafts() {
+        const box = document.getElementById("proposalDraftsList");
+        if (!proposalDraftsCache.length) {
+          box.innerHTML = '<p style="color:#888; font-size:13px;">No saved proposals yet — generate one, then Download or Save to see it here.</p>';
+          return;
+        }
+        box.innerHTML = proposalDraftsCache.map((d) => `
+          <div style="display:flex; align-items:center; gap:10px; padding:8px 4px; font-size:13px; border-bottom:1px solid #f3f3f3;">
+            <span style="flex:1;">
+              <strong>${escapeForAttr(d.recipient_name || "(no recipient)")}</strong>
+              — ${escapeForAttr(AUDIENCE_LABELS[d.audience] || d.audience || "")}
+              <span style="color:#888;">· saved ${new Date(d.updated_at).toLocaleString()}</span>
+            </span>
+            <button type="button" class="jk-btn-outline-sm" onclick="loadProposalDraftIntoForm(${d.id})">Load</button>
+            <button type="button" class="jk-btn-outline-sm" onclick="duplicateProposalDraftUI(${d.id})">Duplicate</button>
+            <button type="button" class="jk-btn-outline-sm" onclick="deleteProposalDraftUI(${d.id})">Delete</button>
+          </div>
+        `).join("");
+      }
+
+      async function loadProposalDraftIntoForm(id) {
+        const status = document.getElementById("proposalPreviewStatus");
+        status.innerText = "Loading saved proposal...";
+        try {
+          const res = await fetch(`/admin/pitch-decks/proposal/drafts/${id}`);
+          const data = await res.json();
+          if (!data.success) {
+            status.innerText = "Failed to load saved proposal: " + (data.message || "Unknown error");
+            return;
+          }
+          currentProposalDraftId = id;
+          await populateProposalForm(data.content, data.templateOptions, { isFreshDraft: false });
+          status.innerText = "Loaded saved proposal — review below, then download or send.";
+          document.getElementById("proposalEditArea").scrollIntoView({ behavior: "smooth" });
+        } catch (err) {
+          console.error(err);
+          status.innerText = "Error loading saved proposal. Check console.";
+        }
+      }
+
+      async function duplicateProposalDraftUI(id) {
+        try {
+          const res = await fetch(`/admin/pitch-decks/proposal/drafts/${id}/duplicate`, { method: "POST" });
+          const data = await res.json();
+          if (!data.success) {
+            alert("Failed to duplicate: " + (data.message || "Unknown error"));
+            return;
+          }
+          await loadRecentProposalDrafts();
+          await loadProposalDraftIntoForm(data.draftId);
+        } catch (err) {
+          console.error(err);
+          alert("Error duplicating saved proposal. Check console.");
+        }
+      }
+
+      async function deleteProposalDraftUI(id) {
+        if (!confirm("Delete this saved proposal? This can't be undone.")) return;
+        try {
+          const res = await fetch(`/admin/pitch-decks/proposal/drafts/${id}/delete`, { method: "POST" });
+          const data = await res.json();
+          if (!data.success) {
+            alert("Failed to delete: " + (data.message || "Unknown error"));
+            return;
+          }
+          if (currentProposalDraftId === id) currentProposalDraftId = null;
+          loadRecentProposalDrafts();
+        } catch (err) {
+          console.error(err);
+          alert("Error deleting saved proposal. Check console.");
         }
       }
 

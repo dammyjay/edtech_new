@@ -17,6 +17,13 @@ const {
   getCurriculumPickerAssets,
   getTestimonialPickerAssets,
 } = require("../services/pitchDeckGeneratorService");
+const {
+  saveProposalDraft,
+  listProposalDrafts,
+  getProposalDraft,
+  duplicateProposalDraft,
+  deleteProposalDraft,
+} = require("../services/proposalDraftService");
 const { getCompanyInfo } = require("../utils/companyInfo");
 const { TEMPLATE_OPTIONS } = require("../services/pitchDecks/deckTheme");
 const sendEmailWithAttachment = require("../utils/sendEmailWithAttachment");
@@ -235,6 +242,93 @@ exports.getProposalTestimonialAssets = async (req, res) => {
   } catch (err) {
     console.error("getProposalTestimonialAssets error:", err);
     res.status(500).json({ success: false, message: "Failed to load testimonial assets" });
+  }
+};
+
+exports.saveProposalDraft = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const { draftId, content } = req.body;
+    if (!content || typeof content !== "object") {
+      return res.status(400).json({ success: false, message: "Missing proposal content" });
+    }
+    const id = await saveProposalDraft({
+      id: draftId || null,
+      content,
+      triggeredByUserId: req.session.user.id,
+    });
+    res.json({ success: true, draftId: id });
+  } catch (err) {
+    console.error("saveProposalDraft error:", err);
+    res.status(500).json({ success: false, message: "Failed to save proposal draft" });
+  }
+};
+
+exports.listProposalDrafts = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const drafts = await listProposalDrafts();
+    res.json({ success: true, drafts });
+  } catch (err) {
+    console.error("listProposalDrafts error:", err);
+    res.status(500).json({ success: false, message: "Failed to load saved proposals" });
+  }
+};
+
+exports.getProposalDraftById = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const draft = await getProposalDraft(req.params.id);
+    if (!draft) {
+      return res.status(404).json({ success: false, message: "Saved proposal not found" });
+    }
+    res.json({ success: true, content: draft.content, templateOptions: TEMPLATE_OPTIONS });
+  } catch (err) {
+    console.error("getProposalDraftById error:", err);
+    res.status(500).json({ success: false, message: "Failed to load saved proposal" });
+  }
+};
+
+exports.duplicateProposalDraft = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const newId = await duplicateProposalDraft(req.params.id);
+    if (!newId) {
+      return res.status(404).json({ success: false, message: "Saved proposal not found" });
+    }
+    res.json({ success: true, draftId: newId });
+  } catch (err) {
+    console.error("duplicateProposalDraft error:", err);
+    res.status(500).json({ success: false, message: "Failed to duplicate saved proposal" });
+  }
+};
+
+exports.deleteProposalDraft = async (req, res) => {
+  if (!isAdminSession(req)) {
+    return res.status(403).json({ success: false, message: "Admin access required" });
+  }
+
+  try {
+    const deleted = await deleteProposalDraft(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: "Saved proposal not found" });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error("deleteProposalDraft error:", err);
+    res.status(500).json({ success: false, message: "Failed to delete saved proposal" });
   }
 };
 

@@ -909,6 +909,31 @@ router.get(
   reportsAdminController.getProposalTestimonialAssets,
 );
 
+// Saved Partnership Proposal drafts ("Recent Proposals") — lets an admin
+// come back to a draft they already generated/edited (after a refresh, or
+// days later) and download/send it again without regenerating from
+// scratch. See services/proposalDraftService.js.
+router.post(
+  "/pitch-decks/proposal/drafts/save",
+  reportsAdminController.saveProposalDraft,
+);
+router.get(
+  "/pitch-decks/proposal/drafts",
+  reportsAdminController.listProposalDrafts,
+);
+router.get(
+  "/pitch-decks/proposal/drafts/:id",
+  reportsAdminController.getProposalDraftById,
+);
+router.post(
+  "/pitch-decks/proposal/drafts/:id/duplicate",
+  reportsAdminController.duplicateProposalDraft,
+);
+router.post(
+  "/pitch-decks/proposal/drafts/:id/delete",
+  reportsAdminController.deleteProposalDraft,
+);
+
 // School leads — outreach list of schools not yet on the platform
 // (controllers/schoolLeadsController.js), fed by bulk CSV upload or a
 // manual add, and used to email a built proposal deck straight to a
