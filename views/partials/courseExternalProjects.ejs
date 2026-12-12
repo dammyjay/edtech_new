@@ -39,7 +39,7 @@
       <input type="text" name="title" required>
 
       <label>Instructions</label>
-      <textarea name="instructions" rows="4"></textarea>
+      <textarea name="instructions" id="createEpInstructions" rows="4"></textarea>
 
       <label>Attach to</label>
       <select name="level" id="epLevelSelect" onchange="toggleExternalProjectLevelFields('create')" required>
@@ -256,6 +256,13 @@
     toggleExternalProjectLevelFields("create");
     document.getElementById("epAiGraded-create").checked = true;
     toggleRubricSection("create");
+
+    // form.reset() doesn't touch CKEditor's own iframe content, only the
+    // underlying (now-hidden) textarea — clear it explicitly so reopening
+    // "Create" after an earlier use doesn't show stale instructions.
+    if (!CKEDITOR.instances["createEpInstructions"]) CKEDITOR.replace("createEpInstructions");
+    CKEDITOR.instances["createEpInstructions"].setData("");
+
     document.getElementById("externalProjectModal").style.display = "block";
   };
   window.closeExternalProjectModal = function () {
@@ -287,7 +294,7 @@
 
     const body = new URLSearchParams({
       title: this.title.value,
-      instructions: this.instructions.value,
+      instructions: CKEDITOR.instances["createEpInstructions"].getData(),
       level,
       level_id: levelId,
       points: this.points.value,
@@ -309,8 +316,15 @@
   window.openEditExternalProjectModal = function (ep) {
     document.getElementById("editEpId").value = ep.id;
     document.getElementById("editEpTitle").value = ep.title;
-    document.getElementById("editEpInstructions").value = ep.instructions || "";
     document.getElementById("editEpPoints").value = ep.points;
+
+    if (!CKEDITOR.instances["editEpInstructions"]) CKEDITOR.replace("editEpInstructions");
+    // CKEditor's iframe isn't ready to accept data the instant replace()
+    // returns — same timing this codebase already relies on for the
+    // lesson content/plan editors (views/partials/lessons.ejs).
+    setTimeout(() => {
+      CKEDITOR.instances["editEpInstructions"].setData(ep.instructions || "");
+    }, 200);
     document.getElementById("epAiGraded-edit").checked = ep.ai_graded !== false;
     toggleRubricSection("edit");
 
@@ -354,7 +368,7 @@
 
     const body = new URLSearchParams({
       title: document.getElementById("editEpTitle").value,
-      instructions: document.getElementById("editEpInstructions").value,
+      instructions: CKEDITOR.instances["editEpInstructions"].getData(),
       points: document.getElementById("editEpPoints").value,
       ai_graded: String(aiGraded),
       deliverables: JSON.stringify(deliverables),

@@ -4998,7 +4998,7 @@ async function submitExchange() {
           const resourceItems = lesson.resources || [];
           const resourcesListHTML = resourceItems.length
             ? `<ul class="lesson-resources-list">${resourceItems.map(r =>
-                `<li><a href="${r.url}" target="_blank" rel="noopener">📎 ${escapeHtmlEp(r.label || "Resource")}</a></li>`
+                `<li>${resourceLinkHtml(r.label, r.url)}</li>`
               ).join("")}</ul>`
             : `<p>No resources have been added for this lesson yet.</p>`;
 
@@ -5560,6 +5560,62 @@ document.addEventListener("visibilitychange", () => {
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  // Resource links (views/partials/lessons.ejs + courseExternalProjects.ejs's
+  // admin-pasted "Resources" field) are almost always Google Drive/Docs
+  // links, never a file we host ourselves — so the HTML `download`
+  // attribute is useless here (browsers ignore it for cross-origin URLs
+  // unless the remote server itself sends Content-Disposition: attachment).
+  // Google's own servers DO send that header for their direct "export"
+  // endpoints, so rewrite to those where recognizable: a Drive file link
+  // downloads the original file; a Docs/Sheets/Slides link downloads it as
+  // the matching Office format. A Drive FOLDER link has no such endpoint
+  // (downloading a folder needs the Drive API + an OAuth-authorized
+  // session, not a plain URL) — those, and anything unrecognized, just
+  // open normally in a new tab, same as before.
+  function resourceDownloadUrl(url) {
+    try {
+      const u = new URL(url);
+      if (!/(^|\.)google\.com$/.test(u.hostname.replace(/^www\./, ""))) return null;
+
+      let m = u.pathname.match(/^\/file\/d\/([^/]+)/);
+      if (m) return `https://drive.google.com/uc?export=download&id=${m[1]}`;
+      if (u.pathname === "/open" && u.searchParams.get("id")) {
+        return `https://drive.google.com/uc?export=download&id=${u.searchParams.get("id")}`;
+      }
+
+      m = u.pathname.match(/^\/(spreadsheets|document|presentation)\/d\/([^/]+)/);
+      if (m) {
+        const format = { spreadsheets: "xlsx", document: "docx", presentation: "pptx" }[m[1]];
+        return `https://docs.google.com${u.pathname.replace(/\/(edit|view).*$/, "")}/export?format=${format}`;
+      }
+      return null; // e.g. a /drive/folders/... link — can't be forced to download
+    } catch {
+      return null;
+    }
+  }
+
+  function resourceLinkHtml(label, url) {
+    const downloadUrl = resourceDownloadUrl(url);
+    const safeLabel = escapeHtmlEp(label || "Resource");
+    return downloadUrl
+      ? `<a href="${downloadUrl}">📥 ${safeLabel}</a>`
+      : `<a href="${url}" target="_blank" rel="noopener">📎 ${safeLabel}</a>`;
+  }
+
+  // Lightweight WhatsApp-style formatting for casual, peer-visible text
+  // (chat, comments, reflections, submission notes, survey answers) —
+  // stored as plain text always, formatted only at display time. ALWAYS
+  // escape first so this can never become an HTML-injection path: the
+  // only tags it can ever produce are the literal <b>/<i>/<s>/<br> below,
+  // never anything from the original (now fully escaped) text.
+  function formatChatText(str) {
+    let s = escapeHtmlEp(str);
+    s = s.replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<b>$1</b>");
+    s = s.replace(/_([^\s_](?:[^_]*[^\s_])?)_/g, "<i>$1</i>");
+    s = s.replace(/~([^\s~](?:[^~]*[^\s~])?)~/g, "<s>$1</s>");
+    return s.replace(/\n/g, "<br>");
+  }
+
   async function loadExternalProject(projectId) {
     showLoading();
     try {
@@ -5593,7 +5649,7 @@ document.addEventListener("visibilitychange", () => {
       // workbook) — different from the deliverables they submit back.
       const resourcesHTML = (project.resources || []).length
         ? `<h3>📎 Resources</h3><ul>${(project.resources || []).map(r =>
-            `<li><a href="${r.url}" target="_blank" rel="noopener">${escapeHtmlEp(r.label || "Resource")}</a></li>`
+            `<li>${resourceLinkHtml(r.label, r.url)}</li>`
           ).join("")}</ul>`
         : "";
 
@@ -5614,14 +5670,14 @@ document.addEventListener("visibilitychange", () => {
         lessonMain.innerHTML = `
           ${guideHTML}
           <h2>📤 ${escapeHtmlEp(project.title)}</h2>
-          <p>${project.instructions || ""}</p>
+          <div class="ep-instructions">${project.instructions || ""}</div>
           ${resourcesHTML}
           <h3>Rubric</h3><ul>${rubricHTML}</ul>
           <hr>
           <h3>Your submission</h3>
           <p><strong>${statusLabel}</strong></p>
           <ul>${attachmentsHTML}</ul>
-          ${submission.notes ? `<p><em>Your notes:</em> ${escapeHtmlEp(submission.notes)}</p>` : ""}
+          ${submission.notes ? `<div><em>Your notes:</em> ${formatChatText(submission.notes)}</div>` : ""}
           ${submission.feedback ? `<div style="background:#f8f9fa; border-radius:10px; padding:12px; margin-top:10px;"><strong>Feedback:</strong> ${escapeHtmlEp(submission.feedback)}<ul>${criteriaHTML}</ul></div>` : ""}
           ${submission.teacher_feedback ? `<div style="background:#fff8e1; border-radius:10px; padding:12px; margin-top:10px;"><strong>Teacher feedback:</strong> ${escapeHtmlEp(submission.teacher_feedback)}</div>` : ""}
           <button type="button" onclick="loadExternalProject(${project.id})" style="margin-top:12px;">🔄 Refresh status</button>
@@ -5645,7 +5701,7 @@ document.addEventListener("visibilitychange", () => {
       lessonMain.innerHTML = `
         ${guideHTML}
         <h2>📤 ${escapeHtmlEp(project.title)}</h2>
-        <p>${project.instructions || ""}</p>
+        <div class="ep-instructions">${project.instructions || ""}</div>
         ${resourcesHTML}
         <h3>Rubric</h3><ul>${rubricHTML}</ul>
         <hr>
@@ -5653,7 +5709,7 @@ document.addEventListener("visibilitychange", () => {
           <h3>Submit your project</h3>
           ${deliverableFieldsHTML}
           <label>Notes (optional)</label>
-          <textarea name="notes" rows="3" style="width:100%; box-sizing:border-box;"></textarea>
+          <textarea name="notes" id="externalProjectNotes" rows="3" style="width:100%; box-sizing:border-box;" placeholder="You can use *bold*, _italic_, ~strikethrough~"></textarea>
           <button type="submit" style="margin-top:10px;">Submit</button>
         </form>
       `;
