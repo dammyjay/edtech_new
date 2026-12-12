@@ -52,13 +52,30 @@ function parseAiGraded(value) {
   return value === true || value === "true" || value === "on";
 }
 
+// Same shape/parsing as learningController.js's parseLessonResources —
+// task-specific work materials (e.g. a starter workbook the student must
+// download to complete this task). Drops rows missing a url; never throws.
+function parseResources(raw) {
+  if (!raw) return [];
+  let parsed;
+  try {
+    parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter((r) => r && String(r.url || "").trim())
+    .map((r) => ({ label: String(r.label || "").trim() || "Resource", url: String(r.url).trim() }));
+}
+
 // ---------------------------------------------------------------------
 // Authoring (admin)
 // ---------------------------------------------------------------------
 
 exports.createExternalProject = async (req, res) => {
   try {
-    const { title, instructions, level, level_id, points } = req.body;
+    const { title, instructions, level, level_id, points, resources } = req.body;
     let { deliverables, rubric } = req.body;
     const aiGraded = parseAiGraded(req.body.ai_graded);
 
@@ -90,9 +107,9 @@ exports.createExternalProject = async (req, res) => {
     const courseId = level === "course" ? level_id : null;
 
     const result = await pool.query(
-      `INSERT INTO external_projects (lesson_id, module_id, course_id, title, instructions, deliverables, rubric, points, ai_graded, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [lessonId, moduleId, courseId, title, instructions || null, JSON.stringify(deliverables), rubric ? JSON.stringify(rubric) : null, Number(points) || 10, aiGraded, req.session?.user?.id || null]
+      `INSERT INTO external_projects (lesson_id, module_id, course_id, title, instructions, deliverables, rubric, points, ai_graded, created_by, resources)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [lessonId, moduleId, courseId, title, instructions || null, JSON.stringify(deliverables), rubric ? JSON.stringify(rubric) : null, Number(points) || 10, aiGraded, req.session?.user?.id || null, JSON.stringify(parseResources(resources))]
     );
 
     res.json({ success: true, project: result.rows[0] });
@@ -105,7 +122,7 @@ exports.createExternalProject = async (req, res) => {
 exports.editExternalProject = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, instructions, points } = req.body;
+    const { title, instructions, points, resources } = req.body;
     let { deliverables, rubric } = req.body;
     const aiGraded = parseAiGraded(req.body.ai_graded);
 
@@ -127,9 +144,9 @@ exports.editExternalProject = async (req, res) => {
 
     const result = await pool.query(
       `UPDATE external_projects
-       SET title=$1, instructions=$2, deliverables=$3, rubric=$4, points=$5, ai_graded=$6
-       WHERE id=$7 RETURNING *`,
-      [title, instructions || null, JSON.stringify(deliverables), rubric ? JSON.stringify(rubric) : null, Number(points) || 10, aiGraded, id]
+       SET title=$1, instructions=$2, deliverables=$3, rubric=$4, points=$5, ai_graded=$6, resources=$7
+       WHERE id=$8 RETURNING *`,
+      [title, instructions || null, JSON.stringify(deliverables), rubric ? JSON.stringify(rubric) : null, Number(points) || 10, aiGraded, JSON.stringify(parseResources(resources)), id]
     );
     if (!result.rowCount) return res.status(404).json({ success: false, message: "Not found" });
 

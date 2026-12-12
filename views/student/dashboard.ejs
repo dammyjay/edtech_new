@@ -1701,6 +1701,7 @@
                   <li><button class="no-bg" onclick="loadLessonPart(<%= lesson.id %>, 'video')">🎥 Video</button></li>
                   <li><button class="no-bg" onclick="loadLessonPart(<%= lesson.id %>, 'content')">📝 Lesson Note</button></li>
                   <li><button class="no-bg" onclick="loadLessonPart(<%= lesson.id %>, 'presentation')">📊 Slide Deck</button></li>
+                  <li><button class="no-bg" onclick="loadLessonPart(<%= lesson.id %>, 'resources')">📎 Resources</button></li>
                   <li><button class="no-bg" onclick="loadLessonPart(<%= lesson.id %>, 'quiz')">📝 Quiz</button></li>
                   <% if (lesson.has_lab) { %>
                     <li><button class="no-bg" onclick="loadLessonPart(<%= lesson.id %>, 'lab')">🧩 Lab Task</button></li>
@@ -4988,6 +4989,28 @@ async function submitExchange() {
           return;
         }
 
+        // 📎 RESOURCES SECTION — links the student needs for this lesson
+        // (e.g. a Google Drive worksheet), admin-managed via
+        // views/partials/lessons.ejs.
+        if (part === "resources") {
+          document.getElementById("ai-tutor").style.display = "none";
+
+          const resourceItems = lesson.resources || [];
+          const resourcesListHTML = resourceItems.length
+            ? `<ul class="lesson-resources-list">${resourceItems.map(r =>
+                `<li><a href="${r.url}" target="_blank" rel="noopener">📎 ${escapeHtmlEp(r.label || "Resource")}</a></li>`
+              ).join("")}</ul>`
+            : `<p>No resources have been added for this lesson yet.</p>`;
+
+          document.getElementById("lessonMainArea").innerHTML = `
+            <h2>${lesson.title}</h2>
+            <h3>📎 Resources</h3>
+            ${resourcesListHTML}
+          `;
+          hideLoading();
+          return;
+        }
+
         // 🧩 QUIZ SECTION
         if (part === "quiz") {
           loadQuizInline(lessonId);
@@ -5566,6 +5589,14 @@ document.addEventListener("visibilitychange", () => {
         `<li>${escapeHtmlEp(r.criterion)} — <strong>${escapeHtmlEp(r.weight)} pts</strong></li>`
       ).join("");
 
+      // What the student needs to DO this task (e.g. a Drive starter
+      // workbook) — different from the deliverables they submit back.
+      const resourcesHTML = (project.resources || []).length
+        ? `<h3>📎 Resources</h3><ul>${(project.resources || []).map(r =>
+            `<li><a href="${r.url}" target="_blank" rel="noopener">${escapeHtmlEp(r.label || "Resource")}</a></li>`
+          ).join("")}</ul>`
+        : "";
+
       if (submission) {
         const statusLabel = submission.status === "graded" ? `✅ Graded — ${submission.score}/100`
           : submission.status === "grading_failed" ? "⚠️ Grading failed — a teacher will review this"
@@ -5584,6 +5615,7 @@ document.addEventListener("visibilitychange", () => {
           ${guideHTML}
           <h2>📤 ${escapeHtmlEp(project.title)}</h2>
           <p>${project.instructions || ""}</p>
+          ${resourcesHTML}
           <h3>Rubric</h3><ul>${rubricHTML}</ul>
           <hr>
           <h3>Your submission</h3>
@@ -5614,6 +5646,7 @@ document.addEventListener("visibilitychange", () => {
         ${guideHTML}
         <h2>📤 ${escapeHtmlEp(project.title)}</h2>
         <p>${project.instructions || ""}</p>
+        ${resourcesHTML}
         <h3>Rubric</h3><ul>${rubricHTML}</ul>
         <hr>
         <form id="externalProjectSubmitForm">

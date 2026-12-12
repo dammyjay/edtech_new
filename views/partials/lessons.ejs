@@ -94,6 +94,12 @@
     <label>Slide Deck (PPT/PPTX, optional)</label>
     <input type="file" name="slide_file" accept=".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation">
 
+    <hr>
+    <label>Resources <span style="font-weight:normal; color:#888;">— links students need for this lesson (e.g. a Google Drive worksheet). Label + link; students see them as a "📎 Resources" tab.</span></label>
+    <div id="lessonResources-create"></div>
+    <button type="button" onclick="addLessonResourceRow('create')">+ Add resource link</button>
+    <input type="hidden" name="resources" id="lessonResourcesField-create">
+
     <div class="modal-actions">
       <button type="submit">Save</button>
       <button type="button" onclick="closeLessonModal()">Cancel</button>
@@ -128,6 +134,12 @@
     <div id="editLessonCurrentFile" style="margin-bottom:6px;"></div>
     <input type="file" name="slide_file" accept=".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation">
     <small>Leave empty to keep the current file (if any). Uploading a new one replaces it.</small>
+
+    <hr>
+    <label>Resources <span style="font-weight:normal; color:#888;">— links students need for this lesson (e.g. a Google Drive worksheet). Label + link; students see them as a "📎 Resources" tab.</span></label>
+    <div id="lessonResources-edit"></div>
+    <button type="button" onclick="addLessonResourceRow('edit')">+ Add resource link</button>
+    <input type="hidden" name="resources" id="lessonResourcesField-edit">
 
     <div class="modal-actions">
       <button type="submit">Update</button>
@@ -986,12 +998,38 @@ async function deleteQuestion(id) {
 
 <script src="https://cdn.ckeditor.com/4.22.1/standard/ckeditor.js"></script>
 <script>
+/* ---------------- LESSON RESOURCES (label + link rows) ---------------- */
+
+function lessonResourceRowHtml(r) {
+  r = r || { label: "", url: "" };
+  return `
+    <div class="lesson-resource-row" style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+      <input type="text" class="lesson-resource-label" placeholder="Label (e.g. Practice Workbook)" value="${String(r.label || "").replace(/"/g, '&quot;')}" style="flex:1;">
+      <input type="url" class="lesson-resource-url" placeholder="https://drive.google.com/..." value="${String(r.url || "").replace(/"/g, '&quot;')}" style="flex:2;">
+      <button type="button" onclick="this.parentElement.remove()" style="flex:0;">&times;</button>
+    </div>`;
+}
+
+function addLessonResourceRow(scope, data) {
+  document.getElementById(`lessonResources-${scope}`).insertAdjacentHTML("beforeend", lessonResourceRowHtml(data));
+}
+
+function collectLessonResources(scope) {
+  return Array.from(document.querySelectorAll(`#lessonResources-${scope} .lesson-resource-row`))
+    .map((row) => ({
+      label: row.querySelector(".lesson-resource-label").value.trim(),
+      url: row.querySelector(".lesson-resource-url").value.trim(),
+    }))
+    .filter((r) => r.url);
+}
+
 /* ---------------- CREATE LESSON ---------------- */
 
 function openLessonModal() {
     document.getElementById('lessonModal').style.display = 'block';
     if (!CKEDITOR.instances['createLessonContent']) CKEDITOR.replace('createLessonContent');
     if (!CKEDITOR.instances['createLessonPlan']) CKEDITOR.replace('createLessonPlan');
+    document.getElementById('lessonResources-create').innerHTML = '';
   }
 
 function closeLessonModal() {
@@ -1017,6 +1055,10 @@ async function openEditLessonModal(lessonId) {
     currentFileDiv.innerHTML = lesson.lesson_file_url
       ? `Current file: <a href="${lesson.lesson_file_url}" target="_blank" rel="noopener">View current slide deck</a>`
       : 'No slide deck uploaded yet.';
+
+    const resourcesContainer = document.getElementById('lessonResources-edit');
+    resourcesContainer.innerHTML = '';
+    (lesson.resources || []).forEach((r) => addLessonResourceRow('edit', r));
 
     /* ✅ MODULE SELECT (DO NOT REMOVE THIS) */
     let moduleSelect = document.getElementById('editLessonModule');
@@ -1070,6 +1112,17 @@ const MAX_SLIDE_FILE_MB = 10;
 document.addEventListener('submit', function (e) {
   for (let instance in CKEDITOR.instances) {
     CKEDITOR.instances[instance].updateElement();
+  }
+
+  // Both lesson forms are native multipart POSTs (not fetch), so the
+  // resource rows built by addLessonResourceRow() have to be serialized
+  // into their hidden "resources" field right before the browser submits
+  // the form — there's no other hook that runs between "rows edited" and
+  // "form posted".
+  const resourcesField = e.target.querySelector('input[name="resources"]');
+  if (resourcesField) {
+    const scope = resourcesField.id.endsWith('-edit') ? 'edit' : 'create';
+    resourcesField.value = JSON.stringify(collectLessonResources(scope));
   }
 
   const content = e.target.querySelector('textarea[name="content"]');

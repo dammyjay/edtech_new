@@ -178,6 +178,7 @@ const FEATURE_MODULES = [
       { category: "Modules & Lessons", items: [
         "Create/edit/delete modules within a course, each with a thumbnail and a completion badge image (auto-regenerable).",
         "Create/edit/delete lessons, including uploading slide decks (10MB max per file).",
+        "Attach one or more named 'Resources' links to a lesson (e.g. a Google Drive folder/workbook the student needs for an in-class task) — shown to students as a dedicated '📎 Resources' tab on the lesson page, alongside Video/Lesson Note/Slide Deck/Quiz.",
       ]},
       { category: "Quizzes", items: [
         "Author quiz questions manually per lesson.",
@@ -188,7 +189,7 @@ const FEATURE_MODULES = [
         "Attach a hands-on coding task (Web, Blockly or Python) to a lesson, with instructions and a point value.",
         "Create/edit/delete module-level assignments (the legacy free-text-graded system — see §3.8).",
         "Create/edit/delete a capstone course project.",
-        "Define External Projects — deliverable checklists and rubrics for real-world work submitted outside any in-app lab (see §3.7); Admin only, at lesson/module/course scope.",
+        "Define External Projects — deliverable checklists and rubrics for real-world work submitted outside any in-app lab (see §3.7); Admin only, at lesson/module/course scope. Each task can also carry its own 'Resources' links (what the student needs to DO the task, e.g. a starter workbook) — separate from the deliverables checklist (what they submit back).",
       ]},
       { category: "Guides", items: [
         "Write/edit/delete platform guide documents, organized by guide type.",
@@ -398,9 +399,10 @@ const FEATURE_MODULES = [
       { category: "Task Definition (Admin)", items: [
         "Attach an External Project to a lesson, module, or whole course, with a deliverables checklist (file/link, per-item accepted formats, required/optional) and a weighted rubric.",
         "Toggle AI grading on or off per task: graded tasks are scored automatically; ungraded tasks are simply stored for manual teacher review (e.g. a build-log photo).",
+        "Optionally attach named 'Resources' links the student needs to actually do the task (e.g. a Google Drive starter workbook) — distinct from the deliverables checklist, which is what gets submitted back.",
       ]},
       { category: "Submission (Student)", items: [
-        "Task page shows the rubric, deliverables checklist, and a submission guide/example.",
+        "Task page shows any admin-attached Resources links, the rubric, deliverables checklist, and a submission guide/example.",
         "Submit each deliverable as a file (incl. zip/PDF, 25MB max) or a link (GitHub links recognised), plus optional notes.",
         "Graded tasks: immediate confirmation, AI grading runs in the background (reads files/zips/repos as text only, never executes), score/feedback/per-criterion breakdown delivered via notification; falls back to teacher review if AI grading fails.",
         "View all past submissions with status, score and feedback.",

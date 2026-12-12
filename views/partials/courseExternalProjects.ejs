@@ -77,6 +77,12 @@
       <p style="font-size:12px; color:#888; margin-top:2px;">Turn off for work an AI can't meaningfully score (a robotics build log, a photo of a physical project) — submissions are just collected for manual review instead.</p>
 
       <hr>
+      <h3 style="margin-bottom:6px;">Resources</h3>
+      <p style="font-size:12px; color:#888;">Links the student needs to DO this task (e.g. a Google Drive starter workbook) — different from the rubric/deliverables below, which are what they must submit back.</p>
+      <div id="epResources-create"></div>
+      <button type="button" onclick="addResourceRow('create')">+ Add resource link</button>
+
+      <hr>
       <h3 style="margin-bottom:6px;">Deliverables checklist</h3>
       <p style="font-size:12px; color:#888;">What must the student submit? Each row is one item.</p>
       <div id="epDeliverables-create"></div>
@@ -122,6 +128,12 @@
       </label>
 
       <hr>
+      <h3 style="margin-bottom:6px;">Resources</h3>
+      <p style="font-size:12px; color:#888;">Links the student needs to DO this task (e.g. a Google Drive starter workbook).</p>
+      <div id="epResources-edit"></div>
+      <button type="button" onclick="addResourceRow('edit')">+ Add resource link</button>
+
+      <hr>
       <h3 style="margin-bottom:6px;">Deliverables checklist</h3>
       <div id="epDeliverables-edit"></div>
       <button type="button" onclick="addDeliverableRow('edit')">+ Add deliverable</button>
@@ -165,6 +177,16 @@
       </div>`;
   }
 
+  function resourceRowHtml(r) {
+    r = r || { label: "", url: "" };
+    return `
+      <div class="ep-row ep-resource-row" style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+        <input type="text" class="ep-resource-label" placeholder="Label (e.g. Starter Workbook)" value="${(r.label || "").replace(/"/g, '&quot;')}" style="flex:1;">
+        <input type="url" class="ep-resource-url" placeholder="https://drive.google.com/..." value="${(r.url || "").replace(/"/g, '&quot;')}" style="flex:2;">
+        <button type="button" onclick="this.parentElement.remove()" style="flex:0;">&times;</button>
+      </div>`;
+  }
+
   function rubricRowHtml(r, scope) {
     r = r || { criterion: "", weight: 0 };
     return `
@@ -175,6 +197,9 @@
       </div>`;
   }
 
+  window.addResourceRow = function (scope, data) {
+    document.getElementById(`epResources-${scope}`).insertAdjacentHTML("beforeend", resourceRowHtml(data));
+  };
   window.addDeliverableRow = function (scope, data) {
     document.getElementById(`epDeliverables-${scope}`).insertAdjacentHTML("beforeend", deliverableRowHtml(data));
   };
@@ -187,6 +212,14 @@
     document.getElementById(`epRubricTotal-${scope}`).textContent = weights.reduce((a, b) => a + b, 0);
   };
 
+  function collectResources(scope) {
+    return Array.from(document.querySelectorAll(`#epResources-${scope} .ep-resource-row`))
+      .map((row) => ({
+        label: row.querySelector(".ep-resource-label").value.trim(),
+        url: row.querySelector(".ep-resource-url").value.trim(),
+      }))
+      .filter((r) => r.url);
+  }
   function collectDeliverables(scope) {
     return Array.from(document.querySelectorAll(`#epDeliverables-${scope} .ep-row`)).map((row) => ({
       label: row.querySelector(".ep-deliverable-label").value.trim(),
@@ -215,6 +248,7 @@
 
   window.openExternalProjectModal = function () {
     document.getElementById("createExternalProjectForm").reset();
+    document.getElementById("epResources-create").innerHTML = "";
     document.getElementById("epDeliverables-create").innerHTML = "";
     document.getElementById("epRubric-create").innerHTML = "";
     addDeliverableRow("create");
@@ -260,6 +294,7 @@
       ai_graded: String(aiGraded),
       deliverables: JSON.stringify(deliverables),
       rubric: JSON.stringify(rubric),
+      resources: JSON.stringify(collectResources("create")),
     });
 
     const res = await fetch("/admin/external-projects/create", { method: "POST", body });
@@ -278,6 +313,10 @@
     document.getElementById("editEpPoints").value = ep.points;
     document.getElementById("epAiGraded-edit").checked = ep.ai_graded !== false;
     toggleRubricSection("edit");
+
+    const resourcesContainer = document.getElementById("epResources-edit");
+    resourcesContainer.innerHTML = "";
+    (ep.resources || []).forEach((r) => addResourceRow("edit", r));
 
     const delivContainer = document.getElementById("epDeliverables-edit");
     delivContainer.innerHTML = "";
@@ -320,6 +359,7 @@
       ai_graded: String(aiGraded),
       deliverables: JSON.stringify(deliverables),
       rubric: JSON.stringify(rubric),
+      resources: JSON.stringify(collectResources("edit")),
     });
 
     const res = await fetch(`/admin/external-projects/${id}/edit`, { method: "POST", body });

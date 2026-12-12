@@ -318,17 +318,38 @@ exports.getLessonsPage = async (req, res) => {
   }
 };
 
+// Parses the "resources" form field (a JSON string of [{label, url}]
+// posted from views/partials/lessons.ejs's resource-row builder) into a
+// clean array — drops any row missing a url (an admin leaving a blank
+// trailing row shouldn't error the whole save), and defaults a missing
+// label so every stored row is still renderable. Never throws: malformed
+// input (or the field simply being absent) just means no resources,
+// same as leaving the list empty in the UI.
+function parseLessonResources(raw) {
+  if (!raw) return [];
+  let parsed;
+  try {
+    parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter((r) => r && String(r.url || "").trim())
+    .map((r) => ({ label: String(r.label || "").trim() || "Resource", url: String(r.url).trim() }));
+}
+
 // CREATE LESSON
 exports.createLesson = async (req, res) => {
   try {
-    const { title, content, module_id, course_id, video_url, order_number, lesson_plan } =
+    const { title, content, module_id, course_id, video_url, order_number, lesson_plan, resources } =
       req.body;
     const lesson_file_url = req.file ? req.file.path : null;
 
     await pool.query(
-      `INSERT INTO lessons (title, content, module_id, video_url, order_number, lesson_plan, lesson_file_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [title, content, module_id, video_url, order_number, lesson_plan, lesson_file_url]
+      `INSERT INTO lessons (title, content, module_id, video_url, order_number, lesson_plan, lesson_file_url, resources)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [title, content, module_id, video_url, order_number, lesson_plan, lesson_file_url, JSON.stringify(parseLessonResources(resources))]
     );
 
     res.redirect(`/admin/courses/${course_id}?tab=lessons`);
@@ -340,7 +361,7 @@ exports.createLesson = async (req, res) => {
 
 exports.editLesson = async (req, res) => {
   const { id } = req.params;
-  const { title, content, video_url, order_number, module_id, lesson_plan } = req.body;
+  const { title, content, video_url, order_number, module_id, lesson_plan, resources } = req.body;
   const newFileUrl = req.file ? req.file.path : null;
 
   try {
@@ -349,9 +370,9 @@ exports.editLesson = async (req, res) => {
     await pool.query(
       `UPDATE lessons
        SET title = $1, content = $2, video_url = $3, order_number = $4, module_id = $5, lesson_plan = $6,
-           lesson_file_url = COALESCE($7, lesson_file_url)
-       WHERE id = $8`,
-      [title, content, video_url, order_number, module_id, lesson_plan, newFileUrl, id]
+           lesson_file_url = COALESCE($7, lesson_file_url), resources = $8
+       WHERE id = $9`,
+      [title, content, video_url, order_number, module_id, lesson_plan, newFileUrl, JSON.stringify(parseLessonResources(resources)), id]
     );
 
     // Get course_id for redirect
@@ -397,7 +418,7 @@ exports.getLessonJSON = async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT l.id, l.title, l.content, l.video_url, l.order_number, l.module_id, l.lesson_plan, l.lesson_file_url, m.course_id
+      `SELECT l.id, l.title, l.content, l.video_url, l.order_number, l.module_id, l.lesson_plan, l.lesson_file_url, l.resources, m.course_id
        FROM lessons l
        JOIN modules m ON l.module_id = m.id
        WHERE l.id = $1`,

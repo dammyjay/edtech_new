@@ -3768,6 +3768,7 @@ exports.viewLesson = async (req, res) => {
       content: resourcesLocked ? null : lesson.content,
       video_url: resourcesLocked ? null : lesson.video_url,
       lesson_file_url: resourcesLocked ? null : lesson.lesson_file_url,
+      resources: resourcesLocked ? [] : (lesson.resources || []),
       resourcesLocked,
       resourcesLockedMessage: resourcesLocked
         ? "You've started the quiz — finish it to unlock the lesson notes, video, and slides."

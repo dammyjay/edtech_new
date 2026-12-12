@@ -563,6 +563,19 @@ async function createTables() {
       `
     );
 
+    // General-purpose "work materials" for a lesson — e.g. a link to a
+    // Google Drive folder/file the student needs to do a task in class
+    // (a practice spreadsheet, a reference doc). A JSONB array of
+    // { label, url } so one lesson can carry several links; defaults to
+    // '[]' rather than NULL so every call site can treat it as an array
+    // with no null-check. Shown to students as a dedicated "📎 Resources"
+    // tab on the lesson page (views/student/dashboard.ejs); edited from
+    // the same admin form as video_url/lesson_file_url
+    // (views/partials/lessons.ejs, controllers/learningController.js).
+    await pool.query(`
+      ALTER TABLE lessons ADD COLUMN IF NOT EXISTS resources JSONB NOT NULL DEFAULT '[]';
+    `);
+
     // table for lesson assignments
     await pool.query(
       `CREATE TABLE IF NOT EXISTS lesson_assignments (
@@ -1878,6 +1891,15 @@ async function createTables() {
     await pool.query(`
       ALTER TABLE external_projects ADD COLUMN IF NOT EXISTS ai_graded BOOLEAN NOT NULL DEFAULT true;
     `);
+
+    // Task-specific work materials (e.g. a starter workbook the student
+    // must download and fill in to complete this task) — same { label,
+    // url } shape as lessons.resources above, but scoped to one task
+    // rather than the whole lesson, since a lesson may have no task at
+    // all, or a task may span a whole module/course.
+    await pool.query(`
+      ALTER TABLE external_projects ADD COLUMN IF NOT EXISTS resources JSONB NOT NULL DEFAULT '[]';
+    `);
     await pool.query(`
       ALTER TABLE external_projects ALTER COLUMN rubric DROP NOT NULL;
     `);
@@ -2231,6 +2253,29 @@ CREATE TABLE IF NOT EXISTS report_generation_log (
   status TEXT NOT NULL,
   error_message TEXT,
   created_at TIMESTAMP DEFAULT NOW()
+);
+`);
+
+    // A saved Partnership Proposal draft — the full admin-edited `content`
+    // object (see services/pitchDeckGeneratorService.js's buildDeck/
+    // buildHtml shape), not a rendered PDF/PPTX, since the deck is always
+    // regenerated from `content` on demand (same "single source of truth"
+    // architecture as the live preview). Exists so an admin who generated
+    // and liked a draft can download/send it again later, or after a
+    // browser refresh, without re-running the AI draft + re-editing from
+    // scratch. created_by/recipient_name/audience/template are denormalized
+    // out of content purely so the "Recent Proposals" list can render
+    // without loading every draft's full JSONB payload.
+    await pool.query(`
+CREATE TABLE IF NOT EXISTS proposal_drafts (
+  id SERIAL PRIMARY KEY,
+  recipient_name TEXT,
+  audience TEXT,
+  template TEXT,
+  content JSONB NOT NULL,
+  created_by INTEGER REFERENCES users2(id),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
 );
 `);
 
