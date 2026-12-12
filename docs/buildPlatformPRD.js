@@ -400,10 +400,12 @@ const FEATURE_MODULES = [
         "Attach an External Project to a lesson, module, or whole course, with a deliverables checklist (file/link, per-item accepted formats, required/optional) and a weighted rubric.",
         "Toggle AI grading on or off per task: graded tasks are scored automatically; ungraded tasks are simply stored for manual teacher review (e.g. a build-log photo).",
         "Optionally attach named 'Resources' links the student needs to actually do the task (e.g. a Google Drive starter workbook) — distinct from the deliverables checklist, which is what gets submitted back.",
+        "Instructions are written in a rich-text (CKEditor) editor, not a plain text box, so formatting — numbered steps, bold, headings — set by the admin survives exactly as written on the student's task page.",
       ]},
       { category: "Submission (Student)", items: [
         "Task page shows any admin-attached Resources links, the rubric, deliverables checklist, and a submission guide/example.",
-        "Submit each deliverable as a file (incl. zip/PDF, 25MB max) or a link (GitHub links recognised), plus optional notes.",
+        "A Resources link that's a Google Drive file or a Docs/Sheets/Slides document downloads directly on click (via Google's own export endpoint) instead of opening a view tab; a Drive folder link still opens normally, since Google has no direct-download URL for a whole folder.",
+        "Submit each deliverable as a file (incl. zip/PDF, 25MB max — Excel/CSV content is read by the AI grader, not just noted as unreadable) or a link (GitHub links recognised), plus optional notes (plain text, with lightweight *bold*/_italic_/~strikethrough~ formatting).",
         "Graded tasks: immediate confirmation, AI grading runs in the background (reads files/zips/repos as text only, never executes), score/feedback/per-criterion breakdown delivered via notification; falls back to teacher review if AI grading fails.",
         "View all past submissions with status, score and feedback.",
       ]},
