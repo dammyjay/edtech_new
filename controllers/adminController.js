@@ -327,7 +327,10 @@ exports.login = async (req, res) => {
       redirectUrl &&
       redirectUrl.startsWith("/") &&
       !redirectUrl.startsWith("//") &&
-      !redirectUrl.includes("://")
+      !redirectUrl.includes("://") &&
+      // Never "return" to logout (old ?redirect=/admin/logout links from
+      // before the logout fix would otherwise log the user straight out).
+      !/^\/admin\/logout(?:[/?#]|$)/i.test(redirectUrl)
         ? redirectUrl
         : null;
     if (safeRedirect) return res.redirect(safeRedirect);
@@ -408,8 +411,11 @@ exports.avatarPinLogin = async (req, res) => {
 };
 
 exports.logout = (req, res) => {
-  req.session.destroy();
-  redirectToLogin(req, res);
+  // Plain redirect, NOT redirectToLogin(): that helper appends
+  // ?redirect=<originalUrl>, which here is /admin/logout itself — so the
+  // next successful login bounced straight back to logout and signed the
+  // user out again.
+  req.session.destroy(() => res.redirect("/admin/login"));
 };
 
 // inside controllers/adminController.js
