@@ -25,6 +25,10 @@ const TAG_NAMES = {
   "wokwi-pir-motion-sensor": "PIR motion sensor",
   "wokwi-led": "LED",
   "wokwi-buzzer": "Buzzer",
+  "wokwi-rgb-led": "RGB LED",
+  "wokwi-neopixel": "NeoPixel",
+  "wokwi-stepper-motor": "Stepper motor",
+  "wokwi-ks2e-m-dc5": "Relay",
 };
 
 // ---------------------------------------------------------------------
@@ -35,10 +39,15 @@ const TAG_NAMES = {
 //   cmPerUnit: scale between scene units and real centimetres (what an
 //          HC-SR04 reports / a PIR's range is measured in).
 //   pirRangeCm: how close the moving object must be to trigger a PIR.
-//   build(THREE, scene): creates the meshes, returns
-//          { mover, moverAxis, moverMin, moverMax, sensorPos, update(state) }
-//          — `mover` is the object the student drags (hand, car) along one
-//          axis toward the sensor.
+//   build(THREE, scene, components): creates the meshes, returns
+//          { movers: [...], update(outputs) -> stillAnimating }
+//          — each mover is an object the student drags (hand, car, block)
+//          along one axis toward a sensor: { obj, axis, min, max,
+//          sensorFace, frontOffset, slot (linked scenes) | comp (workbench),
+//          constrain? }. update() returning false lets the view stop
+//          redrawing, which keeps the simulator (same thread) at full speed.
+//   dynamic: true (workbench) — no slots; the scene is rebuilt from
+//          whatever parts are on the canvas.
 // ---------------------------------------------------------------------
 const SCENES = {
   "smart-bin": {
@@ -121,24 +130,31 @@ const SCENES = {
 
       let lidAngle = 0;
       return {
-        mover: hand,
-        moverAxis: "z",
-        // Fingertips reach ~1.05 units in front of the hand's centre
-        // (fingers are along local +y, rotated to point at the bin).
-        moverMin: sensorZ + 0.25 + 1.05 + 0.2, // fingertips ~2 cm from the sensor
-        moverMax: sensorZ + 15,
-        sensorFace: sensorZ + 0.25,
-        moverFrontOffset: 1.05,
+        movers: [{
+          obj: hand,
+          slot: "sensor",
+          axis: "z",
+          // Fingertips reach ~1.05 units in front of the hand's centre
+          // (fingers are along local +y, rotated to point at the bin).
+          min: sensorZ + 0.25 + 1.05 + 0.2, // fingertips ~2 cm from the sensor
+          max: sensorZ + 15,
+          sensorFace: sensorZ + 0.25,
+          frontOffset: 1.05,
+        }],
+        // Returns true while still animating, so the view keeps redrawing
+        // until the lid settles (and stops redrawing once it has).
         update(s) {
           // servo 0° = closed; opening follows the servo angle, capped
           // at 110° so a servo.write(180) doesn't fold the lid through
           // the bin's back wall.
           const target = s.lid == null ? 0 : Math.min(s.lid, 110);
           lidAngle += (target - lidAngle) * 0.25;
+          if (Math.abs(target - lidAngle) < 0.05) lidAngle = target;
           lidPivot.rotation.x = -THREE.MathUtils.degToRad(lidAngle);
           ledMat.color.setHex(s.led ? 0xff3030 : 0x550000);
           ledMat.emissive.setHex(s.led ? 0xff2020 : 0x000000);
           beeper.scale.setScalar(s.buzzer ? 1 + 0.12 * Math.sin(performance.now() / 40) : 1);
+          return lidAngle !== target || !!s.buzzer;
         },
       };
     },
@@ -214,29 +230,210 @@ const SCENES = {
 
       let armAngle = 0;
       return {
-        mover: car,
-        moverAxis: "z",
-        moverMin: -14,
-        moverMax: 22,
-        sensorFace: sensorZ,
-        moverFrontOffset: CAR_HALF,
-        // A closed barrier physically blocks the car — students see the
-        // car stop dead at the arm until their code raises it.
-        constrain(z) {
-          const armClear = armAngle > 60;
-          const stopZ = 0.32 + 0.1 + CAR_HALF;
-          if (!armClear && z < stopZ && car.position.z >= stopZ - 0.01) return stopZ;
-          return z;
-        },
+        movers: [{
+          obj: car,
+          slot: "sensor",
+          axis: "z",
+          min: -14,
+          max: 22,
+          sensorFace: sensorZ,
+          frontOffset: CAR_HALF,
+          // A closed barrier physically blocks the car — students see the
+          // car stop dead at the arm until their code raises it.
+          constrain(z) {
+            const armClear = armAngle > 60;
+            const stopZ = 0.32 + 0.1 + CAR_HALF;
+            if (!armClear && z < stopZ && car.position.z >= stopZ - 0.01) return stopZ;
+            return z;
+          },
+        }],
         update(s) {
           const target = s.arm == null ? 0 : Math.min(s.arm, 90);
           armAngle += (target - armAngle) * 0.2;
+          if (Math.abs(target - armAngle) < 0.05) armAngle = target;
           armPivot.rotation.z = THREE.MathUtils.degToRad(armAngle);
           redMat.color.setHex(s.red ? 0xff2a2a : 0x440000);
           redMat.emissive.setHex(s.red ? 0xff0000 : 0x000000);
           greenMat.color.setHex(s.green ? 0x33ff66 : 0x003300);
           greenMat.emissive.setHex(s.green ? 0x00cc33 : 0x000000);
           lampBox.scale.x = s.buzzer ? 1 + 0.06 * Math.sin(performance.now() / 40) : 1;
+          return armAngle !== target || !!s.buzzer;
+        },
+      };
+    },
+  },
+  // Works for ANY circuit: every part the simulator drives gets a 3D
+  // stand-in on a workbench (servo with a moving horn, glowing LED, pulsing
+  // buzzer, spinning stepper...), and every ultrasonic/PIR sensor gets its
+  // own draggable block in front of it. No linking needed — it reads the
+  // circuit directly. Parts the simulator doesn't animate are shown as a
+  // labelled grey block so nothing silently disappears.
+  workbench: {
+    name: "Workbench (any project)",
+    waveLabel: "👋 Wave",
+    hint: "Every part in your circuit appears here. Drag a block toward a sensor (or press Wave) and watch your outputs react.",
+    cmPerUnit: 10,
+    pirRangeCm: 100,
+    slots: [],
+    dynamic: true,
+    camera: { target: [0, 0.5, 2.5], radius: 15, theta: 0.35, phi: 0.95 },
+    build(THREE, scene, comps) {
+      const items = []; // { comp, update(): animating }
+      const movers = [];
+      const table = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 1), new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.8 }));
+      table.receiveShadow = true;
+      scene.add(table);
+
+      const label = (text) => {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 64;
+        const g = c.getContext("2d");
+        g.fillStyle = "rgba(20,24,32,0.85)";
+        g.fillRect(0, 0, 256, 64);
+        g.fillStyle = "#fff";
+        g.font = "bold 26px sans-serif";
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(text.length > 18 ? text.slice(0, 17) + "…" : text, 128, 32);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+        s.scale.set(1.6, 0.4, 1);
+        return s;
+      };
+      const mat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...extra });
+
+      const parts = comps.filter((c) => !/arduino|breadboard/.test(c.tag));
+      const cols = Math.max(1, Math.ceil(Math.sqrt(parts.length)));
+      const SPACING = 3.2;
+      parts.forEach((comp, i) => {
+        const g = new THREE.Group();
+        const col = i % cols, row = Math.floor(i / cols);
+        g.position.set((col - (cols - 1) / 2) * SPACING, 0, -row * SPACING);
+        scene.add(g);
+        const name = comp.tag.replace(/^wokwi-/, "").replace(/-/g, " ");
+        const tag = label(name);
+        tag.position.set(0, 2.1, 0);
+        g.add(tag);
+
+        if (comp.tag === "wokwi-servo") {
+          const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.6), mat(0x1f4fa8));
+          body.position.y = 0.45; body.castShadow = true; g.add(body);
+          const horn = new THREE.Group(); horn.position.set(0.3, 0.95, 0); g.add(horn);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 20), mat(0xffffff));
+          horn.add(hub);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.16), mat(0xffffff));
+          arm.position.x = 0.4; horn.add(arm);
+          let cur = 0;
+          items.push({ update() {
+            const t = Number(comp.el.angle) || 0;
+            cur += (t - cur) * 0.3; if (Math.abs(t - cur) < 0.05) cur = t;
+            horn.rotation.y = THREE.MathUtils.degToRad(cur);
+            return cur !== t;
+          } });
+        } else if (comp.tag === "wokwi-led" || comp.tag === "wokwi-rgb-led" || comp.tag === "wokwi-neopixel") {
+          const COLORS = { red: 0xff2020, green: 0x20ff50, blue: 0x2080ff, yellow: 0xffe020, orange: 0xff8a20, white: 0xffffff, purple: 0xb040ff };
+          const m = mat(0x333333, { transparent: true, opacity: 0.9 });
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 16), m);
+          bulb.position.y = 0.6; g.add(bulb);
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 24), m);
+          base.position.y = 0.3; g.add(base);
+          const light = new THREE.PointLight(0xffffff, 0, 4); light.position.y = 0.8; g.add(light);
+          items.push({ update() {
+            let hex = 0;
+            if (comp.tag === "wokwi-led") hex = comp.el.value ? (COLORS[comp.el.color] || COLORS.red) : 0;
+            else if (comp.tag === "wokwi-rgb-led") hex = (comp.el.ledRed ? 0xff0000 : 0) | (comp.el.ledGreen ? 0x00ff00 : 0) | (comp.el.ledBlue ? 0x0000ff : 0);
+            else {
+              const n = (v) => Math.max(0, Math.min(255, Math.round((Number(v) || 0) <= 1 ? (Number(v) || 0) * 255 : Number(v))));
+              hex = (n(comp.el.r) << 16) | (n(comp.el.g) << 8) | n(comp.el.b);
+            }
+            m.color.setHex(hex || 0x333333);
+            m.emissive.setHex(hex);
+            light.color.setHex(hex || 0xffffff);
+            light.intensity = hex ? 3 : 0;
+            return false;
+          } });
+        } else if (comp.tag === "wokwi-buzzer") {
+          const m = mat(0x111111);
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 28), m);
+          b.position.y = 0.25; g.add(b);
+          const rings = [];
+          for (let k = 0; k < 3; k++) {
+            const r = new THREE.Mesh(new THREE.TorusGeometry(0.6 + k * 0.25, 0.03, 8, 40), mat(0xffb020, { transparent: true, opacity: 0 }));
+            r.rotation.x = Math.PI / 2; r.position.y = 0.55; g.add(r); rings.push(r);
+          }
+          items.push({ update() {
+            const on = !!comp.el.hasSignal;
+            const t = performance.now() / 300;
+            rings.forEach((r, k) => { r.material.opacity = on ? 0.5 + 0.5 * Math.sin(t * 3 - k) : 0; });
+            return on;
+          } });
+        } else if (comp.tag === "wokwi-stepper-motor" || comp.tag === "wokwi-biaxial-stepper") {
+          const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 1.2), mat(0x3a3f47, { metalness: 0.5 }));
+          body.position.y = 0.5; g.add(body);
+          const disc = new THREE.Group(); disc.position.y = 1.05; g.add(disc);
+          const d = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 32), mat(0xdddddd));
+          disc.add(d);
+          const mark = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.1), mat(0xe03131));
+          mark.position.x = 0.22; disc.add(mark);
+          items.push({ update() {
+            disc.rotation.y = -THREE.MathUtils.degToRad(Number(comp.el.angle) || 0);
+            return false;
+          } });
+        } else if (comp.tag === "wokwi-ks2e-m-dc5") {
+          const m = mat(0x2b2f36);
+          const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.7), m);
+          body.position.y = 0.4; g.add(body);
+          const lamp = mat(0x330000);
+          const ind = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), lamp);
+          ind.position.set(0, 0.9, 0); g.add(ind);
+          items.push({ update() {
+            const on = comp.el.classList.contains("relay-energized-1") || comp.el.classList.contains("relay-energized-2");
+            lamp.color.setHex(on ? 0xff3030 : 0x330000);
+            lamp.emissive.setHex(on ? 0xff0000 : 0);
+            return false;
+          } });
+        } else if (comp.tag === "wokwi-hc-sr04" || comp.tag === "wokwi-pir-motion-sensor") {
+          const isUs = comp.tag === "wokwi-hc-sr04";
+          const board = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.1), mat(isUs ? 0x1b5fa8 : 0x2e7d32));
+          board.position.set(0, 0.6, 0.6); g.add(board);
+          if (isUs) {
+            for (const x of [-0.38, 0.38]) {
+              const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.22, 20), mat(0xc0c4c8, { metalness: 0.7 }));
+              eye.rotation.x = Math.PI / 2; eye.position.set(x, 0.6, 0.75); g.add(eye);
+            }
+          } else {
+            const dome = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf5f5f5));
+            dome.rotation.x = Math.PI / 2; dome.position.set(0, 0.6, 0.65); g.add(dome);
+          }
+          // Draggable target block in front of the sensor (+z).
+          const block = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.3), mat(0xf59f00));
+          block.castShadow = true;
+          const face = g.position.z + 0.8;
+          block.position.set(g.position.x, 0.6, face + 0.15 + 5);
+          scene.add(block);
+          movers.push({ obj: block, comp, axis: "z", min: face + 0.15 + 0.2, max: face + 0.15 + 12, sensorFace: face, frontOffset: 0.15 });
+        } else {
+          // Not animated by the simulator (yet): show it, honestly labelled.
+          const box = new THREE.Mesh(new THREE.BoxGeometry(1, 0.6, 0.8), mat(0x9aa0a8));
+          box.position.y = 0.3; g.add(box);
+          tag.material.map.dispose();
+          const t2 = label(name + " (static)");
+          g.remove(tag); t2.position.copy(tag.position); g.add(t2);
+        }
+      });
+
+      // Size the table to fit everything (plus room for sensor blocks).
+      const rows = Math.max(1, Math.ceil(parts.length / cols));
+      table.scale.set(cols * SPACING + 1, 1, rows * SPACING + 4);
+      table.position.set(0, -0.15, -(rows - 1) * SPACING / 2 + 1.5);
+
+      return {
+        movers,
+        empty: parts.length === 0,
+        frameCenter: [table.position.x, 0.5, table.position.z],
+        frameSize: Math.max(table.scale.x, table.scale.z),
+        update() {
+          let animating = false;
+          for (const it of items) if (it.update()) animating = true;
+          return animating;
         },
       };
     },
@@ -293,6 +490,8 @@ function resolveLinks(sceneDef, saved) {
 }
 
 function el(id) { return document.getElementById(id); }
+function getComp(id) { return id ? components().find((c) => c.id === id) : null; }
+function moverComp(m) { return m.comp || getComp(state.links[m.slot]); }
 
 function renderLinks() {
   const box = el("view3dLinks");
@@ -326,18 +525,24 @@ function renderLinks() {
       saved.links = saved.links || {};
       saved.links[state.id] = { ...state.links };
       save(saved);
+      for (const m of state.built.movers) m.lastFed = undefined;
       renderStatus();
+      state.dirty = true;
     });
     row.append(name, sel);
     box.appendChild(row);
   }
-  state.componentSignature = comps.map((c) => c.id).join(",");
   renderStatus();
 }
 
 function renderStatus() {
   const s = el("view3dStatus");
   if (!s || !state) return;
+  if (state.def.dynamic && state.built.empty) {
+    s.textContent = "Add parts to your circuit — each one will appear here in 3D.";
+    s.className = "v3d-status v3d-status--warn";
+    return;
+  }
   const missing = state.def.slots.filter((sl) => !sl.optional && !state.links[sl.key]);
   if (missing.length) {
     const need = missing.map((sl) => sl.accepts.map((t) => TAG_NAMES[t]).join(" or ")).join(", ");
@@ -349,29 +554,70 @@ function renderStatus() {
   }
 }
 
-function getComp(id) { return id ? components().find((c) => c.id === id) : null; }
+// ---- sensor <-> mover, both directions ----
+function moverDistanceCm(m) {
+  const front = m.obj.position[m.axis] - m.frontOffset;
+  const d = front - m.sensorFace;
+  return d < 0 ? 400 : d * state.def.cmPerUnit; // behind the sensor: out of range
+}
 
-// Feeds the moving object's position to the linked sensor exactly like
-// the toolbar does (see arduinoLab.js's componentSliderInput / sensor
-// toggle handlers), so the running sketch sees it immediately.
-function feedSensor(distanceCm) {
-  const comp = getComp(state.links.sensor);
+function setMoverPos(m, v) {
+  v = Math.max(m.min, Math.min(m.max, v));
+  if (m.constrain) v = m.constrain(v);
+  if (m.obj.position[m.axis] !== v) { m.obj.position[m.axis] = v; state.dirty = true; }
+}
+
+// Writes the mover's distance into the linked sensor exactly the way the
+// selection toolbar's slider/toggle does (see arduinoLab.js), so the running
+// sketch reads it on its very next trigger.
+function feedSensor(m) {
+  const comp = moverComp(m);
   if (!comp) return;
+  // The toolbar set this value last (and the 3D object may not even be
+  // able to reach it, e.g. 400 cm in the bin scene) — leave it alone until
+  // the student drags/waves the object again.
+  if (m.toolbarOwned) return;
+  const d = moverDistanceCm(m);
   if (comp.tag === "wokwi-hc-sr04") {
-    const v = Math.round(Math.max(2, Math.min(400, distanceCm)));
+    const v = Math.round(Math.max(2, Math.min(400, d)));
     if (comp.sensorValue !== v) {
       comp.sensorValue = v;
       comp.el.dispatchEvent(new CustomEvent("sensor-value-change"));
       state.toolbarDirty = true;
     }
+    m.lastFed = v;
   } else if (comp.tag === "wokwi-pir-motion-sensor") {
-    const triggered = distanceCm <= state.def.pirRangeCm;
+    const triggered = d <= state.def.pirRangeCm;
     if (!!comp.sensorTriggered !== triggered) {
       comp.sensorTriggered = triggered;
       comp.el.dispatchEvent(new CustomEvent("sensor-value-change"));
       state.toolbarDirty = true;
     }
+    m.lastFed = triggered;
   }
+}
+
+// The other direction: if the student changed the sensor from the circuit
+// toolbar (slider / Idle-Triggered toggle) since we last fed it, move the
+// 3D object to match instead of overwriting their value.
+function followToolbar(m) {
+  const comp = moverComp(m);
+  if (!comp || m.lastFed === undefined) return false;
+  if (comp.tag === "wokwi-hc-sr04" && comp.sensorValue !== undefined && comp.sensorValue !== m.lastFed) {
+    setMoverPos(m, m.sensorFace + m.frontOffset + comp.sensorValue / state.def.cmPerUnit);
+    m.lastFed = comp.sensorValue;
+    m.toolbarOwned = true;
+    return true;
+  }
+  if (comp.tag === "wokwi-pir-motion-sensor" && !!comp.sensorTriggered !== m.lastFed) {
+    const inside = m.sensorFace + m.frontOffset + (state.def.pirRangeCm * 0.5) / state.def.cmPerUnit;
+    const outside = m.sensorFace + m.frontOffset + (state.def.pirRangeCm * 1.6) / state.def.cmPerUnit;
+    setMoverPos(m, comp.sensorTriggered ? inside : outside);
+    m.lastFed = !!comp.sensorTriggered;
+    m.toolbarOwned = true;
+    return true;
+  }
+  return false;
 }
 
 function readOutputs() {
@@ -380,7 +626,7 @@ function readOutputs() {
     if (slot.kind !== "output") continue;
     const comp = getComp(state.links[slot.key]);
     if (!comp) { out[slot.key] = null; continue; }
-    if (comp.tag === "wokwi-servo") out[slot.key] = Number(comp.el.angle) || 0;
+    if (comp.tag === "wokwi-servo") out[slot.key] = Math.round((Number(comp.el.angle) || 0) * 10) / 10;
     else if (comp.tag === "wokwi-led") out[slot.key] = !!comp.el.value;
     else if (comp.tag === "wokwi-buzzer") out[slot.key] = !!comp.el.hasSignal;
   }
@@ -396,6 +642,7 @@ function updateCamera() {
     t.z + c.radius * Math.sin(c.phi) * Math.cos(c.theta)
   );
   state.camera.lookAt(t);
+  state.dirty = true;
 }
 
 function fit() {
@@ -405,14 +652,17 @@ function fit() {
   state.renderer.setSize(w, h, false);
   state.camera.aspect = w / h;
   state.camera.updateProjectionMatrix();
+  state.dirty = true;
 }
 
 function buildScene(sceneId) {
   teardownScene();
-  const def = SCENES[sceneId] || SCENES["smart-bin"];
+  const def = SCENES[sceneId] || SCENES.workbench;
   const wrap = el("view3dCanvasWrap");
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Capped pixel ratio: a 3x phone screen would otherwise render 9x the
+  // pixels for no visible benefit, stealing time from the simulator.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
@@ -430,10 +680,11 @@ function buildScene(sceneId) {
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 });
   scene.add(sun);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0xc9d3c0, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.31; ground.receiveShadow = true; scene.add(ground);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
-  const built = def.build(THREE, scene);
+  const comps = components();
+  const built = def.build(THREE, scene, comps);
 
   const saved = loadSaved();
   state = {
@@ -441,11 +692,30 @@ function buildScene(sceneId) {
     links: resolveLinks(def, saved.links && saved.links[sceneId]),
     cam: { target: new THREE.Vector3(...def.camera.target), radius: def.camera.radius, theta: def.camera.theta, phi: def.camera.phi },
     raf: 0, wave: null, toolbarDirty: false, lastToolbarRefresh: 0,
+    dirty: true, lastOutputs: "", lastRender: 0, dragging: false,
+    componentSignature: comps.map((c) => c.id + c.tag).join(","),
   };
+  if (def.dynamic) {
+    // Frame the whole bench, however many parts the circuit has.
+    state.cam.radius = Math.max(12, Math.min(45, built.frameSize * 1.9 + 4));
+    state.cam.target.set(...built.frameCenter);
+  }
+  // Start every sensor's object where the sensor's current reading says it is.
+  for (const m of built.movers) {
+    const comp = moverComp(m);
+    if (comp && comp.tag === "wokwi-hc-sr04" && comp.sensorValue !== undefined) {
+      m.lastFed = -1; // forces followToolbar to place it from the reading
+    } else if (comp && comp.tag === "wokwi-pir-motion-sensor") {
+      m.lastFed = !comp.sensorTriggered; // ditto
+    }
+  }
   updateCamera();
   fit();
   const waveBtn = el("view3dWave");
-  if (waveBtn) waveBtn.textContent = def.waveLabel || "Wave";
+  if (waveBtn) {
+    waveBtn.textContent = def.waveLabel || "Wave";
+    waveBtn.hidden = built.movers.length === 0;
+  }
   renderLinks();
   bindPointer();
   loop();
@@ -457,84 +727,95 @@ function teardownScene() {
   state.unbindPointer && state.unbindPointer();
   state.scene.traverse((n) => {
     if (n.geometry) n.geometry.dispose();
-    if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => m.dispose());
+    if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
   });
   state.renderer.dispose();
   state = null;
 }
 
-function distanceCm() {
-  const b = state.built;
-  const front = b.mover.position[b.moverAxis] - b.moverFrontOffset;
-  const d = front - b.sensorFace;
-  // Behind the sensor (e.g. the car already drove past it): out of range.
-  if (d < 0) return 400;
-  return d * state.def.cmPerUnit;
-}
-
-function setMover(v) {
-  const b = state.built;
-  v = Math.max(b.moverMin, Math.min(b.moverMax, v));
-  if (b.constrain) v = b.constrain(v);
-  b.mover.position[b.moverAxis] = v;
-}
-
 function loop() {
   if (!state) return;
   state.raf = requestAnimationFrame(loop);
+  const now = performance.now();
+  const movers = state.built.movers;
 
-  // "Wave" animation: approach, hold, retreat.
+  // "Wave": every sensor's object approaches, holds, and retreats.
   if (state.wave) {
     const w = state.wave;
-    const t = (performance.now() - w.start) / 1000;
-    const b = state.built;
-    const near = b.sensorFace + b.moverFrontOffset + 10 / state.def.cmPerUnit; // ~10 cm (bin) / 10 m scaled
-    const target = t < 1.2 ? w.from + (near - w.from) * (t / 1.2)
-      : t < 3.7 ? near
-      : t < 4.9 ? near + (w.from - near) * ((t - 3.7) / 1.2)
-      : null;
-    // On a slow device one frame can jump past the retreat phase entirely
-    // — always finish back where the wave started.
-    if (target === null) { setMover(w.from); state.wave = null; }
-    else setMover(target);
+    const t = (now - w.start) / 1000;
+    movers.forEach((m, i) => {
+      const from = w.from[i];
+      const near = m.sensorFace + m.frontOffset + 10 / state.def.cmPerUnit;
+      const target = t < 1.2 ? from + (near - from) * (t / 1.2)
+        : t < 4.2 ? near
+        : t < 5.4 ? near + (from - near) * ((t - 4.2) / 1.2)
+        : from; // always finish where it started, even if a slow frame skipped the retreat
+      setMoverPos(m, target);
+    });
+    if (t >= 5.4) state.wave = null;
   }
 
-  const d = distanceCm();
-  feedSensor(d);
-  state.built.update(readOutputs());
-
-  const hud = el("view3dDistance");
-  if (hud) {
-    const sensor = getComp(state.links.sensor);
-    hud.textContent = !sensor ? "" : sensor.tag === "wokwi-pir-motion-sensor"
-      ? (d <= state.def.pirRangeCm ? "PIR: motion detected" : "PIR: idle")
-      : "Distance: " + (d >= 400 ? "out of range" : Math.round(d) + " cm");
+  for (const m of movers) {
+    if (!state.dragging && !state.wave) followToolbar(m);
+    feedSensor(m);
   }
 
-  // Keep the selection-toolbar slider in step with the 3D object (at most
-  // ~5×/s — re-rendering the toolbar every frame is wasteful).
-  const now = performance.now();
-  if (state.toolbarDirty && now - state.lastToolbarRefresh > 200) {
-    state.toolbarDirty = false;
+  const outputs = readOutputs();
+  const outKey = JSON.stringify(outputs);
+  if (outKey !== state.lastOutputs) { state.lastOutputs = outKey; state.dirty = true; }
+  const animating = state.built.update(outputs);
+
+  // Only draw when something actually changed (or is mid-animation), and
+  // at most ~30 fps. The simulator shares this thread: every millisecond
+  // spent redrawing an unchanged scene is a millisecond the student's
+  // sketch falls behind real time.
+  if ((state.dirty || animating) && now - state.lastRender >= 33) {
+    state.dirty = false;
+    state.lastRender = now;
+    state.renderer.render(state.scene, state.camera);
+  }
+
+  if (now - state.lastToolbarRefresh > 250) {
     state.lastToolbarRefresh = now;
-    bridge() && bridge().refreshToolbar();
+    renderHud();
+    if (state.toolbarDirty) {
+      state.toolbarDirty = false;
+      bridge() && bridge().refreshToolbar();
+    }
   }
 
   // Parts added/removed on the canvas while the panel is open.
   if (now - (state.lastSigCheck || 0) > 1000) {
     state.lastSigCheck = now;
-    const sig = components().map((c) => c.id).join(",");
+    const sig = components().map((c) => c.id + c.tag).join(",");
     if (sig !== state.componentSignature) {
+      if (state.def.dynamic) { buildScene(state.id); return; }
       const saved = loadSaved();
       state.links = resolveLinks(state.def, saved.links && saved.links[state.id]);
+      state.componentSignature = sig;
       renderLinks();
     }
   }
-
-  state.renderer.render(state.scene, state.camera);
 }
 
-// Drag the hand/car if the pointer lands on it; otherwise orbit the
+function renderHud() {
+  const hud = el("view3dDistance");
+  if (!hud) return;
+  const lines = [];
+  for (const m of state.built.movers) {
+    const comp = moverComp(m);
+    if (!comp) continue;
+    const d = moverDistanceCm(m);
+    const who = state.built.movers.length > 1 ? (labelComponents().get(comp.id) || "Sensor") + ": " : "";
+    lines.push(who + (comp.tag === "wokwi-pir-motion-sensor"
+      ? (d <= state.def.pirRangeCm ? "PIR motion detected" : "PIR idle")
+      : "Distance " + (d >= 400 ? "out of range" : Math.round(d) + " cm")));
+  }
+  const running = document.getElementById("stopBtn") && !document.getElementById("stopBtn").disabled;
+  hud.textContent = lines.join("  ·  ") + (running ? "" : (lines.length ? "  —  " : "") + "press ▶ Run to make it react");
+}
+
+// Drag a hand/car/block if the pointer lands on one; otherwise orbit the
 // camera. Wheel / pinch zooms.
 function bindPointer() {
   const canvas = state.renderer.domElement;
@@ -542,13 +823,23 @@ function bindPointer() {
   const ndc = new THREE.Vector2();
   const plane = new THREE.Plane();
   const hit = new THREE.Vector3();
-  let mode = null, lastX = 0, lastY = 0, grabOffset = 0;
+  let mode = null, lastX = 0, lastY = 0, grabOffset = 0, active = null;
   const pointers = new Map();
   let pinchDist = 0;
 
   function toNdc(e) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  }
+  function pickMover(e) {
+    toNdc(e);
+    ray.setFromCamera(ndc, state.camera);
+    let best = null, bestDist = Infinity;
+    for (const m of state.built.movers) {
+      const h = ray.intersectObject(m.obj, true)[0];
+      if (h && h.distance < bestDist) { best = m; bestDist = h.distance; }
+    }
+    return best;
   }
   function pointOnDragPlane(e) {
     toNdc(e);
@@ -566,15 +857,15 @@ function bindPointer() {
       return;
     }
     state.wave = null;
-    toNdc(e);
-    ray.setFromCamera(ndc, state.camera);
-    const mover = state.built.mover;
-    if (ray.intersectObject(mover, true).length) {
-      // Drag on a horizontal plane through the object, project onto its axis.
-      plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), mover.position);
+    const m = pickMover(e);
+    if (m) {
+      active = m;
+      m.toolbarOwned = false; // the student grabbed the object: it drives the sensor again
+      plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), m.obj.position);
       const p = pointOnDragPlane(e);
-      grabOffset = p ? mover.position[state.built.moverAxis] - p[state.built.moverAxis] : 0;
+      grabOffset = p ? m.obj.position[m.axis] - p[m.axis] : 0;
       mode = "drag";
+      state.dragging = true;
       canvas.style.cursor = "grabbing";
     } else {
       mode = "orbit";
@@ -590,27 +881,24 @@ function bindPointer() {
       pinchDist = d;
       return;
     }
-    if (mode === "drag") {
+    if (mode === "drag" && active) {
       const p = pointOnDragPlane(e);
-      if (p) setMover(p[state.built.moverAxis] + grabOffset);
+      if (p) setMoverPos(active, p[active.axis] + grabOffset);
     } else if (mode === "orbit") {
       state.cam.theta -= (e.clientX - lastX) * 0.008;
       state.cam.phi = Math.max(0.25, Math.min(1.5, state.cam.phi - (e.clientY - lastY) * 0.006));
       updateCamera();
-    } else {
-      // hover feedback
-      toNdc(e);
-      ray.setFromCamera(ndc, state.camera);
-      canvas.style.cursor = ray.intersectObject(state.built.mover, true).length ? "grab" : "default";
+    } else if (!mode) {
+      canvas.style.cursor = pickMover(e) ? "grab" : "default";
     }
     lastX = e.clientX; lastY = e.clientY;
   };
   const up = (e) => {
     pointers.delete(e.pointerId);
-    if (pointers.size === 0) { mode = null; canvas.style.cursor = "default"; }
+    if (pointers.size === 0) { mode = null; active = null; state.dragging = false; canvas.style.cursor = "default"; }
   };
   function zoom(factor) {
-    state.cam.radius = Math.max(5, Math.min(40, state.cam.radius * factor));
+    state.cam.radius = Math.max(4, Math.min(50, state.cam.radius * factor));
     updateCamera();
   }
   const wheel = (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.1 : 0.9); };
@@ -644,7 +932,7 @@ async function openPanel() {
   }
   const saved = loadSaved();
   const select = el("view3dScene");
-  select.value = SCENES[saved.scene] ? saved.scene : "smart-bin";
+  select.value = SCENES[saved.scene] ? saved.scene : "workbench";
   buildScene(select.value);
 }
 
@@ -659,7 +947,8 @@ function init() {
   const panel = el("view3dPanel");
   if (!btn || !panel) return;
   const select = el("view3dScene");
-  select.innerHTML = Object.entries(SCENES).map(([id, s]) => `<option value="${id}">${s.name}</option>`).join("");
+  const order = ["workbench", ...Object.keys(SCENES).filter((k) => k !== "workbench")];
+  select.innerHTML = order.map((id) => `<option value="${id}">${SCENES[id].name}</option>`).join("");
   btn.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
   el("view3dClose").addEventListener("click", closePanel);
   select.addEventListener("change", () => {
@@ -670,13 +959,12 @@ function init() {
   });
   el("view3dWave").addEventListener("click", () => {
     if (!state) return;
-    state.wave = { start: performance.now(), from: state.built.mover.position[state.built.moverAxis] };
+    state.built.movers.forEach((m) => { m.toolbarOwned = false; });
+    state.wave = { start: performance.now(), from: state.built.movers.map((m) => m.obj.position[m.axis]) };
   });
   el("view3dResetCam").addEventListener("click", () => {
     if (!state) return;
-    const c = state.def.camera;
-    state.cam = { target: new THREE.Vector3(...c.target), radius: c.radius, theta: c.theta, phi: c.phi };
-    updateCamera();
+    buildScene(state.id);
   });
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(el("view3dCanvasWrap"));
