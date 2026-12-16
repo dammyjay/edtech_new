@@ -42,8 +42,15 @@
 
     const dpr = window.devicePixelRatio || 1;
 
-    canvas.style.width = cssWidth + "px";
-    canvas.style.height = cssHeight + "px";
+    // "important" priority: public/css/styles2.css (loaded on every page
+    // via partials/header.ejs) has a global, chart-oriented
+    // `canvas { width:100% !important; height:auto !important }` that
+    // otherwise beats a plain inline size — it stretched the board to the
+    // full wrap width with a matching height, so the wrap cropped it
+    // ("game doesn't fit the screen until I zoom out"). Only an inline
+    // !important outranks a stylesheet !important.
+    canvas.style.setProperty("width", cssWidth + "px", "important");
+    canvas.style.setProperty("height", cssHeight + "px", "important");
     canvas.width = Math.round(cssWidth * dpr);
     canvas.height = Math.round(cssHeight * dpr);
 

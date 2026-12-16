@@ -469,6 +469,36 @@ html.arcade-fullscreen-active, body.arcade-fullscreen-active {
   height: 100%;
   aspect-ratio: auto;
 }
+/* Undo styles2.css's global chart rule (`canvas { width:100% !important;
+   height:auto !important; margin-top:20px }`, loaded on every page via
+   partials/header.ejs) inside the arcade. 2D boards get their exact size
+   inline-!important from ArcadeEngine.fitCanvas; 3D renderers fill their
+   wrap div, which this restores (the global height:auto + 20px margin
+   pushed them past the bottom of their box). */
+#arcadeStage canvas {
+  margin: 0 !important;
+}
+#arcadeStage .arcade-canvas-wrap > div[id$="Wrap"] canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+/* Center the play area under the (already centered) hint, scoreboard
+   and controls, instead of hugging the left edge on a wide screen. */
+#arcadeStage.arcade-stage--fullscreen #arcadeGameContainer > .arcade-canvas-wrap {
+  align-self: center;
+  /* The flex box is usually wider/taller than a fixed-aspect 2D board,
+     so a frame drawn on it showed as an empty band beside the board —
+     draw the frame on the play surface itself instead (below). */
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+#arcadeStage.arcade-stage--fullscreen .arcade-canvas-wrap > canvas,
+#arcadeStage.arcade-stage--fullscreen .arcade-canvas-wrap > div[id$="Wrap"] {
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.06), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
 
 @media (orientation: landscape) and (min-width: 700px) {
   /* On a wide/desktop or landscape view there's width to spare — let the
