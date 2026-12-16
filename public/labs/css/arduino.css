@@ -1575,3 +1575,27 @@ button {
     }
     .v3d-canvas-wrap { height: 50vh; }
 }
+
+/* ---------- 3D "My Model" builder (public/labs/js/arduino3dBuilder.js) ---------- */
+.view3d-panel.v3d-wide { flex-basis: 58%; max-width: 900px; }
+.v3d-links:has(.v3b-row) { display: block; max-height: 46vh; overflow-y: auto; }
+.v3b-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; }
+.v3b-row > span:first-child { color: #555; min-width: 70px; }
+.v3b-tools { justify-content: space-between; }
+.v3b-modes { display: inline-flex; gap: 4px; }
+.v3b-on { background: #1b5fa8 !important; color: #fff; border-color: #1b5fa8 !important; }
+.v3b-snap { font-size: 12px; color: #444; display: inline-flex; align-items: center; gap: 4px; }
+.v3b-shapes .v3d-btn { padding: 4px 8px; }
+.v3b-props { border: 1px solid #e1e4e8; border-radius: 8px; padding: 6px 8px; background: #fff; margin-top: 4px; }
+.v3b-grid { display: grid; grid-template-columns: 90px repeat(3, 1fr); gap: 4px 6px; align-items: center; font-size: 12px; margin: 6px 0; }
+.v3b-grid > span { color: #555; }
+.v3b-grid em, .v3b-row em { font-style: normal; color: #888; font-size: 11px; text-align: center; }
+.v3b-grid input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 12px; padding: 2px 4px; border: 1px solid #c9ced6; border-radius: 5px; }
+.v3b-row select { font-size: 12px; padding: 2px 4px; border-radius: 6px; border: 1px solid #c9ced6; max-width: 100%; }
+.v3b-row input[type=color] { width: 32px; height: 24px; padding: 0; border: 1px solid #c9ced6; border-radius: 5px; background: none; }
+.v3b-spacer { flex: 1; }
+.v3b-danger { color: #c92a2a; }
+.v3b-tip { font-size: 12px; color: #666; margin: 6px 0 2px; line-height: 1.45; }
+@media (max-width: 1100px) {
+    .view3d-panel.v3d-wide { flex-basis: auto; max-width: none; }
+}

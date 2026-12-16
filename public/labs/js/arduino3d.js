@@ -16,6 +16,8 @@
 // three.js is loaded lazily on first open (it's ~600KB) so the Lab doesn't
 // get slower for students who never open the 3D View.
 
+import { mountBuilder } from "./arduino3dBuilder.js";
+
 const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 const STORAGE_KEY = "arduino3d:" + location.pathname;
 
@@ -262,6 +264,18 @@ const SCENES = {
       };
     },
   },
+  // The student's own model, built from basic shapes and linked to their
+  // circuit — see arduino3dBuilder.js. Saved with the project.
+  "my-model": {
+    name: "My Model (build your own)",
+    builder: true,
+    slots: [],
+    cmPerUnit: 1,
+    pirRangeCm: 100,
+    camera: { target: [0, 8, 5], radius: 95, theta: 0.6, phi: 0.95 },
+    build: () => ({ movers: [], update: () => false }),
+  },
+
   // Works for ANY circuit: every part the simulator drives gets a 3D
   // stand-in on a workbench (servo with a moving horn, glowing LED, pulsing
   // buzzer, spinning stepper...), and every ultrasonic/PIR sensor gets its
@@ -679,10 +693,18 @@ function buildScene(sceneId) {
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 });
   scene.add(sun);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0xc9d3c0, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.31; ground.receiveShadow = true; scene.add(ground);
+  if (def.builder) {
+    // Builder works in centimetres on a 100 cm workplane — a bigger sun
+    // shadow box, and no extra ground (the workplane is the ground).
+    sun.position.set(40, 90, 50);
+    Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, far: 300 });
+    scene.background = new THREE.Color(0xf4f7fa);
+  } else {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0xc9d3c0, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.31; ground.receiveShadow = true; scene.add(ground);
+  }
 
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
   const comps = components();
   const built = def.build(THREE, scene, comps);
 
@@ -716,8 +738,32 @@ function buildScene(sceneId) {
     waveBtn.textContent = def.waveLabel || "Wave";
     waveBtn.hidden = built.movers.length === 0;
   }
-  renderLinks();
-  bindPointer();
+  el("view3dPanel").classList.toggle("v3d-wide", !!def.builder);
+  if (def.builder) {
+    // The builder owns the canvas pointer, the links/properties area, the
+    // HUD and the status line.
+    state.builder = mountBuilder({
+      THREE, scene, camera, canvas: renderer.domElement,
+      panel: el("view3dLinks"), statusEl: el("view3dStatus"), hudEl: el("view3dDistance"),
+      bridge: bridge(), labelComponents,
+      requestRender: () => { if (state) state.dirty = true; },
+      toolbarDirty: () => { if (state) state.toolbarDirty = true; },
+      orbit: (dx, dy) => {
+        state.cam.theta -= dx * 0.008;
+        state.cam.phi = Math.max(0.2, Math.min(1.52, state.cam.phi - dy * 0.006));
+        updateCamera();
+      },
+      zoom: (f) => { state.cam.radius = Math.max(15, Math.min(300, state.cam.radius * f)); updateCamera(); },
+      getTarget: () => state.cam.target,
+      snap: () => loadSaved().snap !== false,
+      setSnap: (on) => { const s = loadSaved(); s.snap = !!on; save(s); },
+    });
+    // fit() ran before the panel widened — re-fit once layout settles.
+    requestAnimationFrame(fit);
+  } else {
+    renderLinks();
+    bindPointer();
+  }
   loop();
 }
 
@@ -725,6 +771,7 @@ function teardownScene() {
   if (!state) return;
   cancelAnimationFrame(state.raf);
   state.unbindPointer && state.unbindPointer();
+  state.builder && state.builder.dispose();
   state.scene.traverse((n) => {
     if (n.geometry) n.geometry.dispose();
     if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
@@ -760,10 +807,15 @@ function loop() {
     feedSensor(m);
   }
 
-  const outputs = readOutputs();
-  const outKey = JSON.stringify(outputs);
-  if (outKey !== state.lastOutputs) { state.lastOutputs = outKey; state.dirty = true; }
-  const animating = state.built.update(outputs);
+  let animating;
+  if (state.builder) {
+    animating = state.builder.tick();
+  } else {
+    const outputs = readOutputs();
+    const outKey = JSON.stringify(outputs);
+    if (outKey !== state.lastOutputs) { state.lastOutputs = outKey; state.dirty = true; }
+    animating = state.built.update(outputs);
+  }
 
   // Only draw when something actually changed (or is mid-animation), and
   // at most ~30 fps. The simulator shares this thread: every millisecond
@@ -777,7 +829,7 @@ function loop() {
 
   if (now - state.lastToolbarRefresh > 250) {
     state.lastToolbarRefresh = now;
-    renderHud();
+    if (!state.builder) renderHud();
     if (state.toolbarDirty) {
       state.toolbarDirty = false;
       bridge() && bridge().refreshToolbar();
@@ -790,6 +842,8 @@ function loop() {
     const sig = components().map((c) => c.id + c.tag).join(",");
     if (sig !== state.componentSignature) {
       if (state.def.dynamic) { buildScene(state.id); return; }
+      state.componentSignature = sig;
+      if (state.builder) { state.builder.componentsChanged(); return; }
       const saved = loadSaved();
       state.links = resolveLinks(state.def, saved.links && saved.links[state.id]);
       state.componentSignature = sig;
@@ -947,7 +1001,13 @@ function init() {
   const panel = el("view3dPanel");
   if (!btn || !panel) return;
   const select = el("view3dScene");
-  const order = ["workbench", ...Object.keys(SCENES).filter((k) => k !== "workbench")];
+  const order = ["workbench", "my-model", ...Object.keys(SCENES).filter((k) => k !== "workbench" && k !== "my-model")];
+  // Undo/redo/project load re-creates every part object on the canvas
+  // (same ids, new objects) — the Workbench holds direct references, so
+  // rebuild it. (Linked scenes and the builder look parts up by id.)
+  window.addEventListener("arduino3d-model-restored", () => {
+    if (state && state.def.dynamic) buildScene(state.id);
+  });
   select.innerHTML = order.map((id) => `<option value="${id}">${SCENES[id].name}</option>`).join("");
   btn.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
   el("view3dClose").addEventListener("click", closePanel);

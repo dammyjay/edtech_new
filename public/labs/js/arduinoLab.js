@@ -66,10 +66,23 @@ const wires = []; // { id, from: {componentId, pin}, to: {componentId, pin} }
 // exact way the selection toolbar does (comp.sensorValue /
 // comp.sensorTriggered + a "sensor-value-change" event) — so no simulation
 // code needs to know the 3D view exists.
+// The student's own 3D model ("My Model" builder in arduino3d.js) — plain
+// JSON, saved INSIDE the circuit snapshot (serializeCircuit/restoreCircuit)
+// so it autosaves, reloads, submits, exports and undoes with the project
+// exactly like the circuit does, with no backend change.
+let model3d = null;
 window.ArduinoLabBridge = {
   getComponents: () => [...placedComponents.values()],
   refreshToolbar: () => {
     try { renderSelectionToolbar(); } catch (_) { /* toolbar not ready yet */ }
+  },
+  getModel: () => (model3d ? JSON.parse(JSON.stringify(model3d)) : null),
+  // withHistory: snapshot for undo first (call once per discrete edit or
+  // at the START of a drag, never on every pointermove).
+  setModel: (model, withHistory) => {
+    if (withHistory) recordHistory();
+    model3d = model ? JSON.parse(JSON.stringify(model)) : null;
+    scheduleAutoSave();
   },
 };
 
@@ -3718,6 +3731,7 @@ function serializeCircuit() {
       waypoints: (w.waypoints || []).map((wp) => ({ x: wp.x, y: wp.y })),
     })),
     breadboardPlacements: [...breadboardPlacements.entries()],
+    model3d: model3d ? JSON.parse(JSON.stringify(model3d)) : null,
   };
 }
 
@@ -3787,6 +3801,9 @@ async function restoreCircuit(snapshot) {
     renderSelectionToolbar();
     renderWireToolbar();
     if (canvasHint) canvasHint.style.display = placedComponents.size ? "none" : "";
+    model3d = snapshot && snapshot.model3d ? JSON.parse(JSON.stringify(snapshot.model3d)) : null;
+    // Project load / undo / redo: an open 3D "My Model" view reloads it.
+    window.dispatchEvent(new CustomEvent("arduino3d-model-restored"));
   } finally {
     suppressHistory = false;
   }
