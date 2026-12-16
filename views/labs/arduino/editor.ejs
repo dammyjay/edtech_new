@@ -171,6 +171,9 @@
       <button id="stopBtn" class="lab-icon-btn" title="Stop" disabled>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
       </button>
+      <button id="view3dBtn" class="lab-icon-btn" title="3D View — see your project move (smart bin, gate…)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
+      </button>
       <div class="lab-topbar-divider"></div>
       <button id="connectBoardBtn" class="lab-icon-btn" title="Connect to an Arduino Uno over USB">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h16v6H4z"/><path d="M8 9V5a1 1 0 0 1 1-1h2v5M15 9V5a1 1 0 0 1-1-1h-2v5"/><path d="M9 15v3M15 15v3"/></svg>
@@ -381,6 +384,20 @@
         </div>
 
       </div>
+
+      <aside id="view3dPanel" class="view3d-panel" hidden aria-label="3D View">
+        <div class="v3d-header">
+          <strong>3D View</strong>
+          <select id="view3dScene" title="Choose a project model"></select>
+          <button type="button" id="view3dWave" class="v3d-btn" title="Move the object toward the sensor and back">👋 Wave</button>
+          <button type="button" id="view3dResetCam" class="v3d-btn" title="Reset camera">⟲</button>
+          <button type="button" id="view3dClose" class="v3d-btn" title="Close 3D View">✕</button>
+        </div>
+        <div id="view3dCanvasWrap" class="v3d-canvas-wrap"></div>
+        <div id="view3dDistance" class="v3d-distance"></div>
+        <div id="view3dLinks" class="v3d-links"></div>
+        <p id="view3dStatus" class="v3d-status"></p>
+      </aside>
     </div>
 
     <div class="right-panel">
@@ -449,6 +466,7 @@
 <!-- Same autosave-while-offline queue Web Lab and Blockly Lab already use. -->
 <script src="/labs/js/offlineSync.js"></script>
 <script src="/labs/js/arduinoLab.js"></script>
+<script type="module" src="/labs/js/arduino3d.js"></script>
 <script src="/labs/js/arduinoBlocksLab.js"></script>
 <script src="/labs/js/arduinoFlash.js"></script>
 <script src="/labs/js/labProjectBar.js"></script>

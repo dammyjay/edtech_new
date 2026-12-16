@@ -1471,3 +1471,107 @@ button {
         height: 320px;
     }
 }
+
+/* ---------- 3D View panel (public/labs/js/arduino3d.js) ----------
+   Sits beside the circuit canvas inside .canvas-wrap (a flex row), so
+   students see the wiring and the moving model at the same time. */
+.lab-icon-btn--active {
+    background: rgba(255,255,255,0.28);
+}
+.view3d-panel {
+    flex: 0 0 42%;
+    min-width: 300px;
+    max-width: 620px;
+    display: flex;
+    flex-direction: column;
+    background: #f7f8fa;
+    border-left: 1px solid #d6dae0;
+    min-height: 0;
+}
+.view3d-panel[hidden] { display: none; }
+.v3d-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e1e4e8;
+    font-size: 13px;
+}
+.v3d-header strong { margin-right: auto; }
+.v3d-header select { font-size: 12px; padding: 3px 4px; border-radius: 6px; border: 1px solid #c9ced6; }
+.v3d-btn {
+    border: 1px solid #c9ced6;
+    background: #fff;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.v3d-btn:hover { background: #eef1f5; }
+.v3d-canvas-wrap {
+    flex: 1 1 auto;
+    min-height: 220px;
+    position: relative;
+    overflow: hidden;
+}
+/* styles2.css (loaded on every page via the header) forces every canvas to
+   width:100%/height:auto with a 20px top margin — the renderer must fill
+   its box exactly instead. */
+.v3d-canvas-wrap canvas {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    display: block;
+}
+.v3d-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    color: #555;
+    font-size: 13px;
+}
+.v3d-distance {
+    font: 600 12px/1.4 ui-monospace, monospace;
+    color: #1b5fa8;
+    padding: 4px 10px 0;
+    min-height: 18px;
+}
+.v3d-links {
+    display: grid;
+    gap: 4px;
+    padding: 6px 10px;
+}
+.v3d-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+.v3d-link-name { flex: 1; color: #333; }
+.v3d-link select { font-size: 12px; padding: 2px 4px; border-radius: 6px; border: 1px solid #c9ced6; max-width: 55%; }
+.v3d-status {
+    margin: 0;
+    padding: 4px 10px 10px;
+    font-size: 12px;
+    color: #555;
+    line-height: 1.45;
+}
+.v3d-status--warn { color: #b45309; font-weight: 600; }
+
+/* Narrow screens: canvas-wrap stacks, so the 3D view goes under the
+   circuit canvas at full width instead of squeezing beside it. */
+@media (max-width: 1100px) {
+    .canvas-wrap:has(.view3d-panel:not([hidden])) { flex-direction: column; }
+    .view3d-panel {
+        flex: 0 0 auto;
+        max-width: none;
+        min-width: 0;
+        border-left: none;
+        border-top: 1px solid #d6dae0;
+    }
+    .v3d-canvas-wrap { height: 50vh; }
+}

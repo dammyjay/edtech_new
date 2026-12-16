@@ -58,6 +58,21 @@ const placedComponents = new Map(); // id -> { id, tag, el }
 const pinCircles = new Map(); // "componentId::pinName" -> <circle>
 const wires = []; // { id, from: {componentId, pin}, to: {componentId, pin} }
 
+// Read-mostly bridge for the 3D View (public/labs/js/arduino3d.js, an ES
+// module that can't see this classic script's top-level consts by name in
+// every browser reliably). The 3D scene only READS live visual state the
+// bindings below already write onto each part's element (servo.angle,
+// led.value, buzzer.hasSignal, stepper.angle) and WRITES sensor inputs the
+// exact way the selection toolbar does (comp.sensorValue /
+// comp.sensorTriggered + a "sensor-value-change" event) — so no simulation
+// code needs to know the 3D view exists.
+window.ArduinoLabBridge = {
+  getComponents: () => [...placedComponents.values()],
+  refreshToolbar: () => {
+    try { renderSelectionToolbar(); } catch (_) { /* toolbar not ready yet */ }
+  },
+};
+
 // Dragging a part from the palette onto the canvas — deliberately built
 // on Pointer Events (fires uniformly for mouse, touch, and pen) instead
 // of the native HTML5 Drag and Drop API (dragstart/dragover/drop): that
