@@ -5037,6 +5037,9 @@ require(["vs/editor/editor.main"], function () {
     // also clears Monaco's own undo history — same reason Web Lab's
     // template picker confirms before doing this.
     if (!confirm(`Load "${example.label}"? This replaces your current code (can't be undone).`)) return;
+    // Example sketches are text — leave Blocks mode first, or the next save
+    // would regenerate the code from the blocks and wipe the example.
+    window.ArduinoBlocksLab?.useTextMode?.();
     codeEditor.setValue(example.code);
     showToast(`Loaded "${example.label}"`);
     scheduleAutoSave();

@@ -146,6 +146,12 @@ let activeExtensionIds = [];
 let currentMode = "blocks"; // "blocks" | "text"
 let lastGeneratedCode = "";
 let regenTimer = null;
+// The project can finish loading BEFORE this file's DOMContentLoaded init
+// (Monaco, which triggers the load, is often cached and ready first). Its
+// blocks/mode restore is parked here and applied once the workspace exists
+// — otherwise the late init regenerated code from EMPTY blocks over the
+// student's real sketch and autosave stored it.
+let pendingRestore = null;
 const loadedExtensionScripts = {};
 
 function buildToolbox() {
@@ -204,13 +210,22 @@ function initBlocksWorkspace() {
   // Resizing once after layout settles avoids a collapsed-looking canvas.
   setTimeout(() => Blockly.svgResize(blocksWorkspace), 50);
 
-  regenerateCodeFromBlocks();
+  if (pendingRestore) {
+    const args = pendingRestore;
+    pendingRestore = null;
+    window.ArduinoBlocksLab.restoreFromProject(...args);
+  } else if (currentMode === "blocks") {
+    regenerateCodeFromBlocks();
+  }
 }
 
 function onWorkspaceChanged(event) {
   if (event.isUiEvent) return;
+  // Only Blocks mode derives the code from the blocks; in Text mode the
+  // typed sketch is the source of truth and must never be overwritten.
+  if (currentMode !== "blocks") return;
   clearTimeout(regenTimer);
-  regenTimer = setTimeout(regenerateCodeFromBlocks, 300);
+  regenTimer = setTimeout(() => { if (currentMode === "blocks") regenerateCodeFromBlocks(); }, 300);
 }
 
 function regenerateCodeFromBlocks() {
@@ -393,6 +408,9 @@ async function importBlocksProject(file) {
 
 async function importInoFile(file) {
   const text = await readFileAsText(file);
+  // Imported code is TEXT: staying in Blocks mode would let the next save
+  // regenerate the code from the (unrelated) blocks and wipe it.
+  if (currentMode !== "text") await switchToTextMode();
   if (typeof codeEditor !== "undefined" && codeEditor) codeEditor.setValue(text);
   if (typeof showToast === "function") showToast(`Loaded "${file.name}"`);
   if (typeof scheduleAutoSave === "function") scheduleAutoSave();
@@ -402,6 +420,9 @@ async function importInoFile(file) {
 
 window.ArduinoBlocksLab = {
   getCurrentMode: () => currentMode,
+  // For code put in the editor by something other than the blocks
+  // (example sketches): show it as text so no save overwrites it.
+  useTextMode: () => { if (currentMode !== "text") switchToTextMode(); },
   getActiveExtensionIds: () => activeExtensionIds.slice(),
   getWorkspaceJson: () => (blocksWorkspace ? Blockly.serialization.workspaces.save(blocksWorkspace) : null),
   // regenerateCodeFromBlocks() normally only runs 300ms after the last
@@ -418,7 +439,14 @@ window.ArduinoBlocksLab = {
     }
   },
   restoreFromProject: async (extensions, workspaceJson, mode) => {
-    if (!blocksWorkspace) return;
+    if (!blocksWorkspace) {
+      // Not initialised yet (or Blockly failed to load): remember the
+      // project's mode now so saves don't record the wrong one, and finish
+      // the restore when the workspace appears.
+      currentMode = mode === "text" ? "text" : "blocks";
+      pendingRestore = [extensions, workspaceJson, mode];
+      return;
+    }
     activeExtensionIds = [];
     for (const id of extensions || []) {
       if (window.ARDUINO_BLOCK_EXTENSIONS[id]) await addExtension(id);
@@ -431,8 +459,21 @@ window.ArduinoBlocksLab = {
         console.error("Saved block workspace failed to load:", err);
       }
     }
+    // A project saved in Blocks mode whose blocks are EMPTY but whose saved
+    // code is real (an example or .ino loaded while the Blocks tab was
+    // showing, by an older version of this page) would otherwise have that
+    // code silently replaced by an empty sketch and autosaved. Open it in
+    // Text mode instead so the code survives.
+    // "Empty" = nothing but the two starter setup/loop hats.
+    const noBlocks = blocksWorkspace.getAllBlocks(false).every((b) => b.type === "arduino_setup" || b.type === "arduino_loop");
     seedHatBlocksIfEmpty(blocksWorkspace);
+    const savedCode = typeof codeEditor !== "undefined" && codeEditor ? codeEditor.getValue() : "";
+    const starter = typeof STARTER_SKETCH !== "undefined" ? STARTER_SKETCH : "";
+    if (mode !== "text" && noBlocks && savedCode.trim() && savedCode.trim() !== starter.trim() && savedCode !== generateFullSketch(blocksWorkspace) && !/^\s*\/\/ Generated from Blocks/.test(savedCode)) {
+      mode = "text";
+    }
     currentMode = mode === "text" ? "text" : "blocks";
+    if (currentMode === "text") clearTimeout(regenTimer);
     setModeButtonsActive();
     if (currentMode === "blocks") {
       // Overwrites codeEditor with the live blocks-generated code — correct

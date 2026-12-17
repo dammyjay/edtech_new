@@ -1022,8 +1022,22 @@ async function openPanel(fromSwitch) {
   }
   const saved = loadSaved();
   const select = el("view3dScene");
-  select.value = SCENES[saved.scene] ? saved.scene : "workbench";
+  select.value = pickScene(saved);
   buildScene(select.value);
+}
+
+// Which scene to show for THIS project: the one picked in it before; else
+// its own 3D design if it has one; else the last scene used anywhere.
+// (Remembering one scene for every project made a project with a "My
+// Model" design open on, say, the Workbench — looking like the design
+// was gone.)
+const projectKey = () => new URLSearchParams(location.search).get("projectId") || "default";
+const modelHasShapes = () => { const m = bridge().getModel(); return !!(m && m.shapes && m.shapes.length); };
+function pickScene(saved) {
+  const own = saved.sceneByProject && saved.sceneByProject[projectKey()];
+  if (SCENES[own]) return own;
+  if (modelHasShapes()) return "my-model";
+  return SCENES[saved.scene] ? saved.scene : "workbench";
 }
 
 function closePanel(fromSwitch) {
@@ -1043,7 +1057,12 @@ function init() {
   // (same ids, new objects) — the Workbench holds direct references, so
   // rebuild it. (Linked scenes and the builder look parts up by id.)
   window.addEventListener("arduino3d-model-restored", () => {
-    if (state && state.def.dynamic) buildScene(state.id);
+    if (!state) return;
+    // The project finished loading after the 3D view opened: show its
+    // design if it has one and no other scene was picked for it.
+    const want = pickScene(loadSaved());
+    if (want !== state.id && want === "my-model") { select.value = want; buildScene(want); return; }
+    if (state.def.dynamic) buildScene(state.id);
   });
   select.innerHTML = order.map((id) => `<option value="${id}">${SCENES[id].name}</option>`).join("");
   btn.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
@@ -1051,6 +1070,7 @@ function init() {
   select.addEventListener("change", () => {
     const saved = loadSaved();
     saved.scene = select.value;
+    saved.sceneByProject = { ...(saved.sceneByProject || {}), [projectKey()]: select.value };
     save(saved);
     if (THREE) buildScene(select.value);
   });
