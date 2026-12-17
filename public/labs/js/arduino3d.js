@@ -656,6 +656,7 @@ function updateCamera() {
     t.z + c.radius * Math.sin(c.phi) * Math.cos(c.theta)
   );
   state.camera.lookAt(t);
+  state.camera.updateMatrixWorld();
   state.dirty = true;
 }
 
@@ -753,7 +754,26 @@ function buildScene(sceneId) {
         state.cam.phi = Math.max(0.2, Math.min(1.52, state.cam.phi - dy * 0.006));
         updateCamera();
       },
-      zoom: (f) => { state.cam.radius = Math.max(15, Math.min(300, state.cam.radius * f)); updateCamera(); },
+      zoom: (f) => { state.cam.radius = Math.max(5, Math.min(400, state.cam.radius * f)); updateCamera(); },
+      // Slide the view sideways/up with the pointer (right-drag / Shift+drag).
+      pan: (dx, dy) => {
+        const cam = state.camera;
+        const k = (state.cam.radius * Math.tan((cam.fov * Math.PI) / 360) * 2) / Math.max(1, renderer.domElement.clientHeight);
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+        state.cam.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+        updateCamera();
+      },
+      resetCamera: () => {
+        state.cam.target.set(...def.camera.target);
+        Object.assign(state.cam, { radius: def.camera.radius, theta: def.camera.theta, phi: def.camera.phi });
+        updateCamera();
+      },
+      frame: (center, size) => {
+        state.cam.target.copy(center);
+        state.cam.radius = Math.max(5, Math.min(400, size * 1.6 + 5));
+        updateCamera();
+      },
       getTarget: () => state.cam.target,
       snap: () => loadSaved().snap !== false,
       setSnap: (on) => { const s = loadSaved(); s.snap = !!on; save(s); },
@@ -971,7 +991,23 @@ function bindPointer() {
   };
 }
 
-async function openPanel() {
+// Workspace view: "circuit" (3D closed), "3d" (3D fills the workspace — the
+// circuit stays laid out underneath, hidden, so wires keep measuring right
+// and the simulation keeps running) or "both" (side by side).
+let viewMode = "circuit";
+function setViewMode(m, remember = true) {
+  viewMode = m;
+  const wrap = el("view3dPanel")?.parentElement;
+  wrap?.classList.toggle("v3d-only", m === "3d");
+  document.querySelectorAll("#viewModeSwitch [data-view]").forEach((b) => b.classList.toggle("is-active", b.dataset.view === m));
+  if (remember) { const s = loadSaved(); s.view = m; save(s); }
+  if (m === "circuit") { if (state || !el("view3dPanel").hidden) closePanel(true); }
+  else if (el("view3dPanel").hidden) openPanel(true);
+  requestAnimationFrame(fit);
+}
+
+async function openPanel(fromSwitch) {
+  if (!fromSwitch) return setViewMode("both");
   const panel = el("view3dPanel");
   panel.hidden = false;
   el("view3dBtn")?.classList.add("lab-icon-btn--active");
@@ -990,7 +1026,8 @@ async function openPanel() {
   buildScene(select.value);
 }
 
-function closePanel() {
+function closePanel(fromSwitch) {
+  if (fromSwitch !== true) return setViewMode("circuit");
   teardownScene();
   el("view3dPanel").hidden = true;
   el("view3dBtn")?.classList.remove("lab-icon-btn--active");
@@ -1026,6 +1063,12 @@ function init() {
     if (!state) return;
     buildScene(state.id);
   });
+  el("viewModeSwitch")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-view]");
+    if (b && b.dataset.view !== viewMode) setViewMode(b.dataset.view);
+  });
+  const startView = loadSaved().view;
+  setViewMode(startView === "3d" || startView === "both" ? startView : "circuit", false);
   window.addEventListener("resize", () => requestAnimationFrame(fit));
   if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(el("view3dCanvasWrap"));
 }

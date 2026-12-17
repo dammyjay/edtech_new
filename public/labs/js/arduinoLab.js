@@ -84,6 +84,10 @@ window.ArduinoLabBridge = {
     model3d = model ? JSON.parse(JSON.stringify(model)) : null;
     scheduleAutoSave();
   },
+  // The 3D model is part of the circuit snapshot, so the lab's own
+  // undo/redo covers every 3D edit too.
+  undo: () => undoCircuit(),
+  redo: () => redoCircuit(),
 };
 
 // Dragging a part from the palette onto the canvas — deliberately built
@@ -4181,11 +4185,31 @@ function recordHistory() {
   updateUndoRedoButtons();
 }
 
+// A history step that only changed the 3D model (the 3D View's builder
+// records its edits here too) must NOT rebuild the circuit: restoreCircuit
+// re-creates every part element, and a running sketch would keep driving
+// the old, removed ones — the 3D model would stop reacting mid-run.
+async function applyHistorySnapshot(snap) {
+  // Sensor readings are live inputs (the 3D view moves them all the time),
+  // not circuit edits, so they don't count as a difference either.
+  const withoutModel = (s) => JSON.stringify({
+    ...s,
+    model3d: null,
+    components: (s.components || []).map((c) => ({ ...c, sensorValue: null, sensorTriggered: null })),
+  });
+  if (snap && withoutModel(snap) === withoutModel(serializeCircuit())) {
+    model3d = snap.model3d ? JSON.parse(JSON.stringify(snap.model3d)) : null;
+    window.dispatchEvent(new CustomEvent("arduino3d-model-restored"));
+    return;
+  }
+  await restoreCircuit(snap);
+}
+
 async function undoCircuit() {
   if (!undoStack.length) return;
   const prev = undoStack.pop();
   redoStack.push(serializeCircuit());
-  await restoreCircuit(prev);
+  await applyHistorySnapshot(prev);
   updateUndoRedoButtons();
   scheduleAutoSave();
 }
@@ -4194,7 +4218,7 @@ async function redoCircuit() {
   if (!redoStack.length) return;
   const next = redoStack.pop();
   undoStack.push(serializeCircuit());
-  await restoreCircuit(next);
+  await applyHistorySnapshot(next);
   updateUndoRedoButtons();
   scheduleAutoSave();
 }

@@ -1596,6 +1596,34 @@ button {
 .v3b-spacer { flex: 1; }
 .v3b-danger { color: #c92a2a; }
 .v3b-tip { font-size: 12px; color: #666; margin: 6px 0 2px; line-height: 1.45; }
+.v3b-primary { background: #1b5fa8; color: #fff; border-color: #1b5fa8; }
+.v3b-primary:hover { background: #164e8a; }
+.v3b-gap { display: inline-flex; align-items: center; gap: 4px; color: #555; }
+.v3b-gap input { width: 52px; font-size: 12px; padding: 2px 4px; border: 1px solid #c9ced6; border-radius: 5px; }
+.v3b-cam { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+.v3b-cam button {
+    width: 30px; height: 30px; border-radius: 6px; border: 1px solid #c9ced6; background: rgba(255,255,255,0.92);
+    font-size: 16px; line-height: 1; cursor: pointer; color: #333; padding: 0;
+}
+.v3b-cam button:hover { background: #eef1f5; }
+.v3b-help {
+    position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #4a5560;
+    background: rgba(255,255,255,0.8); padding: 2px 6px; border-radius: 4px; pointer-events: none;
+}
 @media (max-width: 1100px) {
     .view3d-panel.v3d-wide { flex-basis: auto; max-width: none; }
 }
+
+/* Topbar view switcher: Circuit · 3D · Both */
+.lab-view-switch { display: inline-flex; border: 1px solid rgba(255,255,255,0.35); border-radius: 7px; overflow: hidden; margin-left: 4px; }
+.lab-view-switch button {
+    background: transparent; color: inherit; border: none; padding: 4px 9px; font-size: 12px; cursor: pointer;
+}
+.lab-view-switch button + button { border-left: 1px solid rgba(255,255,255,0.35); }
+.lab-view-switch button.is-active { background: rgba(255,255,255,0.28); font-weight: 600; }
+/* 3D only: the circuit stays laid out (so wires measure correctly and the
+   simulation keeps running) but hidden underneath a full-width 3D view. */
+.canvas-wrap.v3d-only { position: relative; flex-direction: row !important; }
+.canvas-wrap.v3d-only > .circuit-canvas { position: absolute !important; inset: 0; visibility: hidden; pointer-events: none; }
+.canvas-wrap.v3d-only > .view3d-panel { flex: 1 1 100% !important; max-width: none !important; border-left: none; border-top: none; }
+.canvas-wrap.v3d-only .v3d-canvas-wrap { height: auto; }
