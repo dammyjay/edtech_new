@@ -30,8 +30,17 @@ const ARDUINO_CLI_PATH = process.env.ARDUINO_CLI_PATH || "arduino-cli";
 // core (~60MB: avr-gcc, avrdude, headers) only needs fetching once per
 // deploy, not once per compile. ensureAvrCoreInstalled() below is called
 // once at app startup (app.js), not per-request.
-const ARDUINO_DATA_DIR = process.env.ARDUINO_DIRECTORIES_DATA || path.join(os.tmpdir(), "arduino-cli-data");
-const ARDUINO_USER_DIR = process.env.ARDUINO_DIRECTORIES_USER || path.join(os.tmpdir(), "arduino-cli-user");
+//
+// NOT under os.tmpdir(): temp folders get cleaned behind our back (Windows
+// Storage Sense / Disk Cleanup, systemd-tmpfiles on Linux), which deletes
+// SOME of avr-gcc's files — leaving a toolchain that `core install` still
+// reports as "already installed" but that fails every single build (seen
+// for real: avr-gcc.exe dying with 0xc0000135, a missing DLL, so every
+// student got a bare "Compile failed."). The home directory isn't
+// auto-cleaned. Env vars still override, as before.
+const TOOLCHAIN_HOME = path.join(os.homedir() || os.tmpdir(), ".jkthub-arduino");
+const ARDUINO_DATA_DIR = process.env.ARDUINO_DIRECTORIES_DATA || path.join(TOOLCHAIN_HOME, "data");
+const ARDUINO_USER_DIR = process.env.ARDUINO_DIRECTORIES_USER || path.join(TOOLCHAIN_HOME, "user");
 const FQBN = "arduino:avr:uno";
 
 const COMPILE_TIMEOUT_MS = 90000;
@@ -128,7 +137,11 @@ async function ensureAvrCoreInstalled() {
       if (updateResult.err) {
         console.error("arduino-cli core update-index failed:", updateResult.stderr || updateResult.err.message);
       }
-      const installResult = await runArduinoCli(["core", "install", "arduino:avr"], { timeout: 180000 });
+      // 10 min: a from-scratch install (or a repair) downloads ~100MB and
+      // unpacks thousands of files — measured well past 3 min on a Windows
+      // machine with antivirus scanning every extracted file, and the old
+      // 180s limit killed it mid-unpack.
+      const installResult = await runArduinoCli(["core", "install", "arduino:avr"], { timeout: 600000 });
       if (installResult.err) {
         console.error("arduino-cli core install arduino:avr failed:", installResult.stderr || installResult.err.message);
         throw new Error("Arduino AVR core install failed");
@@ -151,6 +164,40 @@ async function ensureAvrCoreInstalled() {
     })();
   }
   return coreInstallPromise;
+}
+
+// Wipes and reinstalls the AVR core + its tools. Used when a build fails
+// for a reason that ISN'T the student's code (no compiler output at all —
+// the toolchain itself couldn't run). `core install` alone can't fix that:
+// it sees the core as already installed and does nothing, so the damaged
+// tools folder has to go first. Single-flight, and at most once per 10
+// minutes so a toolchain that's broken for some other reason (e.g. the
+// host can't execute it at all) can't trigger a reinstall loop.
+let repairPromise = null;
+let lastRepairAt = 0;
+async function repairToolchain() {
+  if (repairPromise) return repairPromise;
+  if (Date.now() - lastRepairAt < 10 * 60 * 1000) return false;
+  lastRepairAt = Date.now();
+  repairPromise = (async () => {
+    console.error("arduino-cli: toolchain looks broken — reinstalling arduino:avr");
+    await runArduinoCli(["core", "uninstall", "arduino:avr"], { timeout: 60000 });
+    await fs.rm(path.join(ARDUINO_DATA_DIR, "packages", "arduino"), { recursive: true, force: true }).catch(() => {});
+    coreInstallPromise = null;
+    try {
+      await ensureAvrCoreInstalled();
+      return true;
+    } catch (err) {
+      console.error("arduino-cli: toolchain repair failed:", err.message);
+      coreInstallPromise = null; // let the next request try a fresh install
+      return false;
+    }
+  })();
+  try {
+    return await repairPromise;
+  } finally {
+    repairPromise = null;
+  }
 }
 
 // Strips the noisy internal temp-path prefix from every compiler error
@@ -180,9 +227,15 @@ async function compileSketch(code) {
     return { success: false, error: "This sketch is too long to compile." };
   }
 
+  if (repairPromise) {
+    return { success: false, error: "The Arduino compiler on the server is being repaired — this isn't a problem with your code. Please try Run again in a few minutes." };
+  }
   try {
     await ensureAvrCoreInstalled();
   } catch (err) {
+    // Don't cache a failed install forever (e.g. a network blip at server
+    // startup) — the next compile request tries the install again.
+    coreInstallPromise = null;
     return { success: false, error: "The Arduino compiler isn't ready yet — try again in a moment." };
   }
 
@@ -222,7 +275,27 @@ async function compileSketch(code) {
     }
 
     if (!parsed.success) {
-      return { success: false, error: cleanCompilerError(parsed.compiler_err) || "Compile failed." };
+      const compilerErr = cleanCompilerError(parsed.compiler_err).trim();
+      if (compilerErr) return { success: false, error: compilerErr }; // a real problem in the student's code
+      // No compiler output at all: the build tools themselves couldn't run
+      // (damaged/missing toolchain), so it's NOT the student's code. Repair
+      // once and retry, and if that doesn't help, say what actually broke
+      // instead of a bare "Compile failed.".
+      const detail = String(parsed.error || stderr || "unknown error").replace(/\s+/g, " ").slice(0, 300);
+      console.error("arduino-cli build failed with no compiler output:", detail);
+      // Repair in the BACKGROUND — a reinstall takes minutes, far too long
+      // to hold a student's request open — and tell them to retry shortly.
+      if (repairPromise || Date.now() - lastRepairAt >= 10 * 60 * 1000) {
+        repairToolchain().catch(() => {});
+        return {
+          success: false,
+          error: "The Arduino compiler on the server needed a repair and is fixing itself now — this isn't a problem with your code. Please try Run again in a few minutes.",
+        };
+      }
+      return {
+        success: false,
+        error: "The Arduino compiler on the server isn't working right now — this isn't a problem with your code. Please tell your teacher or an admin. (Details: " + detail + ")",
+      };
     }
 
     const hexPath = path.join(outDir, "sketch.ino.hex");
