@@ -38,6 +38,7 @@ const generalStorage = new CloudinaryStorage({
     else if (file.fieldname === "cert_template_background") folder = "certificate_templates";
     else if (file.fieldname === "cert_template_signature") folder = "certificate_templates";
     else if (file.fieldname === "quiz_image") folder = "quizzes/images";
+    else if (file.fieldname === "upload") folder = "editor/images"; // CKEditor image uploads
 
     return {
       folder,
@@ -218,9 +219,32 @@ const externalProjectSubmissionUpload = multer({
 });
 
 /* ============================
+   🖼️ Rich-text editor (CKEditor) image upload
+   Images dropped/pasted as files into a CKEditor, or sent from its Image
+   dialog's "Upload" tab. Stored untouched (no format/transformation), so
+   an animated GIF stays animated — copy-pasting from Google Docs/Slides
+   only ever carries a still PNG of a GIF, so uploading the .gif file
+   itself is the way to get a playing GIF into lesson notes.
+   Raster images only: SVG can carry script, and this content is shown to
+   students as raw HTML.
+============================ */
+const EDITOR_IMAGE_TYPES = ["image/gif", "image/png", "image/jpeg", "image/webp"];
+const editorImageUpload = multer({
+  storage: generalStorage,
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (!EDITOR_IMAGE_TYPES.includes(file.mimetype)) {
+      return cb(new Error("Only GIF, PNG, JPG or WebP images can be uploaded here."));
+    }
+    cb(null, true);
+  },
+});
+
+/* ============================
    ✅ Export both
 ============================ */
 module.exports = {
+  editorImageUpload, // CKEditor image uploads (keeps GIFs animated)
   upload,         // for general uploads (thumbnails, curriculums, logos)
   lessonUpload,   // for lesson files
   lessonSlideUpload, // safe wrapper for lesson create/edit routes

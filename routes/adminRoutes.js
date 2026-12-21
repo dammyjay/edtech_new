@@ -1,7 +1,7 @@
 const express = require("express");
 const pool = require("../models/db");
 const router = express.Router();
-const { upload, lessonUpload, lessonSlideUpload } = require("../middlewares/upload");
+const { upload, lessonUpload, lessonSlideUpload, editorImageUpload } = require("../middlewares/upload");
 
 // const parser = require("../middlewares/upload");
 // const upload = require("../middlewares/upload");
@@ -532,6 +532,24 @@ router.get("/reminders/:id", adminReminderController.getReminderDetail);
 router.post("/reminders", adminReminderController.createReminder);
 router.post("/reminders/:id/close", adminReminderController.closeReminder);
 router.post("/reminders/targets/:targetId/mark-understood", adminReminderController.markUnderstoodManually);
+
+// CKEditor 4 image upload (public/js/ckeditorImageUpload.js): files dropped
+// or pasted into an editor, and the Image dialog's "Upload" tab. CKEditor
+// sends the file as field "upload" and expects { uploaded, url } JSON (or
+// { uploaded: 0, error: { message } }). The file is stored untouched, so
+// animated GIFs keep playing.
+router.post("/editor/upload-image", (req, res) => {
+  editorImageUpload.single("upload")(req, res, (err) => {
+    if (err) {
+      const message = err.code === "LIMIT_FILE_SIZE"
+        ? "That image is larger than 25MB."
+        : err.message || "Upload failed.";
+      return res.status(400).json({ uploaded: 0, error: { message } });
+    }
+    if (!req.file) return res.status(400).json({ uploaded: 0, error: { message: "No image received." } });
+    res.json({ uploaded: 1, fileName: req.file.originalname, url: req.file.path || req.file.secure_url });
+  });
+});
 
 // Image upload for the quiz modal's paste/file-picker slots (question
 // image + per-option images) — used by both create and edit forms,

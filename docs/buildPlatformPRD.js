@@ -295,6 +295,7 @@ const FEATURE_MODULES = [
       ]},
       { category: "Lesson Content", items: [
         "Each lesson can carry a video, notes, a slide deck, a quiz, a lab task, and attached external projects.",
+        "Animated GIFs in lesson notes: the admin's rich-text editors (lesson notes/plans, modules, course details, projects) accept image files dropped or pasted in, plus an Upload tab in the Image dialog; the original file is stored untouched (GIF, PNG, JPG, WebP; no SVG), so GIFs play for students. Copy-paste from Google Docs/Slides/PowerPoint only carries a still picture of a GIF, so after such a paste the editor shows a tip on replacing the image with the .gif file.",
         "Full-screen mode, Focus Mode (distraction-free), click-to-enlarge images, adjustable font size and dark mode on slides, and text-to-speech on quiz questions/options.",
         "Lesson time-on-task is tracked automatically for analytics.",
         "Notes, video and slides stay open for studying beforehand, but lock the moment the student answers the quiz's first question — a prompt points them back to the quiz, which stays accessible throughout — and unlock again once the quiz is finished.",
