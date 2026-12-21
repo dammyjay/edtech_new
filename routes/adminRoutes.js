@@ -538,6 +538,20 @@ router.post("/reminders/targets/:targetId/mark-understood", adminReminderControl
 // sends the file as field "upload" and expects { uploaded, url } JSON (or
 // { uploaded: 0, error: { message } }). The file is stored untouched, so
 // animated GIFs keep playing.
+// The stored original stays untouched; the URL put into the lesson asks
+// Cloudinary for "f_auto,q_auto": each browser gets the lightest format it
+// can show, animation kept (Chrome/Edge/Firefox: animated AVIF/WebP;
+// browsers without those: the original GIF). Measured on Cloudinary's demo
+// GIF: 6.6 MB -> 55 KB in Chrome, still animated. Cuts the Cloudinary
+// bandwidth every student view uses.
+function lighterDeliveryUrl(url) {
+  if (typeof url !== "string") return url;
+  return url.replace(
+    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?!f_auto)/,
+    "$1f_auto,q_auto/"
+  );
+}
+
 router.post("/editor/upload-image", (req, res) => {
   editorImageUpload.single("upload")(req, res, (err) => {
     if (err) {
@@ -547,7 +561,7 @@ router.post("/editor/upload-image", (req, res) => {
       return res.status(400).json({ uploaded: 0, error: { message } });
     }
     if (!req.file) return res.status(400).json({ uploaded: 0, error: { message: "No image received." } });
-    res.json({ uploaded: 1, fileName: req.file.originalname, url: req.file.path || req.file.secure_url });
+    res.json({ uploaded: 1, fileName: req.file.originalname, url: lighterDeliveryUrl(req.file.path || req.file.secure_url) });
   });
 });
 
