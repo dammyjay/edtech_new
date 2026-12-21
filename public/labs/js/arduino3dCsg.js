@@ -62,19 +62,23 @@ class Plane {
             f.push(v); b.push(v.clone());
           }
         }
-        if (f.length >= 3) front.push(new Polygon(f));
-        if (b.length >= 3) back.push(new Polygon(b));
+        if (f.length >= 3) front.push(new Polygon(f, poly.shared));
+        if (b.length >= 3) back.push(new Polygon(b, poly.shared));
       }
     }
   }
 }
 
+// shared: { color: [r,g,b] (linear), part: index of the group child it
+// came from } — kept through every split, so the result can be coloured
+// per part and a click on any face can find its part.
 class Polygon {
-  constructor(vertices) {
+  constructor(vertices, shared) {
     this.vertices = vertices;
+    this.shared = shared;
     this.plane = Plane.fromPoints(vertices[0].pos, vertices[1].pos, vertices[2].pos);
   }
-  clone() { const p = new Polygon(this.vertices.map((v) => v.clone())); return p; }
+  clone() { return new Polygon(this.vertices.map((v) => v.clone()), this.shared); }
   flip() { this.vertices.reverse().forEach((v) => v.flip()); this.plane.flip(); }
 }
 
@@ -135,12 +139,15 @@ function subtract(aPolys, bPolys) {
   return a.allPolygons();
 }
 
-// three.js BufferGeometry (any, indexed or not) + Matrix4 -> polygons
-function toPolygons(THREE, geometry, matrix) {
+// three.js BufferGeometry (any, indexed or not) + Matrix4 -> polygons.
+// A geometry that already carries per-vertex colours (a nested group)
+// keeps them; anything else takes shared.color.
+function toPolygons(THREE, geometry, matrix, shared) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
   g.applyMatrix4(matrix);
   if (!g.attributes.normal) g.computeVertexNormals();
   const pos = g.attributes.position.array, nor = g.attributes.normal.array;
+  const col = g.attributes.color ? g.attributes.color.array : null;
   const polys = [];
   for (let i = 0; i < pos.length; i += 9) {
     const vs = [];
@@ -151,39 +158,62 @@ function toPolygons(THREE, geometry, matrix) {
     // Skip degenerate triangles (zero area) — they break plane maths.
     const c = cross(sub(vs[1].pos, vs[0].pos), sub(vs[2].pos, vs[0].pos));
     if (Math.hypot(c[0], c[1], c[2]) < 1e-10) continue;
-    polys.push(new Polygon(vs));
+    polys.push(new Polygon(vs, col ? { color: [col[i], col[i + 1], col[i + 2]], part: shared.part } : shared));
   }
   g.dispose();
   return polys;
 }
 
 function toGeometry(THREE, polygons) {
-  const positions = [], normals = [];
+  const positions = [], normals = [], colors = [], parts = [];
   for (const p of polygons) {
     const v = p.vertices;
+    const c = (p.shared && p.shared.color) || [1, 1, 1];
+    const part = p.shared && p.shared.part !== undefined ? p.shared.part : -1;
     for (let i = 2; i < v.length; i++) {
-      for (const vv of [v[0], v[i - 1], v[i]]) { positions.push(...vv.pos); normals.push(...vv.normal); }
+      for (const vv of [v[0], v[i - 1], v[i]]) { positions.push(...vv.pos); normals.push(...vv.normal); colors.push(...c); parts.push(part); }
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  g.setAttribute("part", new THREE.Float32BufferAttribute(parts, 1));
   return g;
 }
 
 /**
- * parts: [{ geometry, matrix (Matrix4, into the group's local space), hole: bool }]
- * Returns one BufferGeometry: union of every solid, minus every hole.
+ * parts: [{ geometry, matrix (Matrix4, into the group's local space),
+ *           hole: bool, color: [r,g,b] linear 0..1 }]
+ * Returns one BufferGeometry: union of every solid, minus every hole, with
+ * a "color" attribute (each part keeps its own colour; the walls a hole
+ * cuts take the colour of the solid it overlaps most) and a "part"
+ * attribute (index into parts) for picking a part by clicking it.
  */
 export function combine(THREE, parts) {
+  const boxes = parts.map((p) => {
+    if (!p.geometry.boundingBox) p.geometry.computeBoundingBox();
+    return p.geometry.boundingBox.clone().applyMatrix4(p.matrix);
+  });
   let result = null;
-  for (const p of parts.filter((x) => !x.hole)) {
-    const polys = toPolygons(THREE, p.geometry, p.matrix);
+  parts.forEach((p, i) => {
+    if (p.hole) return;
+    const polys = toPolygons(THREE, p.geometry, p.matrix, { color: p.color || [1, 1, 1], part: i });
     result = result ? union(result, polys) : polys;
-  }
+  });
   if (!result) return new THREE.BufferGeometry(); // only holes: nothing solid to cut
-  for (const p of parts.filter((x) => x.hole)) {
-    result = subtract(result, toPolygons(THREE, p.geometry, p.matrix));
-  }
+  parts.forEach((p, i) => {
+    if (!p.hole) return;
+    // The solid this hole cuts into most gives the cut walls their colour.
+    let best = null, bestVol = -1;
+    parts.forEach((q, j) => {
+      if (q.hole) return;
+      const inter = boxes[i].clone().intersect(boxes[j]);
+      const s = inter.isEmpty() ? null : inter.getSize(new THREE.Vector3());
+      const vol = s ? s.x * s.y * s.z : 0;
+      if (vol > bestVol) { bestVol = vol; best = q; }
+    });
+    result = subtract(result, toPolygons(THREE, p.geometry, p.matrix, { color: (best && best.color) || [1, 1, 1], part: i }));
+  });
   return toGeometry(THREE, result);
 }

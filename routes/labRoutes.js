@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const labController = require("../controllers/labController");
+const arduino3dModelController = require("../controllers/arduino3dModelController");
 const externalProjectController = require("../controllers/externalProjectController");
 const { ensureAuthenticated } = require("../middlewares/auth");
 const { ensureCsrfToken, verifyCsrfToken } = require("../middlewares/csrf");
@@ -30,6 +31,12 @@ router.get("/python", labController.getPythonLab);
 
 router.get("/arduino", labController.getArduinoLab);
 router.post("/arduino/compile", labController.compileArduinoSketch);
+// 3D builder Toolbox — saved/shared 3D models (controllers/arduino3dModelController.js).
+router.get("/arduino/models", arduino3dModelController.listModels);
+router.get("/arduino/models/:id", arduino3dModelController.getModel);
+router.post("/arduino/models", express.json({ limit: "1mb" }), arduino3dModelController.saveModel);
+router.post("/arduino/models/:id/visibility", arduino3dModelController.setVisibility);
+router.post("/arduino/models/:id/delete", arduino3dModelController.deleteModel);
 
 router.get("/appinventor", labController.getAppInventorLab);
 

@@ -1819,6 +1819,28 @@ async function createTables() {
       );
     `);
 
+    // Arduino Lab 3D "Toolbox" (controllers/arduino3dModelController.js) —
+    // 3D models a student saved from the 3D builder, reusable in any of
+    // their projects; is_public ones are browsable/insertable by everyone
+    // (like a public model library). model is the builder's own shape list
+    // (fully re-editable); thumbnail is a small JPEG data URL.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS arduino_3d_models (
+        id SERIAL PRIMARY KEY,
+        owner_id INTEGER REFERENCES users2(id) ON DELETE CASCADE,
+        name VARCHAR(120) NOT NULL,
+        description TEXT,
+        model JSONB NOT NULL,
+        thumbnail TEXT,
+        is_public BOOLEAN DEFAULT false,
+        downloads INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_arduino_3d_models_owner ON arduino_3d_models(owner_id);
+      CREATE INDEX IF NOT EXISTS idx_arduino_3d_models_public ON arduino_3d_models(is_public, created_at DESC);
+    `);
+
     // Adaptive mastery signals (services/masteryPathService.js) — an
     // additive personalization layer on top of the existing, deliberately
     // unchanged linear unlock system (services/lessonCompletionService.js).

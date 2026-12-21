@@ -62,6 +62,7 @@ module.exports = [
   "lab_asset_sounds",
   "lab_assets",
   "lab_projects",
+  "arduino_3d_models",
   "lab_submissions",
   "learning_guides",
   "lesson_assignments",

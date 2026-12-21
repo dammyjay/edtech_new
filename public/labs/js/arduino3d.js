@@ -774,6 +774,20 @@ function buildScene(sceneId) {
         state.cam.radius = Math.max(5, Math.min(400, size * 1.6 + 5));
         updateCamera();
       },
+      // A 256×192 JPEG of the current view, for Toolbox cards. Read straight
+      // after rendering, in the same task, so the WebGL buffer is still there.
+      snapshot: () => {
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 192;
+        const g = c.getContext("2d");
+        g.fillStyle = "#f4f7fa"; g.fillRect(0, 0, 256, 192);
+        let sw = src.width, sh = src.height, sx = 0, sy = 0;
+        if (sw / sh > 256 / 192) { sw = sh * 256 / 192; sx = (src.width - sw) / 2; } else { sh = sw * 192 / 256; sy = (src.height - sh) / 2; }
+        g.drawImage(src, sx, sy, sw, sh, 0, 0, 256, 192);
+        return c.toDataURL("image/jpeg", 0.8);
+      },
       getTarget: () => state.cam.target,
       snap: () => loadSaved().snap !== false,
       setSnap: (on) => { const s = loadSaved(); s.snap = !!on; save(s); },
@@ -999,6 +1013,19 @@ function setViewMode(m, remember = true) {
   viewMode = m;
   const wrap = el("view3dPanel")?.parentElement;
   wrap?.classList.toggle("v3d-only", m === "3d");
+  // 3D only: the page is for 3D — the parts palette and the code/serial
+  // column step aside so the canvas gets the whole width (the circuit and
+  // sketch keep running underneath).
+  const body = document.querySelector(".lab-body");
+  const was3d = body?.classList.contains("lab-body--3d");
+  body?.classList.toggle("lab-body--3d", m === "3d");
+  if (was3d && m !== "3d") {
+    // Editors measured while hidden need a nudge to lay out again.
+    setTimeout(() => {
+      window.dispatchEvent(new Event("resize"));
+      try { if (typeof codeEditor !== "undefined" && codeEditor && codeEditor.layout) codeEditor.layout(); } catch (_) {}
+    }, 50);
+  }
   document.querySelectorAll("#viewModeSwitch [data-view]").forEach((b) => b.classList.toggle("is-active", b.dataset.view === m));
   if (remember) { const s = loadSaved(); s.view = m; save(s); }
   if (m === "circuit") { if (state || !el("view3dPanel").hidden) closePanel(true); }

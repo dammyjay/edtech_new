@@ -471,6 +471,9 @@
 <!-- Same autosave-while-offline queue Web Lab and Blockly Lab already use. -->
 <script src="/labs/js/offlineSync.js"></script>
 <script src="/labs/js/arduinoLab.js"></script>
+<%# three.js add-ons (the 3D View's GLB exporter) import the bare name "three": map it to the
+     exact build arduino3d.js loads, so both share one copy. Must come before any module script. %>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 <script type="module" src="/labs/js/arduino3d.js"></script>
 <script src="/labs/js/arduinoBlocksLab.js"></script>
 <script src="/labs/js/arduinoFlash.js"></script>

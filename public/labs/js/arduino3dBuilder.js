@@ -1,22 +1,26 @@
 // public/labs/js/arduino3dBuilder.js — "My Model" builder for the Arduino
-// Lab's 3D View (mounted by arduino3d.js). A Tinkercad-style workflow:
+// Lab's 3D View (mounted by arduino3d.js). A Tinkercad/Blender-style
+// workflow:
 //
-//   * Shapes on a workplane: drag to slide, ↑ arrow handle to lift,
-//     corner handles to resize width/depth (Shift = keep proportions),
-//     top handle for height, rings to rotate (15° snaps, Shift = 1°).
+//   * Shapes on a workplane. Gizmos on the selected shape, each switchable:
+//       Move   — arrows along X (red), Y (green), Z (blue)
+//       Scale  — boxes on each face, coloured by axis (Shift = proportional)
+//       Rotate — rings around X/Y/Z (15° snaps, Shift = 1°)
+//     Dragging the shape itself slides it on the workplane.
 //   * Solid / Hole per shape, then Group: solids weld together and holes
-//     cut away (real CSG, see arduino3dCsg.js). Ungroup takes it apart.
-//   * See-through shapes, directional duplicate, multi-select (Shift+click).
-//   * Right-drag / Shift+drag to pan, wheel to zoom, camera buttons.
+//     cut away (real CSG, arduino3dCsg.js). Every part keeps its colour and
+//     stays editable: double-click a part (or pick it in the list) to change
+//     its colour, size, position, rotation or Solid/Hole without ungrouping.
+//   * See-through, directional duplicate, multi-select (Shift+click).
+//   * Toolbox: save a model (or the selection) to your own library, make it
+//     public, insert anyone's public model — fully editable.
+//   * Export: model file (.json, re-importable), OBJ+MTL / GLB for Blender,
+//     STL for 3D printing (arduino3dExport.js). Import a model file.
 //   * LINK any shape to a circuit part (servo/stepper rotate it, LEDs light
 //     it, buzzer pulses it, ultrasonic/PIR: it's the sensor or the object
 //     detected) — it reacts to the student's running sketch.
 //   * Every edit goes through the lab's own undo/redo (the model is part of
 //     the circuit snapshot — ArduinoLabBridge.getModel/setModel).
-//
-// Like every other 3D scene, nothing here simulates: it reads the live
-// state the simulator writes onto each part, and feeds sensor inputs the
-// same way the circuit toolbar's slider/toggle does.
 //
 // Units: 1 scene unit = 1 cm. Model:
 //   { version: 1, shapes: [Shape] }
@@ -28,6 +32,7 @@
 //             baseSize?: [w,h,d] (size when grouped; scale = size/baseSize) }
 
 import { combine } from "./arduino3dCsg.js";
+import { toSTL, toOBJ, toGLB, zip, download } from "./arduino3dExport.js";
 
 const SHAPES = {
   box: { name: "Box", icon: "◼" },
@@ -79,15 +84,21 @@ const DIRS = {
   back: { label: "↗ Back", axis: 2, sign: -1 },
   front: { label: "↙ Front", axis: 2, sign: 1 },
 };
+// Axis colours used everywhere (gizmos and the X/Y/Z number boxes).
+const AXIS = ["x", "y", "z"];
+const AXIS_COLOR = { x: 0xe03131, y: 0x2f9e44, z: 0x1c7ed6 };
 const LED_COLORS = { red: 0xff2020, green: 0x20ff50, blue: 0x2080ff, yellow: 0xffe020, orange: 0xff8a20, white: 0xffffff, purple: 0xb040ff };
 const PIR_RANGE_CM = 100;
 const HOLE_COLOR = 0x9aa3ad;
+const GIZMO_KEY = "arduino3d:gizmos";
+const MODEL_FORMAT = "jkthub-arduino-3d";
 
 let uid = 0;
 const newId = () => "s" + Date.now().toString(36) + (uid++).toString(36);
 const deg = (d) => (d * Math.PI) / 180;
 const r1 = (v) => Math.round(v * 10) / 10;
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
 function smartBinExample(comps) {
   const first = (tag) => (comps.find((c) => c.tag === tag) || {}).id || null;
@@ -122,9 +133,12 @@ export function mountBuilder(ctx) {
 
   let model = bridge.getModel() || { version: 1, shapes: [] };
   const selected = new Set();
+  let partIdx = null; // editing one part of the selected group (index into children)
   let mode = "edit";
   let dupGap = 1;
-  let dragInfo = ""; // live "W×D×H" / angle readout while dragging a handle
+  let dragInfo = "";
+  let gizmoOn = { move: true, scale: true, rotate: true };
+  try { gizmoOn = { ...gizmoOn, ...JSON.parse(localStorage.getItem(GIZMO_KEY) || "{}") }; } catch (_) {}
   const testOffsets = new Map();
   const nodes = new Map(); // id -> { group, mesh, mat, ownGeo }
   const feedState = new Map();
@@ -149,32 +163,38 @@ export function mountBuilder(ctx) {
     })(),
     ring: (() => { const g = new THREE.TorusGeometry(0.4, 0.1, 16, 48); g.rotateX(Math.PI / 2); g.scale(1, 5, 1); return g; })(),
   };
+  const isPrimitiveGeo = (g) => Object.values(geos).includes(g);
 
   const scaleOf = (s) => (s.type === "group" && s.baseSize
     ? new THREE.Vector3(s.size[0] / s.baseSize[0], s.size[1] / s.baseSize[1], s.size[2] / s.baseSize[2])
     : new THREE.Vector3(...s.size));
   const quatOf = (s) => new THREE.Quaternion().setFromEuler(new THREE.Euler(deg(s.rot[0]), deg(s.rot[1]), deg(s.rot[2])));
   const localMatrix = (s) => new THREE.Matrix4().compose(new THREE.Vector3(...s.pos), quatOf(s), scaleOf(s));
+  const linearRGB = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 
   // A group's geometry: union of its solid children minus its holes,
-  // recursively (a child can itself be a group, and a whole group can be a
-  // hole inside a bigger group).
+  // recursively; each part keeps its colour (vertex colours) and is
+  // findable by clicking (the "part" attribute).
   function groupGeometry(s) {
     const parts = s.children.map((c) => ({
       geometry: c.type === "group" ? groupGeometry(c) : geos[c.type] || geos.box,
       matrix: localMatrix(c),
       hole: !!c.hole,
+      color: linearRGB(c.color || "#cccccc"),
     }));
     const g = combine(THREE, parts);
-    parts.forEach((p) => { if (!Object.values(geos).includes(p.geometry)) p.geometry.dispose(); });
+    parts.forEach((p) => { if (!isPrimitiveGeo(p.geometry)) p.geometry.dispose(); });
     return g;
   }
 
   function styleMaterial(s, mat) {
     if (s.hole) {
+      mat.vertexColors = false;
       mat.color.setHex(HOLE_COLOR); mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false;
     } else {
-      mat.color.set(s.color); mat.transparent = !!s.seeThrough; mat.opacity = s.seeThrough ? 0.4 : 1; mat.depthWrite = !s.seeThrough;
+      mat.vertexColors = s.type === "group";
+      mat.color.set(s.type === "group" ? 0xffffff : s.color);
+      mat.transparent = !!s.seeThrough; mat.opacity = s.seeThrough ? 0.4 : 1; mat.depthWrite = !s.seeThrough;
     }
     mat.needsUpdate = true;
   }
@@ -198,6 +218,7 @@ export function mountBuilder(ctx) {
     scene.remove(n.group); n.mat.dispose(); if (n.ownGeo) n.ownGeo.dispose();
     nodes.delete(id);
   }
+  const rebuildNode = (s) => { removeNode(s.id); buildNode(s); };
 
   // The node's group sits AT the hinge point so animated rotation swings
   // around it; the mesh is offset back so the resting position is the same
@@ -221,11 +242,14 @@ export function mountBuilder(ctx) {
     for (const id of [...nodes.keys()]) removeNode(id);
     for (const s of model.shapes) buildNode(s);
     for (const id of [...selected]) if (!shapeById(id)) selected.delete(id);
+    if (!editingGroup()) partIdx = null;
     rebuildGizmo(); renderPanel(); requestRender();
   }
   const shapeById = (id) => model.shapes.find((s) => s.id === id);
   const selectedShapes = () => [...selected].map(shapeById).filter(Boolean);
   const single = () => (selected.size === 1 ? shapeById([...selected][0]) : null);
+  const editingGroup = () => { const s = single(); return s && s.type === "group" && partIdx !== null && s.children[partIdx] ? s : null; };
+  const selectOnly = (id) => { selected.clear(); if (id) selected.add(id); partIdx = null; };
 
   // Undo point BEFORE a change (call once per edit), then save after it.
   const before = () => bridge.setModel(model, true);
@@ -247,6 +271,25 @@ export function mountBuilder(ctx) {
     return box;
   }
 
+  // Re-centres a group on what its parts actually make (holes poking out
+  // don't count), keeping its current stretch — after grouping, and after
+  // any part is edited.
+  function refitGroup(g) {
+    const geo = groupGeometry(g);
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    geo.dispose();
+    if (!bb || bb.isEmpty()) return false;
+    const k = scaleOf(g);
+    const gc = bb.getCenter(new THREE.Vector3()), gs = bb.getSize(new THREE.Vector3());
+    g.children.forEach((c) => { c.pos = [c.pos[0] - gc.x, c.pos[1] - gc.y, c.pos[2] - gc.z]; });
+    const shift = gc.clone().multiply(k).applyQuaternion(quatOf(g));
+    g.pos = [r1(g.pos[0] + shift.x), r1(g.pos[1] + shift.y), r1(g.pos[2] + shift.z)];
+    g.baseSize = [gs.x, gs.y, gs.z];
+    g.size = [r1(gs.x * k.x), r1(gs.y * k.y), r1(gs.z * k.z)];
+    return true;
+  }
+
   // ---------------- edit operations ----------------
   function addShape(type) {
     const n = model.shapes.length;
@@ -258,7 +301,7 @@ export function mountBuilder(ctx) {
     s.pos[1] = s.size[1] / 2;
     before();
     model.shapes.push(s); buildNode(s);
-    selected.clear(); selected.add(s.id);
+    selectOnly(s.id);
     after(); rebuildGizmo(); renderPanel();
   }
 
@@ -267,12 +310,10 @@ export function mountBuilder(ctx) {
     before();
     for (const id of selected) removeNode(id);
     model.shapes = model.shapes.filter((s) => !selected.has(s.id));
-    selected.clear();
+    selectOnly(null);
     after(); rebuildGizmo(); renderPanel();
   }
 
-  // Copies the selection and places the copies touching-plus-gap in the
-  // chosen direction (based on the selection's real outer size).
   function duplicate(dirKey) {
     const shapes = selectedShapes();
     if (!shapes.length) return;
@@ -281,7 +322,7 @@ export function mountBuilder(ctx) {
     const extent = box.max.getComponent(dir.axis) - box.min.getComponent(dir.axis);
     const delta = (extent + Number(dupGap || 0)) * dir.sign;
     before();
-    selected.clear();
+    selectOnly(null);
     for (const s of shapes) {
       const c = clone(s);
       reId(c);
@@ -300,27 +341,17 @@ export function mountBuilder(ctx) {
     const c = box.getCenter(new THREE.Vector3());
     const children = shapes.map((s) => {
       const k = clone(s);
-      k.pos = [r1(k.pos[0] - c.x), r1(k.pos[1] - c.y), r1(k.pos[2] - c.z)];
+      k.pos = [k.pos[0] - c.x, k.pos[1] - c.y, k.pos[2] - c.z];
+      k.link = null; // a part inside a group can't move on its own
       return k;
     });
     const g = { id: newId(), type: "group", color: (shapes.find((s) => !s.hole) || shapes[0]).color, pos: [c.x, c.y, c.z], size: [1, 1, 1], baseSize: [1, 1, 1], rot: [0, 0, 0], pivot: "center", link: null, hole: false, seeThrough: false, children };
-    // Re-centre on the CSG result's real bounds (holes sticking out of the
-    // solid don't count), so resize handles hug what you actually see.
-    const geo = groupGeometry(g);
-    geo.computeBoundingBox();
-    const bb = geo.boundingBox;
-    geo.dispose();
-    if (!bb || bb.isEmpty()) { flash("Nothing would be left after cutting the holes."); return; }
-    const gc = bb.getCenter(new THREE.Vector3()), gs = bb.getSize(new THREE.Vector3());
-    g.children.forEach((k) => { k.pos = [k.pos[0] - gc.x, k.pos[1] - gc.y, k.pos[2] - gc.z]; });
-    g.pos = [r1(c.x + gc.x), r1(c.y + gc.y), r1(c.z + gc.z)];
-    g.size = [r1(gs.x), r1(gs.y), r1(gs.z)];
-    g.baseSize = [gs.x, gs.y, gs.z];
+    if (!refitGroup(g)) { flash("Nothing would be left after cutting the holes."); return; }
     before();
     for (const s of shapes) removeNode(s.id);
     model.shapes = model.shapes.filter((s) => !selected.has(s.id));
     model.shapes.push(g); buildNode(g);
-    selected.clear(); selected.add(g.id);
+    selectOnly(g.id);
     after(); rebuildGizmo(); renderPanel();
   }
 
@@ -332,109 +363,190 @@ export function mountBuilder(ctx) {
     before();
     removeNode(g.id);
     model.shapes = model.shapes.filter((s) => s.id !== g.id);
-    selected.clear();
+    selectOnly(null);
     for (const child of g.children) {
       const c = clone(child);
-      const local = new THREE.Vector3(...c.pos).multiply(k);
-      const world = local.applyMatrix4(M);
-      const q = quatOf(g).multiply(quatOf(c));
-      const e = new THREE.Euler().setFromQuaternion(q);
+      const world = new THREE.Vector3(...c.pos).multiply(k).applyMatrix4(M);
+      const e = new THREE.Euler().setFromQuaternion(quatOf(g).multiply(quatOf(c)));
       c.pos = [r1(world.x), r1(world.y), r1(world.z)];
       c.rot = [r1(THREE.MathUtils.radToDeg(e.x)), r1(THREE.MathUtils.radToDeg(e.y)), r1(THREE.MathUtils.radToDeg(e.z))];
       c.size = [r1(c.size[0] * k.x), r1(c.size[1] * k.y), r1(c.size[2] * k.z)];
-      if (c.type === "group" && c.baseSize) { /* nested group: its own baseSize stays, size scaled above */ }
       model.shapes.push(c); buildNode(c); selected.add(c.id);
     }
     after(); rebuildGizmo(); renderPanel();
   }
 
-  // ---------------- gizmo (handles) ----------------
-  const gizmoLocal = new THREE.Group();  // follows the shape's own rotation: outline, resize handles
-  const gizmoWorld = new THREE.Group();  // world-aligned: lift arrow, rotation rings
-  scene.add(gizmoLocal, gizmoWorld);
-  const handleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false });
-  const handleEdgeMat = new THREE.MeshBasicMaterial({ color: 0x1b5fa8, depthTest: false });
+  // Shapes from the Toolbox or a model file: new ids, placed at the centre
+  // of the view resting on the workplane, links kept only where this
+  // circuit has a matching part.
+  function insertShapes(shapes, name) {
+    if (!Array.isArray(shapes) || !shapes.length) { flash("That model has no shapes."); return; }
+    const list = clone(shapes);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of list) {
+      if (!Array.isArray(s.pos) || !Array.isArray(s.size)) { flash("That file isn't a 3D model from the Arduino Lab."); return; }
+      reId(s);
+      if (!Array.isArray(s.rot)) s.rot = [0, 0, 0];
+      const fixLinks = (x) => {
+        const comp = x.link && getComp(x.link.comp);
+        if (!comp || !(MODES_BY_TAG[comp.tag] || []).includes(x.link.mode)) x.link = null;
+        (x.children || []).forEach(fixLinks);
+      };
+      fixLinks(s);
+      const ext = 0.5 * Math.max(...s.size);
+      minX = Math.min(minX, s.pos[0] - ext); maxX = Math.max(maxX, s.pos[0] + ext);
+      minZ = Math.min(minZ, s.pos[2] - ext); maxZ = Math.max(maxZ, s.pos[2] + ext);
+      minY = Math.min(minY, s.pos[1] - s.size[1] / 2);
+    }
+    const t = ctx.getTarget();
+    const dx = Math.round(t.x - (minX + maxX) / 2), dz = Math.round(t.z - (minZ + maxZ) / 2), dy = -minY;
+    before();
+    selectOnly(null);
+    for (const s of list) {
+      s.pos = [r1(s.pos[0] + dx), r1(s.pos[1] + dy), r1(s.pos[2] + dz)];
+      model.shapes.push(s); buildNode(s); selected.add(s.id);
+    }
+    after(); rebuildGizmo(); renderPanel();
+    flash(`Inserted “${name || "model"}” — ${list.length} shape${list.length === 1 ? "" : "s"}, all editable.`);
+  }
+
+  // ---------------- gizmos ----------------
+  const gizmoLocal = new THREE.Group();  // follows the shape's own rotation: scale boxes
+  const gizmoWorld = new THREE.Group();  // world-aligned at the shape: move arrows, rotation rings
+  const outlines = new THREE.Group();    // at the origin: selection boxes, the edited part's outline
+  scene.add(gizmoLocal, gizmoWorld, outlines);
   const handles = []; // meshes with userData.handle
+  const sharedMats = new Set();
+  const axisMat = (axis) => {
+    const m = new THREE.MeshBasicMaterial({ color: AXIS_COLOR[axis], depthTest: false, transparent: true });
+    sharedMats.add(m); return m;
+  };
 
   function clearGizmo() {
-    for (const g of [gizmoLocal, gizmoWorld]) {
+    for (const g of [gizmoLocal, gizmoWorld, outlines]) {
       while (g.children.length) {
         const c = g.children.pop();
-        c.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material && n.material !== handleMat && n.material !== handleEdgeMat) n.material.dispose(); });
+        c.traverse((n) => { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); });
       }
     }
     handles.length = 0;
+    sharedMats.clear();
   }
 
-  function addHandle(parent, geo, mat, info, pos) {
-    const m = new THREE.Mesh(geo, mat);
-    m.renderOrder = 999;
-    m.position.copy(pos);
-    m.userData.handle = info;
-    parent.add(m);
-    handles.push(m);
-    return m;
+  function track(mesh, info) {
+    mesh.renderOrder = 999;
+    mesh.userData.handle = info;
+    handles.push(mesh);
+    return mesh;
   }
 
   function rebuildGizmo() {
     clearGizmo();
-    const s = single();
-    // Multi-selection: just outline each.
     for (const sh of selectedShapes()) {
       const n = nodes.get(sh.id);
       if (!n) continue;
       const helper = new THREE.BoxHelper(n.mesh, 0xff9f1c);
       helper.material.depthTest = false; helper.renderOrder = 998;
       helper.userData.followId = sh.id;
-      gizmoWorld.add(helper);
+      outlines.add(helper);
     }
-    if (!s || mode !== "edit") { requestRender(); return; }
-    const cube = new THREE.BoxGeometry(1, 1, 1);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const h = addHandle(gizmoLocal, cube.clone(), handleMat, { type: "corner", sx, sz }, new THREE.Vector3());
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.25), handleEdgeMat); edge.renderOrder = 998; h.add(edge);
+    const g = editingGroup();
+    if (g) {
+      // Outline of the part being edited, inside its group.
+      const c = g.children[partIdx];
+      const cg = c.type === "group" ? groupGeometry(c) : (geos[c.type] || geos.box).clone();
+      const outline = new THREE.LineSegments(new THREE.EdgesGeometry(cg, 25), new THREE.LineBasicMaterial({ color: 0xff00aa, depthTest: false }));
+      cg.dispose();
+      outline.renderOrder = 999; outline.matrixAutoUpdate = false;
+      outline.userData.partOf = g.id;
+      outlines.add(outline);
     }
-    const top = addHandle(gizmoLocal, cube.clone(), handleMat, { type: "height" }, new THREE.Vector3());
-    const topEdge = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.25), handleEdgeMat); topEdge.renderOrder = 998; top.add(topEdge);
-    addHandle(gizmoWorld, new THREE.ConeGeometry(0.6, 1.6, 20), new THREE.MeshBasicMaterial({ color: 0x222222, depthTest: false }), { type: "lift" }, new THREE.Vector3());
-    const ringColors = { x: 0xe03131, y: 0x1c7ed6, z: 0x2f9e44 };
-    for (const axis of ["x", "y", "z"]) {
-      const ring = addHandle(gizmoWorld, new THREE.TorusGeometry(1, 0.035, 8, 64), new THREE.MeshBasicMaterial({ color: ringColors[axis], depthTest: false, transparent: true, opacity: 0.85 }), { type: "rotate", axis }, new THREE.Vector3());
-      if (axis === "x") ring.rotation.y = Math.PI / 2;
-      if (axis === "y") ring.rotation.x = Math.PI / 2;
-      // A fatter invisible copy makes the thin ring easy to grab.
-      const grab = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 6, 48), new THREE.MeshBasicMaterial({ visible: false }));
-      grab.userData.handle = ring.userData.handle; ring.add(grab); handles.push(grab);
+    const s = single();
+    if (!s || mode !== "edit") { positionGizmo(); requestRender(); return; }
+
+    if (gizmoOn.scale) {
+      // A coloured line from the centre to a box on each face.
+      AXIS.forEach((axis, ai) => {
+        for (const sign of [1, -1]) {
+          const box = track(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), axisMat(axis)), { type: "scale", axis: ai, sign });
+          box.userData.scaleBox = true;
+          gizmoLocal.add(box);
+          const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: AXIS_COLOR[axis], depthTest: false }));
+          line.renderOrder = 998; line.userData.scaleLine = { ai, sign };
+          gizmoLocal.add(line);
+        }
+      });
+    }
+    if (gizmoOn.move) {
+      // Arrows along the world axes, just beyond the shape.
+      AXIS.forEach((axis) => {
+        const arrow = new THREE.Group();
+        arrow.userData.moveArrow = axis;
+        const shaft = track(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 6, 10).translate(0, 3, 0), axisMat(axis)), { type: "move", axis });
+        const tip = track(new THREE.Mesh(new THREE.ConeGeometry(0.6, 2, 16).translate(0, 7, 0), axisMat(axis)), { type: "move", axis });
+        const grab = track(new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 8, 8).translate(0, 4, 0), new THREE.MeshBasicMaterial({ visible: false })), { type: "move", axis });
+        arrow.add(shaft, tip, grab);
+        if (axis === "x") arrow.rotation.z = -Math.PI / 2;
+        if (axis === "z") arrow.rotation.x = Math.PI / 2;
+        gizmoWorld.add(arrow);
+      });
+    }
+    if (gizmoOn.rotate) {
+      for (const axis of AXIS) {
+        const ring = track(new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 64), axisMat(axis)), { type: "rotate", axis });
+        ring.material.opacity = 0.85;
+        ring.userData.ring = true;
+        if (axis === "x") ring.rotation.y = Math.PI / 2;
+        if (axis === "y") ring.rotation.x = Math.PI / 2;
+        // A fatter invisible copy makes the thin ring easy to grab.
+        ring.add(track(new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 6, 48), new THREE.MeshBasicMaterial({ visible: false })), { type: "rotate", axis }));
+        gizmoWorld.add(ring);
+      }
     }
     positionGizmo();
     requestRender();
   }
 
-  // Keeps handles on the selected shape and a constant size on screen.
+  // Keeps gizmos on the selected shape and a constant size on screen.
   function positionGizmo() {
-    for (const h of gizmoWorld.children) {
+    for (const h of outlines.children) {
       if (h.userData.followId) { const n = nodes.get(h.userData.followId); if (n) h.setFromObject(n.mesh); }
+      if (h.userData.partOf) {
+        const g = shapeById(h.userData.partOf), n = g && nodes.get(g.id);
+        if (n && g.children[partIdx]) { n.mesh.updateMatrixWorld(true); h.matrix.multiplyMatrices(n.mesh.matrixWorld, localMatrix(g.children[partIdx])); h.matrixWorldNeedsUpdate = true; }
+      }
     }
     const s = single();
-    if (!s || mode !== "edit" || !handles.length) return;
+    if (!s || mode !== "edit") return;
     const center = new THREE.Vector3(...s.pos);
     const q = quatOf(s);
     const [w, h, d] = s.size;
     const px = camera.position.distanceTo(center) * 0.012;
     gizmoLocal.position.copy(center); gizmoLocal.quaternion.copy(q);
     gizmoWorld.position.copy(center);
-    // Rings sit outside the box's corners so they never cover the squares.
-    const radius = 0.5 * Math.hypot(w, h, d) + 4 * px;
-    // World-space top of the shape (for the lift arrow).
     const n = nodes.get(s.id);
-    const wb = n ? new THREE.Box3().setFromObject(n.mesh) : null;
-    for (const m of handles) {
-      const info = m.userData.handle;
-      if (m.parent !== gizmoLocal && m.parent !== gizmoWorld) continue; // grab helpers ride on their ring
-      if (info.type === "corner") { m.position.set(info.sx * w / 2, -h / 2, info.sz * d / 2); m.scale.setScalar(px); }
-      else if (info.type === "height") { m.position.set(0, h / 2, 0); m.scale.setScalar(px); }
-      else if (info.type === "lift") { m.position.set(0, (wb ? wb.max.y - center.y : h / 2) + 4 * px, 0); m.scale.setScalar(px * 1.4); }
-      else if (info.type === "rotate") { m.scale.setScalar(radius); }
+    const wb = n ? new THREE.Box3().setFromObject(n.mesh) : new THREE.Box3(center.clone().subScalar(w / 2), center.clone().addScalar(w / 2));
+    const half = [s.size[0] / 2, s.size[1] / 2, s.size[2] / 2];
+    for (const c of gizmoLocal.children) {
+      if (c.userData.scaleBox) {
+        const { axis, sign } = c.userData.handle;
+        const p = new THREE.Vector3(); p.setComponent(axis, sign * (half[axis] + 1.4 * px));
+        c.position.copy(p); c.scale.setScalar(px * 1.1);
+      } else if (c.userData.scaleLine) {
+        const { ai, sign } = c.userData.scaleLine;
+        const end = new THREE.Vector3(); end.setComponent(ai, sign * (half[ai] + 1.4 * px));
+        c.geometry.setFromPoints([new THREE.Vector3(), end]);
+      }
+    }
+    for (const c of gizmoWorld.children) {
+      if (c.userData.moveArrow) {
+        const ai = AXIS.indexOf(c.userData.moveArrow);
+        const ext = wb.max.getComponent(ai) - center.getComponent(ai);
+        const p = new THREE.Vector3(); p.setComponent(ai, ext + 3 * px);
+        c.position.copy(p); c.scale.setScalar(px);
+      } else if (c.userData.ring) {
+        c.scale.setScalar(0.5 * Math.hypot(w, h, d) + 4 * px);
+      }
     }
   }
 
@@ -469,7 +581,6 @@ export function mountBuilder(ctx) {
       const link = s.link;
       const comp = link && getComp(link.comp);
       let animQuat = null, extraScale = 1, glow = 0;
-      // While a shape is being edited, show it at rest so handles line up.
       const editing = drag && drag.shape === s && mode === "edit";
       if (comp && !editing) {
         if (link.mode === "servo" || link.mode === "stepper") {
@@ -490,7 +601,7 @@ export function mountBuilder(ctx) {
       }
       applyShape(s, animQuat, extraScale);
       if (glow) { node.mat.emissive.setHex(glow); node.mat.color.setHex(glow); }
-      else { node.mat.emissive.setHex(0); if (!s.hole) node.mat.color.set(s.color); }
+      else { node.mat.emissive.setHex(0); if (!s.hole) node.mat.color.set(s.type === "group" ? 0xffffff : s.color); }
     }
     if (key !== lastKey) { lastKey = key; requestRender(); }
     positionGizmo();
@@ -530,7 +641,7 @@ export function mountBuilder(ctx) {
   }
 
   let flashMsg = "", flashUntil = 0;
-  function flash(msg) { flashMsg = msg; flashUntil = performance.now() + 4000; renderHud(); }
+  function flash(msg) { flashMsg = msg; flashUntil = performance.now() + 4500; renderHud(); }
   function renderHud() {
     const running = document.getElementById("stopBtn") && !document.getElementById("stopBtn").disabled;
     let txt;
@@ -558,15 +669,15 @@ export function mountBuilder(ctx) {
     if (!handles.length) return null;
     setRay(e);
     const hits = ray.intersectObjects(handles, false);
-    // Squares and the arrow win over a ring that happens to pass behind them.
+    // Boxes and arrows win over a ring that happens to pass behind them.
     const h = hits.find((x) => x.object.userData.handle.type !== "rotate") || hits[0];
     return h ? h.object.userData.handle : null;
   }
-  function pickShape(e) {
+  function pickShapeHit(e) {
     setRay(e);
-    const h = ray.intersectObjects([...nodes.values()].map((n) => n.mesh), false)[0];
-    return h ? shapeById(h.object.userData.shapeId) : null;
+    return ray.intersectObjects([...nodes.values()].map((n) => n.mesh), false)[0] || null;
   }
+  const pickShape = (e) => { const h = pickShapeHit(e); return h ? shapeById(h.object.userData.shapeId) : null; };
   function planePoint(e) { setRay(e); const p = new THREE.Vector3(); return ray.ray.intersectPlane(dragPlane, p) ? p : null; }
   // Parameter t of the point on line (p + t·u) closest to the pointer ray.
   function lineParam(e, p, u) {
@@ -584,15 +695,14 @@ export function mountBuilder(ctx) {
     const center = new THREE.Vector3(...s.pos);
     const q = quatOf(s);
     drag = { kind: "handle", info, shape: s, recorded: false, center0: center, q0: q, size0: s.size.slice(), pos0: s.pos.slice() };
-    if (info.type === "corner") {
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-      const handleWorld = new THREE.Vector3(info.sx * s.size[0] / 2, -s.size[1] / 2, info.sz * s.size[2] / 2).applyQuaternion(q).add(center);
-      dragPlane.setFromNormalAndCoplanarPoint(up, handleWorld);
-    } else if (info.type === "height") {
-      drag.axis = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    } else if (info.type === "lift") {
-      drag.axis = new THREE.Vector3(0, 1, 0);
+    if (info.type === "move") {
+      drag.axis = new THREE.Vector3(info.axis === "x" ? 1 : 0, info.axis === "y" ? 1 : 0, info.axis === "z" ? 1 : 0);
       drag.t0 = lineParam(e, center, drag.axis);
+    } else if (info.type === "scale") {
+      const dirLocal = new THREE.Vector3(); dirLocal.setComponent(info.axis, info.sign);
+      drag.u = dirLocal.applyQuaternion(q);
+      drag.anchor = center.clone().addScaledVector(drag.u, -s.size[info.axis] / 2);
+      drag.t0 = lineParam(e, drag.anchor, drag.u);
     } else if (info.type === "rotate") {
       const axis = new THREE.Vector3(info.axis === "x" ? 1 : 0, info.axis === "y" ? 1 : 0, info.axis === "z" ? 1 : 0);
       drag.axis = axis;
@@ -607,43 +717,29 @@ export function mountBuilder(ctx) {
   function moveHandleDrag(e) {
     const { info, shape: s, center0, q0, size0 } = drag;
     if (!drag.recorded) { before(); drag.recorded = true; }
-    const qi = q0.clone().invert();
-    if (info.type === "corner") {
-      const p = planePoint(e);
-      if (!p) return;
-      const local = p.clone().sub(center0).applyQuaternion(qi);
-      const ox = -info.sx * size0[0] / 2, oz = -info.sz * size0[2] / 2;
-      let w = Math.max(0.5, snapV(info.sx * (local.x - ox)));
-      let d = Math.max(0.5, snapV(info.sz * (local.z - oz)));
-      let h = size0[1];
-      if (e.shiftKey) { // keep proportions
-        const k = Math.max(w / size0[0], d / size0[2]);
-        w = r1(size0[0] * k); d = r1(size0[2] * k); h = r1(size0[1] * k);
-      }
-      const offLocal = new THREE.Vector3(ox + info.sx * w / 2, (h - size0[1]) / 2, oz + info.sz * d / 2);
-      const c = offLocal.applyQuaternion(q0).add(center0);
-      s.size = [w, h, d]; s.pos = [r1(c.x), r1(c.y), r1(c.z)];
-      dragInfo = `Size  W ${w} × D ${d} × H ${h} cm` + (e.shiftKey ? "  (proportional)" : "  —  hold Shift to keep proportions");
-    } else if (info.type === "height") {
-      const bottom = center0.clone().add(drag.axis.clone().multiplyScalar(-size0[1] / 2));
-      const h = Math.max(0.5, snapV(lineParam(e, bottom, drag.axis)));
-      const c = bottom.clone().add(drag.axis.clone().multiplyScalar(h / 2));
-      s.size = [size0[0], h, size0[2]]; s.pos = [r1(c.x), r1(c.y), r1(c.z)];
-      dragInfo = `Height ${h} cm`;
-    } else if (info.type === "lift") {
-      const dy = lineParam(e, center0, drag.axis) - drag.t0;
-      s.pos = [drag.pos0[0], snapV(drag.pos0[1] + dy), drag.pos0[2]];
-      const n = nodes.get(s.id);
-      const bottom = n ? r1(new THREE.Box3().setFromObject(n.mesh).min.y) : 0;
-      dragInfo = `Lift  bottom at ${bottom} cm above the workplane`;
+    const name = "XYZ";
+    if (info.type === "move") {
+      const ai = AXIS.indexOf(info.axis);
+      const delta = snapV(lineParam(e, center0, drag.axis) - drag.t0);
+      s.pos = drag.pos0.slice(); s.pos[ai] = r1(drag.pos0[ai] + delta);
+      dragInfo = `Move ${name[ai]}  ${delta >= 0 ? "+" : ""}${delta} cm  →  ${s.pos[ai]} cm`;
+    } else if (info.type === "scale") {
+      const ai = info.axis;
+      const len = Math.max(0.5, snapV(size0[ai] + lineParam(e, drag.anchor, drag.u) - drag.t0));
+      let size = size0.slice();
+      if (e.shiftKey) { const k = len / size0[ai]; size = size0.map((v) => r1(Math.max(0.5, v * k))); }
+      else size[ai] = len;
+      const c = drag.anchor.clone().addScaledVector(drag.u, size[ai] / 2);
+      s.size = size; s.pos = [r1(c.x), r1(c.y), r1(c.z)];
+      dragInfo = `Scale ${name[ai]}  →  W ${size[0]} × H ${size[1]} × D ${size[2]} cm` + (e.shiftKey ? "  (proportional)" : "  —  hold Shift to keep proportions");
     } else if (info.type === "rotate") {
       const p = planePoint(e);
       if (!p) return;
       const a = Math.atan2(p.clone().sub(center0).dot(drag.v), p.clone().sub(center0).dot(drag.u));
       const step = e.shiftKey ? 1 : 15;
       const delta = Math.round(THREE.MathUtils.radToDeg(a - drag.a0) / step) * step;
-      const q = new THREE.Quaternion().setFromAxisAngle(drag.axis, deg(delta)).multiply(q0);
-      const eu = new THREE.Euler().setFromQuaternion(q);
+      const qq = new THREE.Quaternion().setFromAxisAngle(drag.axis, deg(delta)).multiply(q0);
+      const eu = new THREE.Euler().setFromQuaternion(qq);
       s.rot = [r1(THREE.MathUtils.radToDeg(eu.x)), r1(THREE.MathUtils.radToDeg(eu.y)), r1(THREE.MathUtils.radToDeg(eu.z))];
       dragInfo = `Rotate ${info.axis.toUpperCase()}  ${delta > 0 ? "+" : ""}${delta}°` + (e.shiftKey ? "" : "  —  hold Shift for 1° steps");
     }
@@ -670,8 +766,8 @@ export function mountBuilder(ctx) {
     const movable = s && (mode === "edit" || (s.link && s.link.mode === "target"));
     if (movable) {
       if (mode === "edit") {
-        if (e.shiftKey) { selected.has(s.id) ? selected.delete(s.id) : selected.add(s.id); rebuildGizmo(); renderPanel(); pointerMode = "none"; return; }
-        if (!selected.has(s.id)) { selected.clear(); selected.add(s.id); rebuildGizmo(); renderPanel(); }
+        if (e.shiftKey) { selected.has(s.id) ? selected.delete(s.id) : selected.add(s.id); partIdx = null; rebuildGizmo(); renderPanel(); pointerMode = "none"; return; }
+        if (!selected.has(s.id)) { selectOnly(s.id); rebuildGizmo(); renderPanel(); }
       }
       const off = testOffsets.get(s.id) || [0, 0, 0];
       dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, s.pos[1] + off[1], 0));
@@ -713,7 +809,7 @@ export function mountBuilder(ctx) {
     } else if (!pointerMode) {
       const overHandle = mode === "edit" && pickHandle(e);
       const s = !overHandle && pickShape(e);
-      canvas.style.cursor = overHandle ? (overHandle.type === "rotate" ? "alias" : overHandle.type === "lift" ? "ns-resize" : "nwse-resize")
+      canvas.style.cursor = overHandle ? (overHandle.type === "rotate" ? "alias" : overHandle.type === "move" ? "move" : "nwse-resize")
         : s && (mode === "edit" || (s.link && s.link.mode === "target")) ? "grab" : "default";
     }
     lastX = e.clientX; lastY = e.clientY;
@@ -722,7 +818,7 @@ export function mountBuilder(ctx) {
     pointers.delete(e.pointerId);
     if (pointers.size) return;
     if (pointerMode === "orbit" && mode === "edit" && Math.hypot(e.clientX - downX, e.clientY - downY) < 4 && selected.size) {
-      selected.clear(); rebuildGizmo(); renderPanel();
+      selectOnly(null); rebuildGizmo(); renderPanel();
     }
     if (drag) {
       const fs = feedState.get(drag.shape.id); if (fs) fs.dragging = false;
@@ -731,6 +827,18 @@ export function mountBuilder(ctx) {
     }
     drag = null; pointerMode = null; dragInfo = ""; canvas.style.cursor = "default";
     requestRender();
+  };
+  // Double-click a part of a group to edit just that part.
+  const dbl = (e) => {
+    if (mode !== "edit") return;
+    const hit = pickShapeHit(e);
+    const s = hit && shapeById(hit.object.userData.shapeId);
+    if (!s || s.type !== "group" || !hit.face) return;
+    const pa = hit.object.geometry.attributes.part;
+    const idx = pa ? Math.round(pa.getX(hit.face.a)) : -1;
+    selectOnly(s.id);
+    partIdx = idx >= 0 && s.children[idx] ? idx : null;
+    rebuildGizmo(); renderPanel();
   };
   const wheel = (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.1 : 0.9); };
   const noMenu = (e) => e.preventDefault();
@@ -746,7 +854,7 @@ export function mountBuilder(ctx) {
     if (k === "Delete" || k === "Backspace") deleteSelected();
     else if (ctrl && (k === "d" || k === "D")) duplicate("right");
     else if (ctrl && (k === "g" || k === "G")) { e.shiftKey ? ungroupSelected() : groupSelected(); }
-    else if (k === "Escape") { selected.clear(); rebuildGizmo(); renderPanel(); }
+    else if (k === "Escape") { if (partIdx !== null) partIdx = null; else selectOnly(null); rebuildGizmo(); renderPanel(); }
     else if (k.startsWith("Arrow") && selected.size) {
       const step = e.shiftKey ? 10 : snapStep();
       const v = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: ctrl ? [1, 1] : [2, -1], ArrowDown: ctrl ? [1, -1] : [2, 1] }[k];
@@ -763,6 +871,7 @@ export function mountBuilder(ctx) {
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("dblclick", dbl);
   canvas.addEventListener("wheel", wheel, { passive: false });
   canvas.addEventListener("contextmenu", noMenu);
   canvas.addEventListener("keydown", keydown);
@@ -792,8 +901,222 @@ export function mountBuilder(ctx) {
   });
   const help = document.createElement("div");
   help.className = "v3b-help";
-  help.textContent = "Drag: move · Right-drag / Shift+drag: pan · Wheel: zoom · Shift+click: multi-select";
+  help.textContent = "Drag: move · Right-drag / Shift+drag: pan · Wheel: zoom · Shift+click: multi-select · Double-click a group: edit one part";
   canvas.parentElement.appendChild(help);
+
+  // ---------------- export / import / toolbox ----------------
+  const projectName = () => {
+    const v = (document.querySelector(".lab-title input") || {}).value || "my-3d-model";
+    return v.trim().replace(/[^\w\- ]+/g, "").replace(/\s+/g, "-").slice(0, 60) || "my-3d-model";
+  };
+  const exportScope = () => (selected.size ? selectedShapes() : model.shapes);
+
+  // Each shape as world-space geometry at its resting pose (cm).
+  function exportItems(shapes) {
+    const items = [];
+    for (const s of shapes) {
+      if (s.hole) continue; // a loose hole isn't part of the object
+      const n = nodes.get(s.id);
+      if (!n) continue;
+      const saved = testOffsets.get(s.id); testOffsets.delete(s.id);
+      applyShape(s);
+      n.group.updateMatrixWorld(true);
+      const g = (n.mesh.geometry.index ? n.mesh.geometry.toNonIndexed() : n.mesh.geometry.clone()).applyMatrix4(n.mesh.matrixWorld);
+      items.push({ name: TYPE_NAMES[s.type] || s.type, geometry: g, color: s.type === "group" ? null : new THREE.Color(s.color), opacity: s.seeThrough ? 0.4 : 1 });
+      if (saved) testOffsets.set(s.id, saved);
+    }
+    requestRender();
+    return items;
+  }
+
+  async function doExport(kind) {
+    const shapes = exportScope();
+    if (!shapes.length) { flash("Nothing to export — add some shapes first."); return; }
+    const name = projectName();
+    if (kind === "json") {
+      const data = { format: MODEL_FORMAT, version: 1, name, shapes: clone(shapes) };
+      download(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), `${name}.3d.json`);
+      flash(`Exported ${shapes.length} shape(s) as a model file — Import it into any project to keep editing.`);
+      return;
+    }
+    const items = exportItems(shapes);
+    if (!items.length) { flash("Only holes are selected — there's nothing solid to export."); return; }
+    try {
+      if (kind === "stl") download(toSTL(items), `${name}.stl`);
+      else if (kind === "obj") { const { obj, mtl } = toOBJ(THREE, items, name); download(zip([{ name: `${name}.obj`, data: obj }, { name: `${name}.mtl`, data: mtl }]), `${name}-obj.zip`); }
+      else if (kind === "glb") download(await toGLB(THREE, items), `${name}.glb`);
+      flash({ stl: "STL exported (millimetres) — ready for a 3D-printing slicer.", obj: "OBJ + colours exported (zip, metres) — unzip, then File › Import › Wavefront (.obj) in Blender.", glb: "GLB exported (metres, with colours) — File › Import › glTF 2.0 in Blender." }[kind]);
+    } catch (err) {
+      console.error("3D export failed:", err);
+      flash("Export failed — check your internet connection (GLB needs it) and try again.");
+    } finally {
+      items.forEach((it) => it.geometry.dispose());
+    }
+  }
+
+  const fileInput = document.createElement("input");
+  fileInput.type = "file"; fileInput.accept = ".json,application/json"; fileInput.hidden = true;
+  document.body.appendChild(fileInput);
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const shapes = Array.isArray(data) ? data : data && (data.shapes || (data.model && data.model.shapes));
+      if (!Array.isArray(shapes)) throw new Error("no shapes");
+      insertShapes(shapes, data.name || file.name.replace(/\.(3d\.)?json$/i, ""));
+    } catch (_) {
+      flash("That file isn't a 3D model exported from the Arduino Lab.");
+    }
+  });
+
+  // 256×192 JPEG of the current view (gizmos hidden) for Toolbox cards.
+  function thumbnail() {
+    gizmoLocal.visible = gizmoWorld.visible = outlines.visible = false;
+    try { return ctx.snapshot(); } catch (_) { return null; } finally { gizmoLocal.visible = gizmoWorld.visible = outlines.visible = true; requestRender(); }
+  }
+
+  const api = async (url, body) => {
+    const res = await fetch(url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+    let data = null;
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok || !data || !data.success) throw new Error((data && data.message) || "Something went wrong — try again.");
+    return data;
+  };
+
+  let toolbox = null;
+  function openToolbox(startTab) {
+    closeToolbox();
+    toolbox = document.createElement("div");
+    toolbox.className = "v3t-overlay";
+    toolbox.innerHTML = `
+      <div class="v3t-dialog" role="dialog" aria-label="3D Toolbox">
+        <div class="v3t-head">
+          <strong>🧰 Toolbox</strong>
+          <span class="v3t-tabs">
+            <button type="button" data-tab="public">Public models</button>
+            <button type="button" data-tab="mine">My models</button>
+            <button type="button" data-tab="save">⬆ Save to Toolbox</button>
+          </span>
+          <button type="button" class="v3t-close" data-close aria-label="Close">✕</button>
+        </div>
+        <div class="v3t-body"></div>
+      </div>`;
+    document.body.appendChild(toolbox);
+    toolbox.addEventListener("click", onToolboxClick);
+    toolbox.addEventListener("keydown", (e) => { if (e.key === "Escape") closeToolbox(); });
+    showTab(startTab || "public");
+  }
+  function closeToolbox() { if (toolbox) { toolbox.remove(); toolbox = null; } }
+
+  let tbTab = "public", tbQuery = "";
+  async function showTab(tab) {
+    tbTab = tab;
+    if (!toolbox) return;
+    toolbox.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
+    const body = toolbox.querySelector(".v3t-body");
+    if (tab === "save") {
+      const n = selected.size;
+      body.innerHTML = `
+        <form class="v3t-save" data-save-form>
+          <img class="v3t-preview" alt="Preview" src="${esc(thumbnail() || "")}">
+          <label>Name <input name="name" maxlength="120" required placeholder="e.g. Smart bin with lid"></label>
+          <label>Description <textarea name="description" maxlength="500" rows="2" placeholder="What is it, how to use it (optional)"></textarea></label>
+          ${n ? `<label class="v3t-check"><input type="checkbox" name="selectionOnly" checked> Only the ${n} selected shape${n === 1 ? "" : "s"}</label>` : ""}
+          <label class="v3t-check"><input type="checkbox" name="isPublic"> Public — everyone can find and insert it</label>
+          <p class="v3t-note">Saved models keep every shape, colour, hole and group, so whoever inserts one can re-edit any part. Links to circuit parts are kept only where the other project has a matching part.</p>
+          <button type="submit" class="v3d-btn v3b-primary">Save to Toolbox</button>
+          <span class="v3t-msg" data-msg></span>
+        </form>`;
+      body.querySelector("[data-save-form]").addEventListener("submit", onSave);
+      body.querySelector("input[name=name]").value = projectName().replace(/-/g, " ");
+      return;
+    }
+    body.innerHTML = `
+      <div class="v3t-search"><input type="search" placeholder="Search models…" value="${esc(tbQuery)}" data-search></div>
+      <div class="v3t-grid" data-grid><p class="v3t-note">Loading…</p></div>`;
+    const search = body.querySelector("[data-search]");
+    let timer = null;
+    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { tbQuery = search.value.trim(); loadGrid(); }, 300); });
+    loadGrid();
+  }
+
+  async function loadGrid() {
+    if (!toolbox) return;
+    const grid = toolbox.querySelector("[data-grid]");
+    if (!grid) return;
+    try {
+      const { models } = await api(`/labs/arduino/models?scope=${tbTab === "mine" ? "mine" : "public"}&q=${encodeURIComponent(tbQuery)}`);
+      if (!toolbox) return;
+      if (!models.length) {
+        grid.innerHTML = `<p class="v3t-note">${tbTab === "mine" ? "You haven't saved any models yet — use “⬆ Save to Toolbox”." : tbQuery ? "No public models match that search." : "No public models yet — save one of yours and tick Public to be the first!"}</p>`;
+        return;
+      }
+      grid.innerHTML = models.map((m) => `
+        <div class="v3t-card" data-id="${m.id}">
+          <div class="v3t-thumb">${m.thumbnail ? `<img alt="" src="${esc(m.thumbnail)}">` : "<span>🧊</span>"}</div>
+          <div class="v3t-name" title="${esc(m.description || "")}">${esc(m.name)}</div>
+          <div class="v3t-meta">${m.mine ? (m.is_public ? "🌍 Public" : "🔒 Only you") : "by " + esc(m.owner_name || "a student")} · ⬇ ${m.downloads}</div>
+          <div class="v3t-actions">
+            <button type="button" class="v3d-btn v3b-primary" data-insert="${m.id}" data-name="${esc(m.name)}">Insert</button>
+            ${m.mine ? `<button type="button" class="v3d-btn" data-visibility="${m.id}" data-public="${m.is_public ? 1 : 0}">${m.is_public ? "Make private" : "Make public"}</button>
+            <button type="button" class="v3d-btn v3b-danger" data-delete="${m.id}">Delete</button>` : ""}
+          </div>
+        </div>`).join("");
+    } catch (err) {
+      grid.innerHTML = `<p class="v3t-note">${esc(err.message)}</p>`;
+    }
+  }
+
+  async function onToolboxClick(e) {
+    if (e.target === toolbox || e.target.closest("[data-close]")) return closeToolbox();
+    const t = e.target.closest("button");
+    if (!t) return;
+    const d = t.dataset;
+    try {
+      if (d.tab) return showTab(d.tab);
+      if (d.insert) {
+        t.disabled = true;
+        const { model: m } = await api(`/labs/arduino/models/${d.insert}`);
+        closeToolbox();
+        if (mode !== "edit") { mode = "edit"; testOffsets.clear(); }
+        insertShapes(m.model && m.model.shapes, m.name);
+      } else if (d.visibility) {
+        await api(`/labs/arduino/models/${d.visibility}/visibility`, { isPublic: d.public !== "1" });
+        loadGrid();
+      } else if (d.delete) {
+        if (!confirm("Delete this model from your Toolbox? Projects that already inserted it keep their copy.")) return;
+        await api(`/labs/arduino/models/${d.delete}/delete`, {});
+        loadGrid();
+      }
+    } catch (err) {
+      t.disabled = false;
+      alert(err.message);
+    }
+  }
+
+  async function onSave(e) {
+    e.preventDefault();
+    const f = e.target;
+    const msg = f.querySelector("[data-msg]");
+    const only = f.selectionOnly && f.selectionOnly.checked;
+    const shapes = only ? selectedShapes() : model.shapes;
+    if (!shapes.length) { msg.textContent = "Add some shapes first."; return; }
+    const btn = f.querySelector("button[type=submit]");
+    btn.disabled = true; msg.textContent = "Saving…";
+    try {
+      await api("/labs/arduino/models", {
+        name: f.name.value, description: f.description.value, isPublic: f.isPublic.checked,
+        model: { version: 1, shapes: clone(shapes) }, thumbnail: f.querySelector(".v3t-preview").getAttribute("src") || null,
+      });
+      msg.textContent = "Saved ✓";
+      setTimeout(() => showTab("mine"), 600);
+    } catch (err) {
+      msg.textContent = err.message;
+      btn.disabled = false;
+    }
+  }
 
   // ---------------- panel ----------------
   function compOptions(sel) {
@@ -801,20 +1124,33 @@ export function mountBuilder(ctx) {
     const opts = ['<option value="">— not linked —</option>'];
     for (const c of components()) {
       if (!MODES_BY_TAG[c.tag]) continue;
-      opts.push(`<option value="${c.id}"${c.id === sel ? " selected" : ""}>${labels.get(c.id) || c.tag}</option>`);
+      opts.push(`<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(labels.get(c.id) || c.tag)}</option>`);
     }
     return opts.join("");
   }
-  const esc = (v) => String(v).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-  const num = (f, i, v, step) => `<input type="number" step="${step || 1}" data-f="${f}" data-i="${i}" value="${esc(v)}">`;
+  const num = (f, i, v, step) => `<input type="number" class="v3b-${AXIS[i]}" step="${step || 1}" data-f="${f}" data-i="${i}" value="${esc(v)}" title="${"XYZ"[i]}">`;
+  const xyzGrid = (src) => `
+    <div class="v3b-grid">
+      <span></span><em class="v3b-ax v3b-x">X</em><em class="v3b-ax v3b-y">Y</em><em class="v3b-ax v3b-z">Z</em>
+      <span>Position (cm)</span>${num("pos", 0, src.pos[0], 0.5)}${num("pos", 1, src.pos[1], 0.5)}${num("pos", 2, src.pos[2], 0.5)}
+      <span>Size (cm)</span>${num("size", 0, src.size[0], 0.5)}${num("size", 1, src.size[1], 0.5)}${num("size", 2, src.size[2], 0.5)}
+      <span>Rotate (°)</span>${num("rot", 0, src.rot[0], 15)}${num("rot", 1, src.rot[1], 15)}${num("rot", 2, src.rot[2], 15)}
+    </div>`;
   const dupRow = () => `
     <div class="v3b-row"><span>Duplicate</span>
       ${Object.entries(DIRS).map(([k, d]) => `<button type="button" class="v3d-btn" data-dup="${k}" title="Copy and place it ${k}">${d.label}</button>`).join("")}
       <label class="v3b-gap">gap <input type="number" step="0.5" min="0" data-gap value="${esc(dupGap)}"> cm</label>
     </div>`;
 
+  // A part's numbers as you see them (the group may have been stretched).
+  function partView(g) {
+    const c = g.children[partIdx], k = scaleOf(g);
+    return { pos: c.pos.map((v, i) => r1(v * k.getComponent(i))), size: c.size.map((v, i) => r1(v * k.getComponent(i))), rot: c.rot.slice() };
+  }
+
   function renderPanel() {
     const s = single();
+    const g = editingGroup();
     const shapeBtns = Object.entries(SHAPES).map(([t, d]) => `<button type="button" class="v3d-btn" data-add="${t}" title="Add a ${d.name.toLowerCase()}">${d.icon} ${d.name}</button>`).join("");
     let html = `
       <div class="v3b-row v3b-tools">
@@ -827,10 +1163,29 @@ export function mountBuilder(ctx) {
           <button type="button" class="v3d-btn" data-redo title="Redo (Ctrl+Y)">↷ Redo</button>
         </span>
         <label class="v3b-snap"><input type="checkbox" data-snap ${ctx.snap() ? "checked" : ""}> Snap 1 cm</label>
+      </div>
+      <div class="v3b-row v3b-files">
+        <button type="button" class="v3d-btn v3b-primary" data-toolbox title="Your saved models and everyone's public models">🧰 Toolbox</button>
+        <button type="button" class="v3d-btn" data-toolbox-save title="Save this model (or the selection) to your Toolbox">⬆ Save</button>
+        <button type="button" class="v3d-btn" data-import title="Insert a model file (.json) exported from the Arduino Lab">⬇ Import</button>
+        <select data-export title="Export ${selected.size ? "the selected shapes" : "the whole model"}">
+          <option value="">⤓ Export…</option>
+          <option value="json">Model file (.json) — re-import & edit</option>
+          <option value="obj">OBJ + colours (.zip) — Blender</option>
+          <option value="glb">GLB (.glb) — Blender, with colours</option>
+          <option value="stl">STL (.stl) — 3D printing</option>
+        </select>
         <button type="button" class="v3d-btn" data-example title="Replace the model with a smart-bin example">Example: bin</button>
         <button type="button" class="v3d-btn" data-clear title="Remove every shape">Clear</button>
       </div>`;
-    if (mode === "edit") html += `<div class="v3b-row v3b-shapes">${shapeBtns}</div>`;
+    if (mode === "edit") {
+      html += `<div class="v3b-row v3b-shapes">${shapeBtns}</div>
+      <div class="v3b-row v3b-gizmos"><span>Gizmos</span>
+        <label class="v3b-snap"><input type="checkbox" data-gizmo="move" ${gizmoOn.move ? "checked" : ""}> ✥ Move arrows</label>
+        <label class="v3b-snap"><input type="checkbox" data-gizmo="scale" ${gizmoOn.scale ? "checked" : ""}> ▣ Scale boxes</label>
+        <label class="v3b-snap"><input type="checkbox" data-gizmo="rotate" ${gizmoOn.rotate ? "checked" : ""}> ⟳ Rotate rings</label>
+      </div>`;
+    }
     if (mode === "edit" && selected.size > 1) {
       html += `
       <div class="v3b-props">
@@ -838,7 +1193,25 @@ export function mountBuilder(ctx) {
           <button type="button" class="v3d-btn v3b-primary" data-group title="Weld solids together and cut holes (Ctrl+G)">⧉ Group</button>
           <button type="button" class="v3d-btn v3b-danger" data-del>Delete</button></div>
         ${dupRow()}
-        <p class="v3b-tip">Group welds the solids into one shape and cuts every <em>Hole</em> shape out of them. Set a shape to <em>Hole</em> first to make it cut.</p>
+        <p class="v3b-tip">Group welds the solids into one shape and cuts every <em>Hole</em> shape out of them. Each part keeps its colour, and you can still edit any part afterwards (double-click it).</p>
+      </div>`;
+    } else if (mode === "edit" && g) {
+      const c = g.children[partIdx];
+      html += `
+      <div class="v3b-props v3b-partprops">
+        <div class="v3b-row"><button type="button" class="v3d-btn" data-part-back>‹ Back to group</button>
+          <strong>Part ${partIdx + 1}: ${esc(TYPE_NAMES[c.type] || c.type)}</strong></div>
+        <div class="v3b-row">
+          <span class="v3b-modes">
+            <button type="button" class="v3d-btn ${!c.hole ? "v3b-on" : ""}" data-psolid>Solid</button>
+            <button type="button" class="v3d-btn ${c.hole ? "v3b-on" : ""}" data-phole>Hole</button>
+          </span>
+          ${c.hole ? "" : `<input type="color" data-pcolor value="${esc(c.color)}" title="Part colour">`}
+          <span class="v3b-spacer"></span>
+          ${g.children.length > 1 ? `<button type="button" class="v3d-btn v3b-danger" data-pdel title="Remove this part from the group">Remove part</button>` : ""}
+        </div>
+        ${xyzGrid(partView(g))}
+        <p class="v3b-tip">Position is measured from the group's centre. Changes rebuild the group instantly — Undo works as usual.</p>
       </div>`;
     } else if (mode === "edit" && s) {
       const link = s.link || {};
@@ -846,22 +1219,19 @@ export function mountBuilder(ctx) {
       const modes = comp ? MODES_BY_TAG[comp.tag] || [] : [];
       html += `
       <div class="v3b-props">
-        <div class="v3b-row"><strong>${TYPE_NAMES[s.type] || s.type}</strong>
+        <div class="v3b-row"><strong>${esc(TYPE_NAMES[s.type] || s.type)}</strong>
           <span class="v3b-modes">
             <button type="button" class="v3d-btn ${!s.hole ? "v3b-on" : ""}" data-solid title="A normal solid shape">Solid</button>
             <button type="button" class="v3d-btn ${s.hole ? "v3b-on" : ""}" data-hole title="Cuts away whatever it overlaps once grouped">Hole</button>
           </span>
-          ${s.hole ? "" : `<input type="color" data-color value="${esc(s.color)}" title="Colour">
+          ${s.hole ? "" : `<input type="color" data-color value="${esc(s.color)}" title="${s.type === "group" ? "Colour every part" : "Colour"}">
           <label class="v3b-snap"><input type="checkbox" data-see ${s.seeThrough ? "checked" : ""}> See-through</label>`}
           <span class="v3b-spacer"></span>
           ${s.type === "group" ? `<button type="button" class="v3d-btn" data-ungroup title="Back to separate shapes (Ctrl+Shift+G)">Ungroup</button>` : ""}
           <button type="button" class="v3d-btn v3b-danger" data-del title="Delete (Del)">Delete</button></div>
-        <div class="v3b-grid">
-          <span>Position (cm)</span>${num("pos", 0, s.pos[0], 0.5)}${num("pos", 1, s.pos[1], 0.5)}${num("pos", 2, s.pos[2], 0.5)}
-          <span>Size (cm)</span>${num("size", 0, s.size[0], 0.5)}${num("size", 1, s.size[1], 0.5)}${num("size", 2, s.size[2], 0.5)}
-          <span>Rotate (°)</span>${num("rot", 0, s.rot[0], 15)}${num("rot", 1, s.rot[1], 15)}${num("rot", 2, s.rot[2], 15)}
-          <span></span><em>X (left/right)</em><em>Y (up)</em><em>Z (front/back)</em>
-        </div>
+        ${xyzGrid(s)}
+        ${s.type === "group" ? `<div class="v3b-row v3b-parts"><span>Parts</span>${s.children.map((c, i) => `<button type="button" class="v3d-btn v3b-chip" data-part="${i}" title="Edit this part"><i style="background:${c.hole ? "#9aa3ad" : esc(c.color)}"></i>${i + 1}. ${esc(TYPE_NAMES[c.type] || c.type)}${c.hole ? " (hole)" : ""}</button>`).join("")}</div>
+        <p class="v3b-tip">Double-click a part in the view, or pick it here, to edit just that part. The colour box above recolours every part.</p>` : ""}
         ${dupRow()}
         <div class="v3b-row"><span>Hinge</span><select data-pivot>${Object.entries(PIVOTS).map(([k, p]) => `<option value="${k}"${k === s.pivot ? " selected" : ""}>${p.label}</option>`).join("")}</select></div>
         <div class="v3b-row"><span>Linked to</span><select data-link-comp>${compOptions(link.comp)}</select>
@@ -869,14 +1239,14 @@ export function mountBuilder(ctx) {
         </div>
         ${comp && (link.mode === "servo" || link.mode === "stepper") ? `
         <div class="v3b-row"><span>Turns around</span>
-          <select data-link-axis>${["x", "y", "z"].map((a) => `<option value="${a}"${a === link.axis ? " selected" : ""}>${a.toUpperCase()} axis</option>`).join("")}</select>
+          <select data-link-axis>${AXIS.map((a) => `<option value="${a}"${a === link.axis ? " selected" : ""}>${a.toUpperCase()} axis</option>`).join("")}</select>
           <label><input type="checkbox" data-link-rev ${link.reverse ? "checked" : ""}> reverse</label></div>` : ""}
         ${s.hole ? `<p class="v3b-tip">This shape is a <em>Hole</em>: select it together with a solid (Shift+click) and press Group to cut it out.</p>` : ""}
       </div>`;
     } else if (mode === "edit") {
       html += `<p class="v3b-tip">${model.shapes.length
-        ? "Click a shape to select it. Handles: <b>corner squares</b> resize (Shift = keep proportions), <b>top square</b> sets height, <b>black arrow</b> lifts, <b>coloured rings</b> rotate. Keys: arrows nudge, Ctrl+↑/↓ lift, Del delete, Ctrl+D duplicate, Ctrl+G group."
-        : "Add shapes above, then link them to parts of your circuit — or start from “Example: bin”."}</p>`;
+        ? "Click a shape to select it. Gizmos: <b style=\"color:#e03131\">X</b> <b style=\"color:#2f9e44\">Y</b> <b style=\"color:#1c7ed6\">Z</b> — <b>arrows</b> move, <b>boxes</b> scale (Shift = keep proportions), <b>rings</b> rotate. Keys: arrows nudge, Ctrl+↑/↓ lift, Del delete, Ctrl+D duplicate, Ctrl+G group."
+        : "Add shapes above, insert one from the 🧰 Toolbox, then link shapes to parts of your circuit — or start from “Example: bin”."}</p>`;
     } else {
       html += `<p class="v3b-tip">Test mode: drag the objects your sensors detect. Run your sketch and watch the linked shapes move and light up. Positions reset when you go back to Edit.</p>`;
     }
@@ -885,10 +1255,11 @@ export function mountBuilder(ctx) {
   }
 
   function renderPanelValues() {
-    const s = single();
-    if (!s) return;
+    const g = editingGroup();
+    const src = g ? partView(g) : single();
+    if (!src) return;
     panel.querySelectorAll("input[data-f]").forEach((inp) => {
-      const v = s[inp.dataset.f][Number(inp.dataset.i)];
+      const v = src[inp.dataset.f][Number(inp.dataset.i)];
       if (document.activeElement !== inp) inp.value = v;
     });
   }
@@ -905,27 +1276,66 @@ export function mountBuilder(ctx) {
     statusEl.textContent = problems.length ? "Heads up: " + [...new Set(problems)].join("; ") + "." : "";
   }
 
+  // Applies a change to the part being edited, then rebuilds its group.
+  function editPart(fn) {
+    const g = editingGroup();
+    if (!g) return;
+    before();
+    fn(g.children[partIdx], g);
+    if (!refitGroup(g)) { flash("Nothing would be left after cutting the holes — undoing."); bridge.undo(); return; }
+    rebuildNode(g);
+    after(); rebuildGizmo(); renderPanel();
+  }
+  const recolorAll = (shape, color) => { (shape.children || []).forEach((c) => { if (!c.hole) c.color = color; recolorAll(c, color); }); };
+
   panel.addEventListener("click", (e) => {
     const t = e.target.closest("button, input[type=checkbox]");
     if (!t) return;
     const d = t.dataset;
     if (d.add) return addShape(d.add);
-    if (d.mode) { mode = d.mode; if (mode === "edit") testOffsets.clear(); rebuildGizmo(); renderPanel(); requestRender(); return; }
+    if (d.mode) { mode = d.mode; if (mode === "edit") testOffsets.clear(); partIdx = null; rebuildGizmo(); renderPanel(); requestRender(); return; }
     if ("undo" in d) return bridge.undo();
     if ("redo" in d) return bridge.redo();
     if ("snap" in d) return ctx.setSnap(t.checked);
+    if (d.gizmo) { gizmoOn[d.gizmo] = t.checked; try { localStorage.setItem(GIZMO_KEY, JSON.stringify(gizmoOn)); } catch (_) {} rebuildGizmo(); return; }
+    if ("toolbox" in d) return openToolbox("public");
+    if ("toolboxSave" in d) return openToolbox("save");
+    if ("import" in d) return fileInput.click();
     if ("example" in d) {
       if (model.shapes.length && !confirm("Replace your current 3D model with the smart-bin example?")) return;
-      before(); model = smartBinExample(components()); selected.clear(); after(); rebuildAll(); return;
+      before(); model = smartBinExample(components()); selectOnly(null); after(); rebuildAll(); return;
     }
     if ("clear" in d) {
       if (!model.shapes.length || !confirm("Remove every shape from your 3D model?")) return;
-      before(); model = { version: 1, shapes: [] }; selected.clear(); after(); rebuildAll(); return;
+      before(); model = { version: 1, shapes: [] }; selectOnly(null); after(); rebuildAll(); return;
     }
     if (d.dup) return duplicate(d.dup);
     if ("group" in d) return groupSelected();
     if ("ungroup" in d) return ungroupSelected();
     if ("del" in d) return deleteSelected();
+    if (d.part !== undefined) { partIdx = Number(d.part); rebuildGizmo(); renderPanel(); return; }
+    if ("partBack" in d) { partIdx = null; rebuildGizmo(); renderPanel(); return; }
+    if ("psolid" in d || "phole" in d) {
+      const hole = "phole" in d;
+      const g = editingGroup();
+      if (!g || !!g.children[partIdx].hole === hole) return;
+      if (hole && g.children.filter((c, i) => i !== partIdx && !c.hole).length === 0) { flash("A group needs at least one solid part."); return; }
+      return editPart((c) => { c.hole = hole; });
+    }
+    if ("pdel" in d) {
+      const g = editingGroup();
+      if (!g) return;
+      const rest = g.children.filter((_, i) => i !== partIdx);
+      if (!rest.some((c) => !c.hole)) { flash("A group needs at least one solid part."); return; }
+      const idx = partIdx;
+      partIdx = 0;
+      before();
+      g.children.splice(idx, 1);
+      partIdx = null;
+      refitGroup(g); rebuildNode(g);
+      after(); rebuildGizmo(); renderPanel();
+      return;
+    }
     const s = single();
     if (!s) return;
     if ("solid" in d || "hole" in d) {
@@ -942,6 +1352,23 @@ export function mountBuilder(ctx) {
   panel.addEventListener("change", (e) => {
     const t = e.target;
     if (t.hasAttribute("data-gap")) { dupGap = Math.max(0, Number(t.value) || 0); return; }
+    if (t.hasAttribute("data-export")) { const k = t.value; t.value = ""; if (k) doExport(k); return; }
+    const g = editingGroup();
+    if (g) {
+      if (t.dataset.f) {
+        const v = Number(t.value);
+        if (!Number.isFinite(v)) return;
+        const f = t.dataset.f, i = Number(t.dataset.i), k = scaleOf(g).getComponent(i);
+        editPart((c) => {
+          if (f === "rot") c.rot[i] = Math.max(-360, Math.min(360, v));
+          else if (f === "size") c.size[i] = Math.max(0.5, Math.min(500, v)) / k;
+          else c.pos[i] = Math.max(-1000, Math.min(1000, v)) / k;
+        });
+      } else if (t.hasAttribute("data-pcolor")) {
+        editPart((c) => { c.color = t.value; });
+      }
+      return;
+    }
     const s = single();
     if (!s) return;
     if (t.dataset.f) {
@@ -951,7 +1378,10 @@ export function mountBuilder(ctx) {
       s[t.dataset.f][Number(t.dataset.i)] = t.dataset.f === "size" ? Math.max(0.5, Math.min(500, v)) : Math.max(-1000, Math.min(1000, v));
       after(); rebuildGizmo();
     } else if (t.hasAttribute("data-color")) {
-      before(); s.color = t.value; styleMaterial(s, nodes.get(s.id).mat); after();
+      before(); s.color = t.value;
+      if (s.type === "group") { recolorAll(s, t.value); rebuildNode(s); rebuildGizmo(); renderPanel(); }
+      else styleMaterial(s, nodes.get(s.id).mat);
+      after();
     } else if (t.hasAttribute("data-pivot")) {
       before(); s.pivot = t.value; after();
     } else if (t.hasAttribute("data-link-comp")) {
@@ -973,17 +1403,23 @@ export function mountBuilder(ctx) {
   panel.addEventListener("input", (e) => {
     if (!e.target.hasAttribute("data-color")) return;
     const s = single();
-    if (s) { s.color = e.target.value; styleMaterial(s, nodes.get(s.id).mat); requestRender(); }
+    if (s && s.type !== "group") { s.color = e.target.value; styleMaterial(s, nodes.get(s.id).mat); requestRender(); }
   });
 
   // Project load / undo / redo: reload the model (and forget what we last
   // fed each sensor, so a restored reading isn't mistaken for a slider move).
-  const onRestored = () => { model = bridge.getModel() || { version: 1, shapes: [] }; testOffsets.clear(); feedState.clear(); rebuildAll(); };
+  const onRestored = () => {
+    model = bridge.getModel() || { version: 1, shapes: [] };
+    testOffsets.clear(); feedState.clear();
+    const g = single();
+    if (partIdx !== null && !(g && g.type === "group" && g.children[partIdx])) partIdx = null;
+    rebuildAll();
+  };
   window.addEventListener("arduino3d-model-restored", onRestored);
 
   rebuildAll();
   // Read-only handles for automated UI tests (projecting handles to screen).
-  canvas._v3b = { camera, handles, nodes, selected };
+  canvas._v3b = { camera, handles, nodes, selected, get partIdx() { return partIdx; }, exportItems, insertShapes };
 
   return {
     tick,
@@ -994,10 +1430,11 @@ export function mountBuilder(ctx) {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
+      canvas.removeEventListener("dblclick", dbl);
       canvas.removeEventListener("wheel", wheel);
       canvas.removeEventListener("contextmenu", noMenu);
       canvas.removeEventListener("keydown", keydown);
-      camBar.remove(); help.remove();
+      camBar.remove(); help.remove(); fileInput.remove(); closeToolbox();
       clearGizmo();
       for (const id of [...nodes.keys()]) removeNode(id);
       Object.values(geos).forEach((g) => g.dispose());
