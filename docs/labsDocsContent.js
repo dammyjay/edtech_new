@@ -1,0 +1,676 @@
+// Learning Labs user guide: the ONE source of truth for both
+//   • the web docs page  →  GET /labs/docs   (views/labs/docs.ejs)
+//   • the Word guide     →  node docs/buildLabsDocs.js  → docs/jkthub-labs-user-guide.docx
+// Edit the text here, then re-run the builder; the web page picks changes up on restart.
+//
+// Block types inside a section's `blocks`:
+//   { p: "text" }                       paragraph
+//   { list: ["a", ["Term", "desc"]] }   bullet list (a pair renders as **Term** — desc)
+//   { steps: ["do this", "then this"] } numbered steps
+//   { table: { head: [...], rows: [[...]] } }
+//   { tip: "text" } / { note: "text" } / { warn: "text" }   call-out boxes
+//   { h: "text" }                       small sub-heading inside a section
+// Only plain text: never HTML (the page escapes everything).
+
+const CATALOG = require("../utils/arduinoComponentCatalog");
+
+const CATEGORY_ORDER = ["Boards", "Prototyping", "Output", "Input", "Sensors", "Actuators", "Modules"];
+
+// Arduino parts table straight from the admin allowlist, so the guide never
+// promises a part the lab can't do.
+function arduinoComponentTables() {
+  return CATEGORY_ORDER.map((cat) => {
+    const rows = CATALOG.filter((c) => c.category === cat).map((c) => [
+      c.label,
+      c.simulated ? "Simulated" : "Visual only",
+      c.note || defaultPartNote(c),
+    ]);
+    return [{ h: cat }, { table: { head: ["Part", "Status", "How it behaves / how to use it"], rows } }];
+  }).flat();
+}
+
+function defaultPartNote(c) {
+  const t = c.tag;
+  if (t.includes("arduino-uno") || t.includes("arduino-nano")) return "The board your sketch runs on (ATmega328P). Every circuit needs exactly one. Pins are labelled like the real board (D0–D13, A0–A5, 5V, GND, SDA/SCL).";
+  if (t === "custom-breadboard") return "Each 5-hole column is joined end to end, and the long red/blue rails are joined along their length, exactly like a real breadboard. Drop it first, then drag parts near it so their legs snap in.";
+  if (t === "wokwi-resistor") return "Passive. Wire it in series with LEDs as you would in real life; the simulator does not model current, so it never burns out.";
+  if (t === "wokwi-led") return "Lights when its anode (A) is HIGH and cathode (C) goes to GND. Pick its colour from the part's toolbar.";
+  if (t === "wokwi-rgb-led") return "Three LEDs in one (R, G, B + common). Use analogWrite on PWM pins (3, 5, 6, 9, 10, 11) to mix colours.";
+  if (t === "wokwi-buzzer") return "Beeps with tone()/noTone() or digitalWrite. Sound plays through your speakers.";
+  if (t === "wokwi-servo") return "Turns to the angle you write with the Servo library (0–180°). Signal → a PWM pin, V+ → 5V, GND → GND.";
+  if (t.includes("bar-graph")) return "Ten LEDs in a row; each segment is its own LED with its own pins.";
+  if (t.includes("7segment")) return "Seven segments + dot, each driven by its own pin (common-cathode).";
+  if (t.includes("neopixel") || t.includes("led-ring")) return "Addressable RGB LEDs driven by the Adafruit_NeoPixel library on one data pin.";
+  if (t.includes("pushbutton")) return "Click and hold it on the canvas while the sketch runs. Use INPUT_PULLUP and read LOW when pressed.";
+  if (t.includes("slide-switch")) return "Click to flip it while running.";
+  if (t.includes("potentiometer")) return "Drag the knob/slider while running; analogRead gives 0–1023.";
+  if (t.includes("dip-switch")) return "Eight small switches; click each one while running.";
+  if (t.includes("joystick")) return "Drag the stick while running: VRX/VRY give analog values, SW is the push button.";
+  if (t.includes("ky-040")) return "Turn it with the arrows on the part; CLK/DT give real quadrature pulses, SW is the push.";
+  if (t.includes("keypad")) return "Click the keys while running; works with the Keypad library.";
+  if (t.includes("photoresistor")) return "Select it and drag the light slider on its toolbar; read the AO pin with analogRead (or DO digitally).";
+  if (t.includes("ntc")) return "Select it and drag the temperature slider; read OUT with analogRead and convert with the usual NTC formula.";
+  if (t.includes("hc-sr04")) return "Select it and drag the distance slider (or use the 3D View's Wave button). TRIG/ECHO work with pulseIn().";
+  if (t.includes("stepper")) return "Turns step by step as your sketch pulses its coils (Stepper / AccelStepper libraries).";
+  return "";
+}
+
+module.exports = {
+  title: "JKT Hub Learning Labs — User Guide",
+  subtitle: "Everything you can do in each lab: the tools, the parts, and step-by-step how-tos.",
+  updated: "December 2026",
+
+  // The general chapter every lab shares.
+  overview: {
+    id: "getting-started",
+    icon: "🧪",
+    name: "Getting Started",
+    summary: "How the Learning Labs work: projects, saving, submitting, the gallery, coins and XP.",
+    sections: [
+      {
+        id: "what-are-labs",
+        title: "What the Learning Labs are",
+        blocks: [
+          { p: "The Learning Labs are hands-on coding studios that run in your web browser. Nothing to install: open a lab, build something, and see it run instantly. Open them from the Labs page (the 🧪 Learning Labs link)." },
+          {
+            table: {
+              head: ["Lab", "What you build", "Status"],
+              rows: [
+                ["🌐 Web Development Lab", "Websites with HTML, CSS and JavaScript, with a live preview", "Available"],
+                ["🧩 Blockly Lab", "Animations, stories and games with drag-and-drop blocks, sprites and sounds", "Available"],
+                ["🐍 Python Lab", "Real Python programs that run in your browser", "Available"],
+                ["🔌 Arduino Lab", "Electronic circuits with a real Arduino simulator, a 3D designer, and upload to a real board", "Available"],
+                ["📱 App Inventor Lab", "Mobile apps", "Coming soon"],
+                ["🤖 AI Lab", "Experiments with artificial intelligence", "Coming soon"],
+              ],
+            },
+          },
+          { p: "The top of the Labs page shows your Level, your daily Streak and your Coins. Each lab card says ✨ Start Building, or 🚀 Continue with how many projects you already have in that lab." },
+        ],
+      },
+      {
+        id: "projects",
+        title: "Projects: create, switch, rename, delete",
+        blocks: [
+          { p: "Everything you build lives in a project. Each lab keeps its own list of projects." },
+          {
+            list: [
+              ["Your first project", "The first time you open a lab, a project is created for you automatically, for free."],
+              ["New Project", "Starts another, separate project. It costs coins (50 by default; the school admin can change the price). Your current project is saved first."],
+              ["My Projects", "Switch between your projects from the menu in the editor's top bar, or open the full My Projects page from it."],
+              ["Rename", "Type a new name in the project-name box at the top of the editor; it saves by itself. You can also rename from the My Projects page."],
+              ["Delete", "On the My Projects page, use 🗑️ Delete on a project card. This cannot be undone."],
+            ],
+          },
+          { tip: "Lesson tasks (a lab opened from a lesson) always use their own project linked to that lesson, so you never mix your free projects with homework." },
+        ],
+      },
+      {
+        id: "saving",
+        title: "Saving and working offline",
+        blocks: [
+          { list: [
+            ["Autosave", "Your work is saved automatically a moment after you stop typing or editing. The status in the top bar shows Saving… / Saved."],
+            ["Save button", "Saves right now. Use it before closing the tab if you want to be sure."],
+            ["Offline", "If your internet drops, changes are kept in your browser and sent to the server as soon as you are back online."],
+            ["Reset", "Puts the editor back to the starting code for that lab. It asks first."],
+          ] },
+          { warn: "Clearing your browser data while offline can lose changes that were not sent yet. Reconnect and let it say Saved first." },
+        ],
+      },
+      {
+        id: "submit",
+        title: "Submitting your work",
+        blocks: [
+          { p: "Press Submit when your project is finished." },
+          { list: [
+            ["Rewards", "The first time you submit a project you earn 15 XP and 10 coins."],
+            ["Lesson tasks", "If the lab came from a lesson, your submission is checked by AI against the task and you get feedback. You can submit up to 3 times per task, so read the feedback before trying again."],
+            ["Teacher view", "Your teacher or instructor can open and review submitted projects."],
+          ] },
+        ],
+      },
+      {
+        id: "gallery",
+        title: "The Project Gallery: publish, like, remix",
+        blocks: [
+          { p: "The Gallery (🖼️ Browse the Project Gallery on the Labs page) shows projects other students chose to share." },
+          { list: [
+            ["Publish to Gallery", "Appears in the editor after you have submitted a project (not for lesson tasks). Publishing shares a read-only copy that anyone signed in can view."],
+            ["Browse", "Filter by lab (Web, Blockly, Arduino, Python), sort by 🆕 Newest or 🔥 Popular, and search by name. Use Load more for older projects."],
+            ["Open a project", "Shows a live preview (web projects can open a full Desktop/Tablet/Mobile preview), its likes, star rating and reviews."],
+            ["Like ❤️", "Like projects you enjoy (not your own)."],
+            ["Remix 🍴", "Makes your own editable copy of someone's project. It costs the same coins as a New Project, and the original creator receives a coin reward."],
+            ["Report", "Flag a project that is inappropriate so an admin can check it."],
+          ] },
+        ],
+      },
+      {
+        id: "peer-review",
+        title: "Peer review",
+        blocks: [
+          { p: "Classmates in the same class can review each other's submitted projects: give 1 to 5 stars and an optional comment. The owner gets a notification." },
+          { note: "Be kind and specific. Rude words are blocked automatically, and you can review each project once." },
+        ],
+      },
+      {
+        id: "ai-tutor",
+        title: "AI Lab Tutor",
+        blocks: [
+          { p: "In the Web, Blockly and Python labs, the 🤖 button opens the AI Lab Tutor. It can see your current code, so you can ask things like \"why doesn't my button work?\"." },
+          { list: [
+            ["Ask", "Type in Ask about your code… and press send."],
+            ["Talk 🎤", "Press the microphone to speak your question instead of typing (Chrome or Edge)."],
+            ["Listen 🔊", "Have the answer read aloud, and pick the voice you like."],
+            ["Cost", "You get some free questions every day. After that, each extra question costs a few coins; the tutor tells you before it charges."],
+          ] },
+          { tip: "The tutor explains and hints. It is there to help you learn, so try its hint before asking for the whole answer." },
+        ],
+      },
+      {
+        id: "coins-xp",
+        title: "Coins, XP, levels and streaks",
+        blocks: [
+          { list: [
+            ["XP", "Earned by learning and by submitting projects; XP raises your Level."],
+            ["Coins 💰", "Earned from submissions and other activities; spent on new projects, remixes and extra tutor questions. Your balance shows at the top of every lab."],
+            ["Streak 🔥", "Counts the days in a row you have been active. Miss a day and it starts again."],
+          ] },
+        ],
+      },
+      {
+        id: "shortcuts-general",
+        title: "Tips for every lab",
+        blocks: [
+          { list: [
+            "Use Full Screen to give yourself more room; press it again (or Esc) to come back.",
+            "Undo / redo inside code editors: Ctrl+Z and Ctrl+Y (Cmd on Mac).",
+            "Chrome or Edge on a laptop or desktop gives the best experience. Phones work for viewing, but building is much easier with a mouse.",
+            "If something looks stuck, press Save, then reload the page: your saved work comes back.",
+          ] },
+        ],
+      },
+    ],
+  },
+
+  labs: [
+    // ------------------------------------------------------------------ WEB
+    {
+      id: "web",
+      icon: "🌐",
+      name: "Web Development Lab",
+      open: "/labs/web",
+      summary: "Build real websites with HTML, CSS and JavaScript and see them live as you type.",
+      sections: [
+        {
+          id: "web-layout",
+          title: "The screen",
+          blocks: [
+            { list: [
+              ["Toolbar", "Back to Labs, your coins, project name, New Project / My Projects, then Run, Save, Reset, the 📋 Load a template… menu and Fullscreen."],
+              ["Stats row", "Your Level, Streak and Coins, plus Submit Project (and Publish to Gallery after submitting)."],
+              ["Code editors", "Three editors: HTML (the page content), CSS (the styling) and JS (the behaviour). Use the HTML / CSS / JS rail on the side to show or hide each one, so you can focus on one language at a time."],
+              ["Live Preview", "Your web page, running. The desktop, tablet and mobile icons switch its width so you can check your design on every screen; New Tab opens it in its own tab."],
+              ["Console", "Shows console.log messages and JavaScript errors from your page. Clear empties it."],
+            ] },
+          ],
+        },
+        {
+          id: "web-start",
+          title: "Build your first page",
+          blocks: [
+            { steps: [
+              "Open the Web Development Lab from the Labs page.",
+              "Pick one from 📋 Load a template… to start from, or keep the blank starter.",
+              "Write your content in the HTML editor, for example <h1>Hello!</h1>.",
+              "Style it in the CSS editor, for example h1 { color: teal; }.",
+              "Add behaviour in the JavaScript editor, for example a button click handler.",
+              "Press Run (the preview also updates as you work) and check the Console for errors.",
+              "Press Submit Project when you are happy, then Publish to Gallery to share it.",
+            ] },
+          ],
+        },
+        {
+          id: "web-templates",
+          title: "Templates",
+          blocks: [
+            { p: "Templates fill the editors with a ready-made project you can learn from and change:" },
+            { list: [
+              ["Basic HTML", "A minimal page skeleton."],
+              ["Portfolio Website", "A personal page with sections for about, projects and contact."],
+              ["Landing Page", "A product-style page with a hero, features and a call to action."],
+              ["Calculator", "A working calculator: a good example of HTML + CSS + JavaScript together."],
+            ] },
+            { warn: "Loading a template replaces what is in the editors. Start a New Project first if you want to keep your current work." },
+          ],
+        },
+        {
+          id: "web-pages",
+          title: "Multiple pages",
+          blocks: [
+            { p: "Websites usually have more than one page. Press the + after the page tabs to add another HTML page (for example about.html), then switch between pages with their tabs." },
+            { list: [
+              "Each page has its own HTML.",
+              "CSS and JavaScript are shared by every page, so one stylesheet styles the whole site.",
+              "Link pages together with normal links, for example <a href=\"about.html\">About</a>; links work inside the preview.",
+            ] },
+          ],
+        },
+        {
+          id: "web-preview",
+          title: "Preview, devices and full preview",
+          blocks: [
+            { list: [
+              ["Device widths", "The desktop (full width), tablet (768 px) and mobile (375 px) icons resize the preview so you can build responsive designs."],
+              ["New Tab", "Opens the live preview in its own browser tab, at full size; it keeps updating as you type."],
+              ["Fullscreen", "Expands the whole lab to fill your screen; Exit returns."],
+            ] },
+            { tip: "Responsive tip: start with Mobile width, then add CSS @media rules for bigger screens." },
+          ],
+        },
+        {
+          id: "web-console",
+          title: "Debugging with the Console",
+          blocks: [
+            { list: [
+              "console.log(\"value\", x) prints values while your page runs.",
+              "Red messages are errors: they tell you the problem and often the line.",
+              "Clear empties the console so you only see new messages.",
+              "Stuck? Ask the 🤖 AI Lab Tutor: it can read your HTML, CSS and JavaScript.",
+            ] },
+          ],
+        },
+      ],
+    },
+
+    // -------------------------------------------------------------- BLOCKLY
+    {
+      id: "blockly",
+      icon: "🧩",
+      name: "Blockly Lab",
+      open: "/labs/blockly",
+      summary: "Drag-and-drop block coding: make sprites move, talk, draw, play music and react to you.",
+      sections: [
+        {
+          id: "blockly-layout",
+          title: "The screen",
+          blocks: [
+            { list: [
+              ["Toolbar", "Run / Stop, Submit (and Publish to Gallery), Save / Reset, Screenshot, Record / Stop Recording, Full Screen. A status shows Ready or Running."],
+              ["Block palette and workspace", "Pick a category on the left, then drag blocks into the workspace and snap them together."],
+              ["Console", "Under the workspace; shows text from the Console blocks and errors."],
+              ["Stage", "Where your sprites perform. The X and Y of the mouse are shown as you move over it."],
+              ["Sprite panel", "The selected sprite's name, X, Y, size (width/height), direction and Show checkbox, plus 🎭 Costumes and 🔊 Sounds. Below that: your sprite list and + Add Sprite."],
+              ["Background panel", "+ Add Background and your list of backgrounds."],
+            ] },
+          ],
+        },
+        {
+          id: "blockly-start",
+          title: "Make your first program",
+          blocks: [
+            { steps: [
+              "Open Events and drag when Run clicked into the workspace.",
+              "Open Motion and snap move 10 steps under it.",
+              "Open Control and wrap it in forever, then add if on edge, bounce from Motion.",
+              "Open Looks and add say Hello! for 2 seconds at the top.",
+              "Press Run. Press Stop to end it.",
+            ] },
+            { tip: "Blocks only run when they are connected under an event block (the rounded \"hat\" blocks in Events)." },
+          ],
+        },
+        {
+          id: "blockly-sprites",
+          title: "Sprites, costumes, sounds and backgrounds",
+          blocks: [
+            { list: [
+              ["+ Add Sprite", "Opens Choose Sprite: search, or filter by category, and click a sprite to add it (sprites come with their own costumes and sounds)."],
+              ["Select a sprite", "Click it in the sprite list; the blocks you see and the properties panel belong to that sprite."],
+              ["Properties", "Type a new name, X/Y position, width/height, direction, or untick Show to hide it."],
+              ["🎭 Costumes", "Opens the costume list for this sprite: search, pick one, or + Add Costume to upload your own picture. Use switch costume to / next costume blocks to animate."],
+              ["🔊 Sounds", "Opens the sound list: search, preview, or + Add Sound to upload an audio file. Play them with the Sound blocks."],
+              ["+ Add Background", "Opens Choose Background: search or filter, click to add. Switch backgrounds with the Looks blocks."],
+            ] },
+          ],
+        },
+        {
+          id: "blockly-blocks",
+          title: "Block categories",
+          blocks: [
+            {
+              table: {
+                head: ["Category", "What it does", "Example blocks"],
+                rows: [
+                  ["Motion", "Move and turn sprites", "move steps, turn, point in direction, go to x/y, glide to, change x/y, set x/y, if on edge bounce, rotation style, speed"],
+                  ["Looks", "Speech, costumes, size, effects, backgrounds", "say / think (for seconds), switch costume, next costume, show / hide, set / change size, graphic effects, go to layer, next / previous / random background"],
+                  ["Events", "Start scripts", "when Run clicked, when key pressed, when sprite clicked, broadcast (and wait), when I receive, when backdrop switches, when timer >"],
+                  ["Control", "Timing and flow", "wait seconds, forever, repeat, if / if-else, repeat until, wait until, stop all"],
+                  ["Logic", "True/false decisions", "compare, and / or, not, true / false, ternary"],
+                  ["Loops", "Classic loops", "repeat, while / until, count with, for each, break / continue"],
+                  ["Math", "Numbers", "arithmetic, random number, round, modulo, trig, constrain"],
+                  ["Text", "Words", "join, length, find, letter of, substring, upper/lower case, trim, prompt"],
+                  ["Lists", "Collections", "create list, length, get / set item, find, sort"],
+                  ["Sensing", "React to the world", "touching edge / sprite / mouse / colour, mouse x/y, mouse down, key pressed, distance to, ask and wait + answer, timer, date/time, username, drag mode"],
+                  ["Variables", "Remember values", "create a variable, set / change it, show a variable monitor"],
+                  ["Functions", "Your own blocks", "define a function once and call it many times"],
+                  ["Console", "Debug output", "print a message to the console"],
+                  ["Pen", "Draw on the stage", "pen down / up, clear, stamp, pen colour and size"],
+                  ["Text to Speech", "Make sprites talk out loud", "speak, set voice, set language"],
+                  ["Sound", "Play sounds", "start sound, play until done, stop all, volume, sound effects"],
+                  ["Music", "Compose", "play drum, rest, play note, instrument, tempo"],
+                  ["Video Sensing", "Use your webcam", "turn video on/off, transparency, motion amount, when video motion >"],
+                  ["Translate", "Other languages", "translate text, the viewer's language"],
+                ],
+              },
+            },
+          ],
+        },
+        {
+          id: "blockly-ask",
+          title: "Asking the player a question",
+          blocks: [
+            { p: "ask … and wait (Sensing) shows a box on the stage with your question. The player types and presses OK; the reply is in the answer block." },
+            { p: "Example: ask \"What's your name?\" and wait → say join \"Hello \" answer." },
+          ],
+        },
+        {
+          id: "blockly-media",
+          title: "Screenshots and recordings",
+          blocks: [
+            { list: [
+              ["Screenshot", "Saves a picture of the stage."],
+              ["Record", "Records the stage as a video (a 🔴 REC timer shows). Press Stop Recording to download it — great for sharing your game."],
+            ] },
+            { note: "Video Sensing and some Text to Speech voices need your browser's permission (camera / sound). Allow it when asked." },
+          ],
+        },
+      ],
+    },
+
+    // --------------------------------------------------------------- PYTHON
+    {
+      id: "python",
+      icon: "🐍",
+      name: "Python Lab",
+      open: "/labs/python",
+      summary: "Write real Python 3 and run it instantly in your browser: no installation.",
+      sections: [
+        {
+          id: "python-layout",
+          title: "The screen",
+          blocks: [
+            { list: [
+              ["Code editor", "Write your Python program here (with colours and line numbers)."],
+              ["Input box", "If your program uses input(), type the answers here before you press Run, one value per line, in the order your program asks."],
+              ["Output", "Everything your program prints, and any error messages. Clear empties it."],
+              ["Buttons", "Run, Submit, Save, Reset and Full Screen."],
+            ] },
+          ],
+        },
+        {
+          id: "python-start",
+          title: "Run your first program",
+          blocks: [
+            { steps: [
+              "Type: name = input(\"Your name? \")  and on the next line  print(\"Hello\", name).",
+              "Type a name on the first line of the Input box.",
+              "Press Run and read the Output.",
+            ] },
+            { tip: "The first run of a session takes a few seconds while Python loads in your browser. After that it is fast." },
+          ],
+        },
+        {
+          id: "python-input",
+          title: "Using input()",
+          blocks: [
+            { p: "Programs here can't pause and wait for you while they run, so give the answers up front: each line of the Input box is used by the next input() call." },
+            { p: "Example: a program that asks for two numbers needs two lines in the Input box, such as 5 and 7." },
+            { warn: "If there are fewer lines than input() calls, the program stops with an error. Add another line and run again." },
+          ],
+        },
+        {
+          id: "python-packages",
+          title: "Libraries you can import",
+          blocks: [
+            { p: "The Python standard library works (math, random, datetime, json, and more). Popular data and science packages that have browser builds (for example numpy and pandas) are loaded automatically when your code imports them; the first time takes longer." },
+            { note: "Things that need a real computer don't work in the browser: opening windows (turtle, tkinter), reading files from your computer, or network access." },
+          ],
+        },
+        {
+          id: "python-limits",
+          title: "Time limit and errors",
+          blocks: [
+            { list: [
+              ["15-second limit", "A program that runs longer than 15 seconds is stopped. This protects you from infinite loops. Check your while loops if you hit it."],
+              ["Reading errors", "Python errors end with the type and line, for example NameError on line 3. Fix that line and run again."],
+              ["Help", "Ask the 🤖 AI Lab Tutor about an error; it can see your code."],
+            ] },
+          ],
+        },
+      ],
+    },
+
+    // -------------------------------------------------------------- ARDUINO
+    {
+      id: "arduino",
+      icon: "🔌",
+      name: "Arduino Lab",
+      open: "/labs/arduino",
+      summary: "Design a circuit, program it with blocks or C++, simulate it, see it in 3D, and upload it to a real Arduino.",
+      sections: [
+        {
+          id: "arduino-layout",
+          title: "The screen",
+          blocks: [
+            { list: [
+              ["Top bar (left)", "Back, Arduino Lab title, coins, project name, the 📁 File menu, and Undo / Redo for your design."],
+              ["Top bar (right)", "Save status, simulator status (Idle / Running), ▶ Run and ■ Stop, the 3D View button, the Circuit / 3D / Both switch, 🔌 Connect board, ⚡ Upload, ✓ Submit and Publish to Gallery."],
+              ["Components panel", "Every part you can use, grouped by category, with a search box."],
+              ["Circuit canvas", "Where you place and wire parts. Pan / zoom pad and wire-style buttons are in the corner."],
+              ["Code panel", "🧩 Blocks or { } Text (C++) mode, + Add Extension, and the Serial Monitor (9600 baud) underneath."],
+            ] },
+          ],
+        },
+        {
+          id: "arduino-start",
+          title: "Quick start: blink an LED",
+          blocks: [
+            { steps: [
+              "Drag an Arduino Uno onto the canvas.",
+              "Drag an LED next to it.",
+              "Drag from the LED's anode pin (A, the bent leg) to pin 13; drag from its cathode (C) to GND. Hover a pin to see its name.",
+              "In 🧩 Blocks mode, build: in setup → set pin 13 as OUTPUT; in loop → set pin 13 HIGH, wait 500 ms, set pin 13 LOW, wait 500 ms. (Or open 📁 File → Load an example… → Blink an LED.)",
+              "Press ▶ Run. The sketch is compiled and the simulator starts: the LED blinks.",
+              "Press ■ Stop when done.",
+            ] },
+          ],
+        },
+        {
+          id: "arduino-circuit",
+          title: "Building circuits",
+          blocks: [
+            { list: [
+              ["Place", "Drag a part from the Components panel onto the canvas. Search the panel by name."],
+              ["Wire", "Drag from one pin to another. Click a wire to select it, then recolour it (red, green, blue, yellow, black, white) or delete it."],
+              ["Bend wires", "Double-click along a selected wire to add a bend point and drag it; double-click a bend point to remove it."],
+              ["Wire style", "Corner buttons switch new wires between curved, straight and right-angle."],
+              ["Breadboard", "Drop it first. Drag a part near it: nearby holes light up and the legs snap into a row. Rows are connected like a real breadboard. The magnet button turns snapping on or off."],
+              ["Part toolbar", "Click a part for flip, rotate 90°, duplicate, bring to front, send to back and delete. LEDs also get colour swatches; sensors get a slider or a trigger toggle."],
+              ["Select several", "Shift-click parts to select more than one."],
+              ["View", "Ctrl/Cmd + scroll zooms, scroll pans, or use the pad: arrows, ⟲ reset view, − / + zoom."],
+              ["Undo / Redo", "The arrow buttons in the top bar (or Ctrl+Z / Ctrl+Y) undo any design change."],
+            ] },
+          ],
+        },
+        {
+          id: "arduino-sensors",
+          title: "Testing sensors while it runs",
+          blocks: [
+            { p: "Real sensors react to the world; in the simulator you play the world:" },
+            { list: [
+              ["Sliders", "Select a light sensor, temperature sensor or ultrasonic sensor: drag the slider on its toolbar to change the reading while the sketch runs."],
+              ["Trigger toggles", "Select a PIR motion, flame, gas, sound, heart-rate or tilt sensor: click ◯ Idle — click to trigger to switch it between detected and idle."],
+              ["Hands-on parts", "Buttons, switches, potentiometers, joysticks, keypads, rotary encoders and the rotary dialer are operated directly on the canvas with your mouse."],
+              ["IR receiver", "Select it and press Send NEC Code to send a remote-control signal."],
+            ] },
+          ],
+        },
+        {
+          id: "arduino-code",
+          title: "Coding: Blocks and Text",
+          blocks: [
+            { list: [
+              ["🧩 Blocks mode", "Drag Arduino blocks (pins, timing, logic, Serial, variables…). The C++ code is generated for you."],
+              ["+ Add Extension", "Adds a component's own blocks to the palette, for example Servo, LCD, NeoPixel, Ultrasonic Sensor, Keypad, OLED and more (see the list below)."],
+              ["{ } Text mode", "Write real Arduino C++ in a full code editor. Switching to Text keeps the code; switching back to Blocks rebuilds code from your blocks."],
+              ["Serial Monitor", "Shows Serial.print output at 9600 baud. Start with Serial.begin(9600) in setup()."],
+              ["Compile errors", "If the code does not compile, the error is shown with the line; fix it and Run again."],
+            ] },
+            { p: "Extensions available: LED, Push Button, Potentiometer, Buzzer, RGB LED, Servo Motor, Ultrasonic Sensor (HC-SR04), LCD 16x2 (parallel and I2C), LCD 20x4 (parallel and I2C), LED Bar Graph, 7-Segment Display, Relay Module, Slide Switch, Slide Potentiometer, DIP Switch, Analog Joystick, Tilt Switch, PIR Motion Sensor, Heart Rate, Flame, Gas, Sound (small/large) and Light sensors, Temperature Sensor (NTC), Rotary Encoder, Rotary Dialer, Stepper and Biaxial Stepper Motors, NeoPixel LED / Matrix / Ring, Membrane Keypad, OLED (SSD1306), Load Cell (HX711), Real-Time Clock (DS1307), MPU6050, IR Receiver, MicroSD Card and TFT Display (ILI9341)." },
+          ],
+        },
+        {
+          id: "arduino-file",
+          title: "The File menu: examples, import and export",
+          blocks: [
+            {
+              table: {
+                head: ["Section", "Item", "What it does"],
+                rows: [
+                  ["Project", "New Project / My Projects / Save", "Create, switch and save projects."],
+                  ["Code", "Load an example…", "Blink an LED, Push Button controls an LED, Servo Sweep, RGB LED Color Cycle, Buzzer Beep Pattern, Slide Switch controls an LED, Potentiometer Reading (Serial), Light Sensor Reading (Serial). Examples load in Text mode."],
+                  ["Code", "Export / Import Sketch (.ino)", "Download your code as an Arduino IDE file, or open one (opens in Text mode)."],
+                  ["Code", "Export / Import Blocks", "Save or load your block program as a file."],
+                  ["Circuit", "Export / Import Circuit", "Save or load the whole circuit (parts and wires) as a file."],
+                  ["Circuit", "Copy Circuit / Copy Image", "Copy the circuit, or a picture of it, to the clipboard."],
+                  ["Circuit", "Export Image", "Download a picture of the circuit as PNG, JPG, SVG or PDF — handy for reports."],
+                ],
+              },
+            },
+          ],
+        },
+        {
+          id: "arduino-hardware",
+          title: "Upload to a real Arduino",
+          blocks: [
+            { steps: [
+              "Use Chrome or Edge on a computer (this uses Web Serial, which other browsers don't have).",
+              "Plug your Arduino Uno into the computer with a USB cable.",
+              "Press 🔌 Connect board and pick the Arduino's port in the browser's list.",
+              "Press ⚡ Upload. Your sketch is compiled and flashed to the board.",
+            ] },
+            { note: "Upload targets the Arduino Uno. Close the Arduino IDE's serial monitor first if it is open, since only one program can use the port." },
+          ],
+        },
+        {
+          id: "arduino-3d",
+          title: "3D View: see your project move",
+          blocks: [
+            { p: "Press the 3D View button, or use the Circuit / 3D / Both switch: Circuit shows only the circuit, 3D gives a full-width 3D page with the tools on the right, and Both shows them side by side." },
+            { list: [
+              ["Scenes", "Pick from the scene menu: Smart Bin (lid opens when the ultrasonic sensor sees a hand), Automatic Gate, Workbench (any project: your parts shown in 3D), or My Model (build your own)."],
+              ["Wave 👋", "Moves an object toward the sensor and back, to test detection."],
+              ["Live", "While the sketch runs, linked 3D parts react: servos turn, LEDs glow, buzzers pulse, relays light."],
+              ["Memory", "Each project remembers its own scene and 3D model; they are saved with the project."],
+            ] },
+          ],
+        },
+        {
+          id: "arduino-3d-builder",
+          title: "My Model: the 3D builder",
+          blocks: [
+            { p: "Choose My Model (build your own) to design your own 3D model and link it to your circuit." },
+            { h: "Shapes and modes" },
+            { list: [
+              ["Add shapes", "Box, Cylinder, Sphere, Cone, Pyramid, Wedge and Ring."],
+              ["✏️ Edit / ▶ Test", "Edit builds the model. Test lets you drag the objects your sensors detect, while the sketch runs."],
+              ["Snap 1 cm", "Keeps moves and sizes on whole centimetres."],
+              ["↶ Undo / ↷ Redo", "Undo anything (Ctrl+Z / Ctrl+Y)."],
+            ] },
+            { h: "Moving, sizing and turning" },
+            { list: [
+              ["Gizmos", "Tick or untick each one: ✥ Move arrows (drag an arrow to move along that axis), ▣ Scale boxes (drag a box to stretch that side; the opposite side stays put; hold Shift to scale evenly), ⟳ Rotate rings (15° steps; hold Shift for 1°). Your choice is remembered."],
+              ["Colours", "X is red, Y is green, Z is blue: on the gizmos and on the number boxes."],
+              ["Numbers", "Type exact Position (cm), Size (cm) and Rotate (°) values for X, Y and Z."],
+              ["Mouse", "Drag a shape to move it; right-drag or Shift+drag pans; wheel zooms; Shift+click selects several. Camera buttons: ⌂ reset view, ⤢ zoom to the selection."],
+              ["Keyboard", "Click the 3D view first. Arrows move the selection (Shift = 10 cm; Ctrl+↑/↓ = up/down), Delete removes it, Ctrl+D duplicates, Ctrl+G groups, Ctrl+Shift+G ungroups, Esc deselects."],
+              ["Duplicate", "Copy and place it ↑ Up, ↓ Down, ← Left, → Right, ↗ Back or ↙ Front, with a gap you choose."],
+            ] },
+            { h: "Holes and groups" },
+            { list: [
+              ["Solid / Hole", "Make any shape a Hole: once grouped, it cuts away what it overlaps (for example a cylinder hole through a box)."],
+              ["⧉ Group", "Select several shapes and Group: solids weld into one shape and holes are cut out. Every part keeps its own colour."],
+              ["Edit a part", "Double-click a part of a group (or pick it from the Parts chips) to change only that part's colour, size, position or solid/hole. ‹ Back to group returns; Remove part takes it out."],
+              ["Ungroup", "Turns a group back into separate shapes."],
+              ["See-through", "Makes a shape transparent so you can see inside."],
+            ] },
+            { h: "Linking to your circuit" },
+            { list: [
+              ["Linked to", "Pick a circuit part: the shape rotates with a servo or stepper, lights up with an LED, pulses with a buzzer, lights when a relay is energized, or becomes the sensor / the object a sensor detects."],
+              ["Hinge", "Choose where a shape turns from: Centre, Back-bottom edge (lids, doors), Back, Front, Left, Right, Bottom or Top."],
+              ["Example: bin", "Loads a ready smart-bin model to learn from (replaces the current model)."],
+            ] },
+          ],
+        },
+        {
+          id: "arduino-3d-files",
+          title: "Toolbox, import and export (Blender, 3D printing)",
+          blocks: [
+            { list: [
+              ["🧰 Toolbox", "A library of 3D models. Public models tab: models anyone shared (search, then Insert). My models tab: your saved models (make public / private, delete)."],
+              ["⬆ Save", "Saves your model (or only the selected shapes) to your Toolbox, with a name and a thumbnail. Tick public to share it with everyone."],
+              ["⬇ Import", "Inserts a .json model file exported from the Arduino Lab, fully editable."],
+              ["⤓ Export", "Model file (.json) to re-import and edit later; OBJ + colours (.zip) for Blender; GLB (.glb) for Blender with colours; STL (.stl) for 3D printing (millimetres). Exports the selection if shapes are selected, otherwise the whole model."],
+              ["Clear", "Removes every shape (Undo brings them back)."],
+            ] },
+            { tip: "In Blender: File → Import → glTF 2.0 for .glb (colours included), or Wavefront (.obj) after unzipping the OBJ export." },
+          ],
+        },
+        {
+          id: "arduino-parts",
+          title: "Component reference",
+          blocks: [
+            { p: "Every part your admin can enable in the Components panel. Simulated parts drive or react to your running sketch; Visual only parts can be placed and wired but don't respond yet. Your school's panel may show only some of them." },
+            ...arduinoComponentTables(),
+          ],
+        },
+        {
+          id: "arduino-trouble",
+          title: "Troubleshooting",
+          blocks: [
+            { list: [
+              ["Nothing happens on Run", "Make sure there is exactly one Arduino Uno or Nano on the canvas and the part's pins are wired to the pins your code uses."],
+              ["LED stays off", "Check its direction: anode (A) to the signal pin, cathode (C) to GND."],
+              ["Button always reads the same", "Use pinMode(pin, INPUT_PULLUP) and wire the button between the pin and GND (pressed = LOW)."],
+              ["Serial Monitor is empty", "Add Serial.begin(9600) in setup()."],
+              ["Compile failed", "Read the error line in the message, fix it in Text mode, Run again."],
+              ["Upload button disabled", "Use Chrome/Edge and press Connect board first."],
+            ] },
+          ],
+        },
+      ],
+    },
+
+    // ------------------------------------------------------- COMING SOON
+    {
+      id: "appinventor",
+      icon: "📱",
+      name: "App Inventor Lab",
+      comingSoon: true,
+      summary: "Design and build your own mobile apps.",
+      sections: [
+        { id: "appinventor-status", title: "Status", blocks: [{ note: "This lab is coming soon. Its card is on the Labs page, but the editor is not available yet. This guide will be updated when it launches." }] },
+      ],
+    },
+    {
+      id: "ai",
+      icon: "🤖",
+      name: "AI Lab",
+      comingSoon: true,
+      summary: "Explore and experiment with artificial intelligence.",
+      sections: [
+        { id: "ai-status", title: "Status", blocks: [{ note: "This lab is coming soon. Its card is on the Labs page, but the editor is not available yet. In the meantime, the 🤖 AI Lab Tutor is available inside the Web, Blockly and Python labs." }] },
+      ],
+    },
+  ],
+};

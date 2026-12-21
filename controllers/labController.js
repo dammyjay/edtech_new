@@ -1375,6 +1375,16 @@ exports.getGalleryPage = async (req, res) => {
   }
 };
 
+// GET /labs/docs — the Learning Labs user guide. Same content module the
+// Word guide is built from (docs/buildLabsDocs.js), so the two never drift.
+exports.getLabDocsPage = (req, res) => {
+  res.render("labs/docs", {
+    title: "Lab Docs",
+    users: req.session.user,
+    docs: require("../docs/labsDocsContent"),
+  });
+};
+
 // A project can only be published once submitted (status is set by
 // submitProject above) — reuses that as the "this is finished, not a
 // half-built draft" checkpoint instead of inventing a second one.

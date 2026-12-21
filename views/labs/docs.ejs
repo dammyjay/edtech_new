@@ -1,0 +1,264 @@
+<%- include('../partials/header', { title: 'Lab Docs' }) %>
+<%
+  // Content: docs/labsDocsContent.js (also builds docs/jkthub-labs-user-guide.docx).
+  // Everything is plain text and always output escaped (never raw).
+  const chapters = [docs.overview, ...docs.labs];
+%>
+
+<div class="ldocs">
+  <aside class="ldocs-side" id="ldocsSide">
+    <a href="/labs" class="ldocs-back">← Back to Labs</a>
+    <div class="ldocs-brand">📘 Lab Docs</div>
+    <input type="search" id="ldocsSearch" class="ldocs-search" placeholder="Search the docs…" autocomplete="off" aria-label="Search the docs">
+    <nav class="ldocs-nav" aria-label="Lab Docs contents">
+      <% chapters.forEach(lab => { %>
+        <div class="ldocs-nav-group" data-chapter="<%= lab.id %>">
+          <a class="ldocs-nav-lab" href="#<%= lab.id %>"><span><%= lab.icon %></span> <%= lab.name %><% if (lab.comingSoon) { %> <em>soon</em><% } %></a>
+          <% if (!lab.comingSoon) { %>
+            <div class="ldocs-nav-sections">
+              <% lab.sections.forEach(s => { %>
+                <a href="#<%= s.id %>" data-sec="<%= s.id %>"><%= s.title %></a>
+              <% }) %>
+            </div>
+          <% } %>
+        </div>
+      <% }) %>
+    </nav>
+  </aside>
+
+  <main class="ldocs-main" id="ldocsMain">
+    <button type="button" class="ldocs-menu-btn" id="ldocsMenuBtn" aria-controls="ldocsSide">☰ Contents</button>
+
+    <div class="ldocs-hero">
+      <h1>🧪 Learning Labs User Guide</h1>
+      <p><%= docs.subtitle %></p>
+      <div class="ldocs-cards">
+        <% docs.labs.forEach(lab => { %>
+          <a href="#<%= lab.id %>" class="ldocs-card<%= lab.comingSoon ? ' ldocs-card--soon' : '' %>">
+            <span class="ldocs-card-icon"><%= lab.icon %></span>
+            <strong><%= lab.name %></strong>
+            <small><%= lab.comingSoon ? 'Coming soon' : lab.summary %></small>
+          </a>
+        <% }) %>
+      </div>
+      <p class="ldocs-updated">Updated <%= docs.updated %></p>
+    </div>
+
+    <p id="ldocsNoResults" class="ldocs-noresults" hidden>No matches. Try another word.</p>
+
+    <% chapters.forEach(lab => { %>
+      <section class="ldocs-chapter" id="<%= lab.id %>" data-chapter="<%= lab.id %>">
+        <div class="ldocs-chapter-head">
+          <h2><span><%= lab.icon %></span> <%= lab.name %><% if (lab.comingSoon) { %> <em class="ldocs-soon">Coming soon</em><% } %></h2>
+          <p><%= lab.summary %></p>
+          <% if (lab.open) { %><a class="ldocs-open" href="<%= lab.open %>">Open the <%= lab.name %> →</a><% } %>
+        </div>
+
+        <% lab.sections.forEach(s => { %>
+          <article class="ldocs-sec" id="<%= s.id %>" data-sec="<%= s.id %>">
+            <h3><a href="#<%= s.id %>" class="ldocs-anchor" aria-hidden="true">#</a><%= s.title %></h3>
+            <% s.blocks.forEach(b => { %>
+              <% if (b.p) { %>
+                <p><%= b.p %></p>
+              <% } else if (b.h) { %>
+                <h4><%= b.h %></h4>
+              <% } else if (b.list) { %>
+                <ul>
+                  <% b.list.forEach(item => { %>
+                    <% if (Array.isArray(item)) { %><li><strong><%= item[0] %></strong> — <%= item[1] %></li><% } else { %><li><%= item %></li><% } %>
+                  <% }) %>
+                </ul>
+              <% } else if (b.steps) { %>
+                <ol class="ldocs-steps">
+                  <% b.steps.forEach(st => { %><li><%= st %></li><% }) %>
+                </ol>
+              <% } else if (b.table) { %>
+                <div class="ldocs-table-wrap">
+                  <table class="ldocs-table">
+                    <thead><tr><% b.table.head.forEach(h => { %><th><%= h %></th><% }) %></tr></thead>
+                    <tbody>
+                      <% b.table.rows.forEach(r => { %>
+                        <tr>
+                          <% r.forEach((c, i) => { %>
+                            <% if (c === 'Simulated' || c === 'Visual only' || c === 'Available' || c === 'Coming soon') { %>
+                              <td><span class="ldocs-pill ldocs-pill--<%= (c === 'Simulated' || c === 'Available') ? 'ok' : 'soon' %>"><%= c %></span></td>
+                            <% } else { %>
+                              <td<%- i === 0 ? ' class="ldocs-td-first"' : '' %>><%= c %></td>
+                            <% } %>
+                          <% }) %>
+                        </tr>
+                      <% }) %>
+                    </tbody>
+                  </table>
+                </div>
+              <% } else if (b.tip || b.note || b.warn) { %>
+                <% const kind = b.tip ? 'tip' : b.note ? 'note' : 'warn'; %>
+                <div class="ldocs-callout ldocs-callout--<%= kind %>">
+                  <strong><%= { tip: '💡 Tip', note: 'ℹ️ Note', warn: '⚠️ Careful' }[kind] %>:</strong> <%= b[kind] %>
+                </div>
+              <% } %>
+            <% }) %>
+          </article>
+        <% }) %>
+      </section>
+    <% }) %>
+
+    <div class="ldocs-foot">
+      Need more help? Ask your teacher, or use the 🤖 AI Lab Tutor inside the Web, Blockly and Python labs.
+    </div>
+  </main>
+</div>
+
+<style>
+  /* Pin alignment: the site-wide stylesheet centres some headings / mobile nav links. */
+  .ldocs, .ldocs h1, .ldocs h2, .ldocs h3, .ldocs h4, .ldocs-nav, .ldocs-nav a { text-align: left !important; }
+  .ldocs-nav { display: block !important; position: static !important; width: auto !important; height: auto !important; background: none !important; box-shadow: none !important; padding: 0 !important; }
+  .ldocs-nav-sections { align-items: stretch; }
+  .ldocs-nav a { justify-content: flex-start; }
+  .ldocs-nav-group, .ldocs-nav-sections { padding-left: 0 !important; padding-right: 0 !important; margin-left: 0 !important; }
+  .ldocs-nav-sections { margin-left: 14px !important; }
+  .ldocs { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 28px; max-width: 1240px; margin: 0 auto; padding: 24px 20px 60px; align-items: start; }
+  .ldocs-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; background: #fff; border: 1px solid var(--border-light, #e6e2d8); border-radius: 14px; padding: 16px; }
+  .ldocs-back { display: inline-block; font-size: 13px; color: var(--brand-pri-dark, #4C3802); text-decoration: none; margin-bottom: 10px; }
+  .ldocs-brand { font-weight: 800; font-size: 18px; color: var(--brand-pri-dark, #4C3802); margin-bottom: 10px; }
+  .ldocs-search { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #d9d3c4; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
+  .ldocs-search:focus { outline: 2px solid var(--brand-pri, #A17807); outline-offset: 0; border-color: transparent; }
+  .ldocs-nav-group { margin-bottom: 6px; }
+  .ldocs-nav-lab { display: flex; gap: 6px; align-items: center; font-weight: 700; font-size: 14px; color: #2b2b2b; text-decoration: none; padding: 6px 8px; border-radius: 8px; }
+  .ldocs-nav-lab em { font-style: normal; font-size: 10px; font-weight: 700; color: #8a6d1a; background: #fbf3dd; border-radius: 999px; padding: 1px 7px; margin-left: auto; }
+  .ldocs-nav-lab:hover, .ldocs-nav-sections a:hover { background: var(--brand-tint, #FBF3DD); }
+  .ldocs-nav-sections { display: flex; flex-direction: column; margin: 2px 0 6px 14px; border-left: 2px solid #eee6d3; }
+  .ldocs-nav-sections a { font-size: 13px; color: #555; text-decoration: none; padding: 4px 10px; border-radius: 0 8px 8px 0; }
+  .ldocs-nav-sections a.is-active { color: var(--brand-pri-dark, #4C3802); font-weight: 700; background: var(--brand-tint, #FBF3DD); }
+
+  .ldocs-main { min-width: 0; color: #2b2b2b; line-height: 1.6; font-size: 15px; }
+  .ldocs-menu-btn { display: none; }
+  .ldocs-hero { background: linear-gradient(135deg, var(--brand-pri, #A17807), var(--brand-pri-dark, #4C3802)); color: #fff; border-radius: 16px; padding: 28px 30px; margin-bottom: 28px; }
+  .ldocs-hero h1 { margin: 0 0 6px; font-size: 28px; }
+  .ldocs-hero > p { margin: 0 0 18px; opacity: .92; }
+  .ldocs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .ldocs-card { display: flex; flex-direction: column; gap: 3px; background: rgba(255,255,255,.14); color: #fff; text-decoration: none; padding: 12px 14px; border-radius: 12px; transition: background .15s; }
+  .ldocs-card:hover { background: rgba(255,255,255,.26); }
+  .ldocs-card-icon { font-size: 24px; }
+  .ldocs-card small { font-size: 12px; opacity: .88; line-height: 1.35; }
+  .ldocs-card--soon { opacity: .7; }
+  .ldocs-updated { margin: 14px 0 0; font-size: 12px; opacity: .8; }
+
+  .ldocs-chapter { background: #fff; border: 1px solid var(--border-light, #e6e2d8); border-radius: 16px; padding: 26px 30px; margin-bottom: 24px; scroll-margin-top: 84px; }
+  .ldocs-chapter-head { border-bottom: 3px solid var(--brand-pri, #A17807); padding-bottom: 12px; margin-bottom: 8px; }
+  .ldocs-chapter-head h2 { margin: 0 0 4px; font-size: 24px; color: var(--brand-pri-dark, #4C3802); }
+  .ldocs-chapter-head p { margin: 0; color: #666; }
+  .ldocs-soon { font-style: normal; font-size: 12px; vertical-align: middle; background: #fbf3dd; color: #8a6d1a; border-radius: 999px; padding: 2px 10px; }
+  .ldocs-open { display: inline-block; margin-top: 10px; font-size: 13px; font-weight: 700; color: #fff; background: var(--brand-pri, #A17807); padding: 6px 14px; border-radius: 999px; text-decoration: none; }
+  .ldocs-sec { padding-top: 14px; scroll-margin-top: 84px; }
+  .ldocs-sec h3 { font-size: 18px; color: var(--brand-pri, #A17807); margin: 10px 0 8px; position: relative; }
+  .ldocs-anchor { position: absolute; left: -18px; color: #c9b98f; text-decoration: none; opacity: 0; }
+  .ldocs-sec h3:hover .ldocs-anchor { opacity: 1; }
+  .ldocs-sec h4 { font-size: 15px; margin: 16px 0 6px; color: var(--brand-pri-dark, #4C3802); }
+  .ldocs-sec p { margin: 0 0 10px; }
+  .ldocs-sec ul, .ldocs-sec ol { margin: 0 0 12px; padding-left: 22px; }
+  .ldocs-sec li { margin-bottom: 5px; }
+  .ldocs-steps { counter-reset: s; list-style: none; padding-left: 0 !important; }
+  .ldocs-steps li { counter-increment: s; position: relative; padding-left: 36px; margin-bottom: 8px; }
+  .ldocs-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--brand-pri, #A17807); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .ldocs-table-wrap { overflow-x: auto; margin: 4px 0 14px; border: 1px solid #ece6d6; border-radius: 10px; }
+  .ldocs-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .ldocs-table th { background: var(--brand-pri, #A17807); color: #fff; text-align: left; padding: 9px 12px; font-weight: 700; white-space: nowrap; }
+  .ldocs-table td { padding: 8px 12px; border-top: 1px solid #f0ebdd; vertical-align: top; }
+  .ldocs-table tbody tr:nth-child(even) td { background: #faf8f2; }
+  .ldocs-td-first { font-weight: 700; white-space: nowrap; }
+  .ldocs-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .ldocs-pill--ok { background: #e6f6ec; color: #1f7a45; }
+  .ldocs-pill--soon { background: #fdf0e3; color: #a85a14; }
+  .ldocs-callout { border-left: 4px solid; border-radius: 8px; padding: 10px 14px; margin: 6px 0 14px; font-size: 14px; }
+  .ldocs-callout--tip { border-color: #1f9d55; background: #eaf7ef; }
+  .ldocs-callout--note { border-color: #1c7ed6; background: #e8f2fc; }
+  .ldocs-callout--warn { border-color: #d9480f; background: #fdefe7; }
+  .ldocs-noresults { background: #fff; border: 1px dashed #d9d3c4; border-radius: 12px; padding: 18px; text-align: center; color: #666; }
+  .ldocs-foot { text-align: center; color: #777; font-size: 13px; padding: 10px; }
+  mark.ldocs-hit { background: #ffe58a; padding: 0 1px; border-radius: 2px; }
+
+  @media (max-width: 900px) {
+    .ldocs { grid-template-columns: 1fr; padding: 14px 12px 50px; }
+    .ldocs-side { display: none; position: fixed; inset: 0 auto 0 0; width: 82vw; max-width: 320px; max-height: none; height: 100vh; z-index: 1000; border-radius: 0; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+    .ldocs-side.is-open { display: block; }
+    .ldocs-menu-btn { display: inline-block; position: sticky; top: 8px; z-index: 5; margin-bottom: 10px; border: 0; background: var(--brand-pri-dark, #4C3802); color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 999px; }
+    .ldocs-chapter { padding: 18px 16px; }
+    .ldocs-hero { padding: 20px; }
+    .ldocs-hero h1 { font-size: 22px; }
+  }
+</style>
+
+<script>
+(function () {
+  const side = document.getElementById("ldocsSide");
+  const menuBtn = document.getElementById("ldocsMenuBtn");
+  const search = document.getElementById("ldocsSearch");
+  const noResults = document.getElementById("ldocsNoResults");
+  const sections = Array.from(document.querySelectorAll(".ldocs-sec"));
+  const chapters = Array.from(document.querySelectorAll(".ldocs-chapter"));
+  const navLinks = Array.from(document.querySelectorAll(".ldocs-nav-sections a"));
+
+  // Mobile: the contents drawer.
+  menuBtn.addEventListener("click", () => side.classList.toggle("is-open"));
+  side.addEventListener("click", (e) => { if (e.target.closest("a[href^='#']")) side.classList.remove("is-open"); });
+
+  // Highlight the section being read.
+  const byId = new Map(navLinks.map((a) => [a.dataset.sec, a]));
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        navLinks.forEach((a) => a.classList.remove("is-active"));
+        byId.get(en.target.id)?.classList.add("is-active");
+      });
+    }, { rootMargin: "0px 0px -70% 0px" });
+    sections.forEach((s) => io.observe(s));
+  }
+
+  // Search: hide sections (and their nav links) that don't contain every word; highlight hits.
+  function clearMarks(root) {
+    root.querySelectorAll("mark.ldocs-hit").forEach((m) => m.replaceWith(document.createTextNode(m.textContent)));
+    root.normalize();
+  }
+  function mark(root, words) {
+    if (!words.length) return;
+    const re = new RegExp("(" + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) if (walker.currentNode.nodeValue.trim()) nodes.push(walker.currentNode);
+    nodes.forEach((n) => {
+      if (!re.test(n.nodeValue)) return;
+      re.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      n.nodeValue.split(re).forEach((part, i) => {
+        if (i % 2) { const m = document.createElement("mark"); m.className = "ldocs-hit"; m.textContent = part; frag.appendChild(m); }
+        else if (part) frag.appendChild(document.createTextNode(part));
+      });
+      n.replaceWith(frag);
+    });
+  }
+  const index = sections.map((s) => ({ el: s, text: (s.closest(".ldocs-chapter").querySelector("h2").textContent + " " + s.textContent).toLowerCase() }));
+  let t = null;
+  search.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      index.forEach(({ el, text }) => {
+        clearMarks(el);
+        const hit = words.every((w) => text.includes(w));
+        el.hidden = !hit;
+        byId.get(el.id)?.toggleAttribute("hidden", !hit);
+        if (hit) { shown++; mark(el, words); }
+      });
+      chapters.forEach((c) => {
+        const any = Array.from(c.querySelectorAll(".ldocs-sec")).some((s) => !s.hidden);
+        c.hidden = !any;
+        document.querySelector(`.ldocs-nav-group[data-chapter="${c.dataset.chapter}"]`)?.toggleAttribute("hidden", !any);
+      });
+      noResults.hidden = shown > 0;
+    }, 150);
+  });
+})();
+</script>

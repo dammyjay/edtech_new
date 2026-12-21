@@ -44,6 +44,9 @@ router.get("/ai", labController.getAiLab);
 
 router.get("/gallery", labController.getGalleryPage);
 
+// Learning Labs user guide (content: docs/labsDocsContent.js).
+router.get("/docs", labController.getLabDocsPage);
+
 router.post("/project/init", labController.initProject);
 
 // Must come before /project/:labType — otherwise "lesson"/"list" would be
