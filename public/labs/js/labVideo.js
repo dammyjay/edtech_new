@@ -1,24 +1,20 @@
-// public/labs/js/labVideo.js — shared video settings for the Arduino Lab's
-// recorders (the 3D view in arduino3d.js, the circuit + Serial Monitor in
-// arduinoRecorder.js): best codec the browser can record, a bitrate high
-// enough for sharp text and edges, and saving the file.
+// public/labs/js/labVideo.js — shared video recorder for the Arduino Lab
+// (the 3D view in arduino3d.js, the circuit + Serial Monitor in
+// arduinoRecorder.js).
+//
+// Main path: WebCodecs. We encode each frame ourselves (H.264 High profile)
+// and pack the result into an .mp4 with mp4-muxer. This does NOT depend on
+// the browser's MediaRecorder, which on some computers (weak or missing
+// graphics card, certain drivers) silently records nothing. It also gives
+// full control of sharpness: frame size, bitrate and keyframes.
+// Fallback: MediaRecorder (browsers without WebCodecs, e.g. older Firefox).
 (function () {
   const FPS = 30;
-
-  // H.264 High profile (avc1.64…) first: MP4 plays everywhere (WhatsApp,
-  // PowerPoint, phones) and High profile allows large frames. VP9 WebM is
-  // the fallback (Firefox).
-  function pickType(withAudio) {
-    if (!window.MediaRecorder) return "";
-    const list = withAudio
-      ? ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1.640033,opus", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4",
-         "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
-      : ["video/mp4;codecs=avc1.640033", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
-    return list.find((t) => MediaRecorder.isTypeSupported(t)) || "";
-  }
+  const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js";
 
   // ~0.16 bits per pixel per frame: crisp for diagrams, wires and code
-  // text. 1080p ≈ 10 Mbps, 1440p ≈ 18 Mbps, capped at 32 Mbps.
+  // text. 1080p ≈ 10 Mbps, 1440p ≈ 18 Mbps, capped at 32 Mbps. Still
+  // scenes come out far smaller: the encoder only spends bits on change.
   function bitrate(w, h, fps) {
     return Math.round(Math.min(32e6, Math.max(10e6, w * h * (fps || FPS) * 0.16)));
   }
@@ -42,35 +38,236 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   }
 
-  // Starts a MediaRecorder on `stream`; onSaved(blob, name) after stop.
-  // onStall fires once if ~4 s pass with no encoded data (some GPU drivers
-  // silently produce nothing), so the student hears about it right away.
-  function record(stream, { width, height, withAudio, prefix, onSaved, onEmpty, onStall }) {
-    const type = pickType(withAudio);
-    const opts = { videoBitsPerSecond: bitrate(width, height) };
+  let muxerPromise = null;
+  function loadMuxer() {
+    if (window.Mp4Muxer) return Promise.resolve(window.Mp4Muxer);
+    if (!muxerPromise) {
+      muxerPromise = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = MUXER_URL;
+        s.onload = () => (window.Mp4Muxer ? resolve(window.Mp4Muxer) : reject(new Error("mp4-muxer missing")));
+        s.onerror = () => { muxerPromise = null; reject(new Error("Couldn't load the video packer.")); };
+        document.head.appendChild(s);
+      });
+    }
+    return muxerPromise;
+  }
+
+  // First H.264 setup this computer can encode at this size: hardware if it
+  // works, otherwise software (no graphics card needed).
+  async function pickVideoConfig(width, height) {
+    if (!window.VideoEncoder || !window.VideoFrame) return null;
+    const codecs = ["avc1.640033", "avc1.4d0033", "avc1.42e033"]; // High, Main, Baseline (level 5.1)
+    for (const accel of ["no-preference", "prefer-software"]) {
+      for (const codec of codecs) {
+        const cfg = { codec, width, height, bitrate: bitrate(width, height), framerate: FPS, hardwareAcceleration: accel, latencyMode: "quality", avc: { format: "avc" } };
+        try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  async function pickAudioConfig(track) {
+    if (!track || !window.AudioEncoder || !window.MediaStreamTrackProcessor) return null;
+    const s = track.getSettings ? track.getSettings() : {};
+    const sampleRate = s.sampleRate || 48000, numberOfChannels = Math.min(2, s.channelCount || 2);
+    for (const [codec, mux] of [["mp4a.40.2", "aac"], ["opus", "opus"]]) {
+      const cfg = { codec, sampleRate, numberOfChannels, bitrate: 192000 };
+      try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch (_) {}
+    }
+    return null;
+  }
+
+  // Collects the muxer's output as Blobs (which the browser can keep on
+  // disk, so long recordings don't eat memory). Writes normally append;
+  // the few that go back (header sizes) are kept as patches.
+  function blobSink() {
+    const parts = [], patches = [];
+    let size = 0;
+    return {
+      write(data, pos) {
+        if (pos >= size) { parts.push({ pos, blob: new Blob([data]) }); size = pos + data.byteLength; }
+        else patches.push({ pos, bytes: data.slice() });
+      },
+      finish(type) {
+        const out = [];
+        for (const p of parts) {
+          const start = p.pos, end = p.pos + p.blob.size;
+          let cur = start;
+          for (const q of patches.filter((q) => q.pos < end && q.pos + q.bytes.length > start).sort((a, b) => a.pos - b.pos)) {
+            const a = Math.max(q.pos, cur), b = Math.min(q.pos + q.bytes.length, end);
+            if (b <= a) continue;
+            if (a > cur) out.push(p.blob.slice(cur - start, a - start));
+            out.push(q.bytes.slice(a - q.pos, b - q.pos));
+            cur = b;
+          }
+          if (cur < end) out.push(p.blob.slice(cur - start));
+        }
+        return new Blob(out, { type });
+      },
+    };
+  }
+
+  // ---- WebCodecs recorder ------------------------------------------------
+  async function webCodecsRecorder(o, vcfg) {
+    const Mux = await loadMuxer();
+    const acfg = await pickAudioConfig(o.audioTrack);
+    const sink = blobSink();
+    const muxer = new Mux.Muxer({
+      target: new Mux.StreamTarget({ onData: (data, pos) => sink.write(data, pos), chunked: true }),
+      video: { codec: "avc", width: vcfg.width, height: vcfg.height, frameRate: FPS },
+      audio: acfg ? { codec: acfg.mux, sampleRate: acfg.cfg.sampleRate, numberOfChannels: acfg.cfg.numberOfChannels } : undefined,
+      fastStart: false,
+      firstTimestampBehavior: "cross-track-offset",
+    });
+
+    let chunks = 0, failed = null, stopped = false;
+    let enc, needKey = true, lastKey = -1e9, lastTs = -1e9;
+    const makeEncoder = (cfg) => {
+      const e = new VideoEncoder({
+        output: (chunk, meta) => { chunks++; muxer.addVideoChunk(chunk, meta); },
+        error: (err) => {
+          // A hardware encoder that gives up mid-way: retry in software once.
+          if (cfg.hardwareAcceleration !== "prefer-software" && !stopped) {
+            try { enc = makeEncoder(Object.assign({}, cfg, { hardwareAcceleration: "prefer-software" })); needKey = true; return; } catch (_) {}
+          }
+          failed = err;
+        },
+      });
+      e.configure(cfg);
+      return e;
+    };
+    enc = makeEncoder(vcfg);
+    const t0 = performance.now();
+    const nowUs = () => Math.round((performance.now() - t0) * 1000);
+
+    // Audio: read the raw samples from the track, encode, and line the
+    // timestamps up with the video clock.
+    let aenc = null, reader = null;
+    if (acfg) {
+      let offset = null;
+      aenc = new AudioEncoder({
+        output: (chunk, meta) => {
+          const data = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(data);
+          const ts = chunk.timestamp + offset;
+          if (ts < 0) return;
+          muxer.addAudioChunk(new EncodedAudioChunk({ type: chunk.type, timestamp: ts, duration: chunk.duration || undefined, data }), meta);
+        },
+        error: () => { aenc = null; },
+      });
+      aenc.configure(acfg.cfg);
+      reader = new MediaStreamTrackProcessor({ track: o.audioTrack }).readable.getReader();
+      (async () => {
+        for (;;) {
+          let r;
+          try { r = await reader.read(); } catch (_) { break; }
+          if (r.done) break;
+          const ad = r.value;
+          if (offset === null) offset = nowUs() - ad.timestamp;
+          if (aenc && aenc.state === "configured" && !stopped) aenc.encode(ad);
+          ad.close();
+        }
+      })();
+    }
+
+    const stallTimer = setTimeout(() => { if (!chunks && !stopped && o.onStall) o.onStall(); }, 4000);
+
+    return {
+      mode: "webcodecs",
+      width: vcfg.width,
+      height: vcfg.height,
+      audio: !!acfg,
+      // Call right after the source canvas was drawn.
+      frame() {
+        if (stopped || failed || enc.state !== "configured") return;
+        const ts = nowUs();
+        if (ts - lastTs < 1e6 / FPS - 2000) return; // at most ~30 fps
+        if (enc.encodeQueueSize > 6) return;      // slow computer: drop, don't pile up
+        const keyFrame = needKey || ts - lastKey >= 2e6;
+        const f = new VideoFrame(o.canvas, { timestamp: ts, duration: Math.round(1e6 / FPS) });
+        try { enc.encode(f, { keyFrame }); } finally { f.close(); }
+        lastTs = ts;
+        if (keyFrame) { lastKey = ts; needKey = false; }
+      },
+      async stop() {
+        if (stopped) return;
+        stopped = true;
+        clearTimeout(stallTimer);
+        try { if (reader) await reader.cancel(); } catch (_) {}
+        try { if (enc.state === "configured") await enc.flush(); } catch (_) {}
+        try { if (aenc && aenc.state === "configured") await aenc.flush(); } catch (_) {}
+        try { enc.close(); } catch (_) {}
+        try { if (aenc) aenc.close(); } catch (_) {}
+        if (!chunks) { if (o.onEmpty) o.onEmpty(); return; }
+        muxer.finalize();
+        const blob = sink.finish("video/mp4");
+        const name = fileName(o.prefix) + ".mp4";
+        download(blob, name);
+        if (o.onSaved) o.onSaved(blob, name);
+      },
+    };
+  }
+
+  // ---- MediaRecorder fallback --------------------------------------------
+  function pickType(withAudio) {
+    if (!window.MediaRecorder) return "";
+    const list = withAudio
+      ? ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+      : ["video/mp4;codecs=avc1.640033", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+    return list.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  }
+
+  function mediaRecorderRecorder(o) {
+    const stream = o.canvas.captureStream(FPS);
+    if (o.audioTrack) stream.addTrack(o.audioTrack);
+    const type = pickType(!!o.audioTrack);
+    const opts = { videoBitsPerSecond: bitrate(o.canvas.width, o.canvas.height) };
     if (type) opts.mimeType = type;
-    if (withAudio) opts.audioBitsPerSecond = 192000;
+    if (o.audioTrack) opts.audioBitsPerSecond = 192000;
     const mr = new MediaRecorder(stream, opts);
     const chunks = [];
     mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-    const stallTimer = setTimeout(() => { if (!chunks.length && mr.state === "recording" && onStall) onStall(); }, 4000);
+    const stallTimer = setTimeout(() => { if (!chunks.length && mr.state === "recording" && o.onStall) o.onStall(); }, 4000);
+    let done;
+    const finished = new Promise((r) => (done = r));
     mr.onstop = () => {
       clearTimeout(stallTimer);
+      stream.getVideoTracks().forEach((t) => t.stop());
       const mime = mr.mimeType || type || "video/webm";
       const blob = new Blob(chunks, { type: mime });
-      if (!blob.size) { onEmpty && onEmpty(); return; }
-      const name = fileName(prefix) + (mime.includes("mp4") ? ".mp4" : ".webm");
-      download(blob, name);
-      onSaved && onSaved(blob, name);
+      if (!blob.size) { if (o.onEmpty) o.onEmpty(); }
+      else {
+        const name = fileName(o.prefix) + (mime.includes("mp4") ? ".mp4" : ".webm");
+        download(blob, name);
+        if (o.onSaved) o.onSaved(blob, name);
+      }
+      done();
     };
     mr.start(1000);
-    return mr;
+    return {
+      mode: "mediarecorder", width: o.canvas.width, height: o.canvas.height, audio: !!o.audioTrack,
+      frame() {},
+      stop() { if (mr.state !== "inactive") mr.stop(); return finished; },
+    };
   }
 
+  // Record `canvas` (a 2D canvas the caller redraws, calling rec.frame()
+  // after each draw). Options: audioTrack, prefix, onSaved(blob, name),
+  // onEmpty(), onStall(). Set window.LAB_VIDEO_MODE = "mediarecorder" to
+  // force the fallback (testing).
+  async function createRecorder(o) {
+    const vcfg = window.LAB_VIDEO_MODE === "mediarecorder" ? null : await pickVideoConfig(o.canvas.width, o.canvas.height);
+    if (vcfg) {
+      try { return await webCodecsRecorder(o, vcfg); } catch (err) { console.warn("WebCodecs recorder unavailable, using MediaRecorder:", err); }
+    }
+    if (!window.MediaRecorder || !o.canvas.captureStream) throw new Error("This browser can't record video. Use Chrome or Edge.");
+    return mediaRecorderRecorder(o);
+  }
+
+  const STALL_MSG = "Your browser isn't producing video frames. Update Chrome/Edge, then try again.";
   const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const mb = (bytes) => (bytes / 1048576).toFixed(bytes > 10485760 ? 0 : 1) + " MB";
 
-  const STALL_MSG = "Your browser isn't producing video frames. Update Chrome/Edge and make sure \"Use graphics acceleration\" is on in its settings, then try again.";
-
-  window.LabVideo = { STALL_MSG, FPS, pickType, bitrate, even, fileName, download, record, mmss, mb };
+  window.LabVideo = { STALL_MSG, FPS, bitrate, even, fileName, download, createRecorder, loadMuxer, mmss, mb };
 })();

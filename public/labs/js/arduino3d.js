@@ -852,15 +852,17 @@ function captureBlob() {
   });
 }
 
-function startRecording() {
-  if (!state) return;
+let startingRecording = false;
+async function startRecording() {
+  if (!state || startingRecording) return;
   const canvas = state.renderer.domElement;
-  if (!canvas.captureStream || !window.MediaRecorder || !window.LabVideo) { toast("Recording needs Chrome, Edge or Firefox."); return; }
+  if (!window.LabVideo) { toast("Recording needs Chrome or Edge."); return; }
+  startingRecording = true;
   // Render at high resolution for the whole recording.
   setPixelRatio(hiResRatio());
   // Record a 2D copy of the canvas, refreshed right after every render
-  // (see loop()). Streaming the WebGL canvas directly can deliver no frames
-  // at all on some browsers/GPUs, since its buffer is cleared once shown.
+  // (see loop()): the WebGL buffer is cleared once shown, so it can't be
+  // read later.
   const copy = document.createElement("canvas");
   copy.width = LabVideo.even(canvas.width);
   copy.height = LabVideo.even(canvas.height);
@@ -868,25 +870,27 @@ function startRecording() {
   copyCtx.imageSmoothingQuality = "high";
   state.renderer.render(state.scene, state.camera);
   copyCtx.drawImage(canvas, 0, 0, copy.width, copy.height);
-  const stream = copy.captureStream(LabVideo.FPS);
-  let mr;
+  let rec;
   try {
-    mr = LabVideo.record(stream, {
-      width: copy.width, height: copy.height, prefix: "arduino-3d",
+    rec = await LabVideo.createRecorder({
+      canvas: copy, prefix: "arduino-3d",
       onSaved: (blob, name) => toast(`Saved ${name} (${copy.width}×${copy.height}, ${LabVideo.mb(blob.size)}) 🎬`),
       onEmpty: () => toast("Nothing was recorded. " + LabVideo.STALL_MSG),
       onStall: () => toast(LabVideo.STALL_MSG),
     });
   } catch (err) {
-    stream.getTracks().forEach((t) => t.stop());
-    setPixelRatio(screenPixelRatio());
+    if (state) setPixelRatio(screenPixelRatio());
     toast("Couldn't start recording: " + err.message);
     return;
+  } finally {
+    startingRecording = false;
   }
+  if (!state) { rec.stop(); return; } // 3D view closed meanwhile
+  rec.frame();
   const startedAt = performance.now();
   const btn = el("view3dRec");
   const show = () => { if (btn) btn.textContent = "⏹ " + LabVideo.mmss(performance.now() - startedAt); };
-  recording = { mr, stream, timer: setInterval(show, 500), copy, copyCtx };
+  recording = { rec, timer: setInterval(show, 500), copy, copyCtx };
   show();
   if (btn) { btn.classList.add("v3d-btn--rec"); btn.title = "Stop recording and save the video"; }
   toast(`Recording the 3D view at ${copy.width}×${copy.height} — press ⏹ to stop and save.`);
@@ -909,11 +913,10 @@ function adaptRecordingQuality(ms) {
 
 function stopRecording() {
   if (!recording) return;
-  const { mr, stream, timer } = recording;
+  const { rec, timer } = recording;
   recording = null;
   clearInterval(timer);
-  if (mr.state !== "inactive") mr.stop();
-  setTimeout(() => stream.getTracks().forEach((t) => t.stop()), 1500); // after the last chunk
+  rec.stop();
   if (state) setPixelRatio(screenPixelRatio());
   const btn = el("view3dRec");
   if (btn) { btn.textContent = "⏺"; btn.classList.remove("v3d-btn--rec"); btn.title = "Record the 3D view as a video"; }
@@ -994,7 +997,9 @@ function loop() {
     state.renderer.render(state.scene, state.camera);
     if (recording) {
       recording.copyCtx.drawImage(state.renderer.domElement, 0, 0, recording.copy.width, recording.copy.height);
-      adaptRecordingQuality(performance.now() - t0);
+      const ms = performance.now() - t0;
+      recording.rec.frame();
+      adaptRecordingQuality(ms);
     }
   }
 

@@ -578,7 +578,7 @@ module.exports = {
             ] },
             { tip: "For a project demo: open the 3D view, press ⏺, press ▶ Run, let your sensors and servos do their thing, then press ⏹." },
             { h: "Recording the simulation and Serial Monitor" },
-            { p: "The 🎥 button in the top bar (next to Stop) records the lab itself: the running circuit (or the 3D view, if that's what's showing) together with the Serial Monitor, as a high-quality video." },
+            { p: "The 🎥 button in the top bar (next to Stop) records the lab itself: the running circuit (or the 3D view, if that's what's showing) together with the Serial Monitor, as an MP4 video at your screen's normal resolution." },
             { steps: [
               "Press 🎥 and pick what to film: Circuit + Serial Monitor (default), Circuit only, or Whole lab (code too).",
               "Leave “Start the simulation too” ticked to press ▶ Run for you; tick “Include sound” to record the buzzer.",

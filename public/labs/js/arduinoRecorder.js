@@ -74,8 +74,83 @@
 
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
+  // ---- frames from the shared tab ------------------------------------------
+  // Preferred: read frames straight off the track (MediaStreamTrackProcessor).
+  // That skips the <video> element, whose playback pipeline on some
+  // computers (no/weak graphics card) never receives a picture.
+  function frameSource(track) {
+    if (window.MediaStreamTrackProcessor && window.VideoFrame) {
+      // Each frame is copied into `hold` and released at once: the capture
+      // has only a few frame buffers, and keeping one open can stall it.
+      const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+      const hold = document.createElement("canvas");
+      const hctx = hold.getContext("2d", { alpha: false });
+      let got = 0, closed = false;
+      (async () => {
+        for (;;) {
+          let r;
+          try { r = await reader.read(); } catch (_) { break; }
+          if (r.done) break;
+          const f = r.value;
+          if (!closed) {
+            if (hold.width !== f.displayWidth || hold.height !== f.displayHeight) { hold.width = f.displayWidth; hold.height = f.displayHeight; }
+            hctx.drawImage(f, 0, 0);
+            got++;
+          }
+          f.close();
+          if (closed) break;
+        }
+      })();
+      return {
+        w: () => (got ? hold.width : 0),
+        h: () => (got ? hold.height : 0),
+        image: () => hold,
+        frames: () => got,
+        wake() {},
+        close() { closed = true; reader.cancel().catch(() => {}); },
+      };
+    }
+    // Fallback: a <video> element. Chrome pauses muted videos that are not
+    // on the page, so it sits in the page as an invisible 2px dot.
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = new MediaStream([track]);
+    video.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1";
+    document.body.appendChild(video);
+    video.play().catch(() => {});
+    return {
+      w: () => video.videoWidth,
+      h: () => video.videoHeight,
+      image: () => video,
+      wake() { if (video.paused) video.play().catch(() => {}); },
+      close() { video.srcObject = null; video.remove(); },
+    };
+  }
+
+  function makeNudge(target) {
+    const dot = document.createElement("div");
+    dot.setAttribute("aria-hidden", "true");
+    document.body.appendChild(dot);
+    let on = false;
+    const place = () => {
+      const r = target ? target.getBoundingClientRect() : { right: window.innerWidth, bottom: window.innerHeight };
+      dot.style.cssText = `position:fixed;left:${Math.max(0, r.right - 3)}px;top:${Math.max(0, r.bottom - 3)}px;width:2px;height:2px;pointer-events:none;z-index:2147483647;opacity:0.03;background:${on ? "#000" : "#111"}`;
+    };
+    const timer = setInterval(() => { on = !on; place(); }, 80);
+    place();
+    return { stop() { clearInterval(timer); dot.remove(); } };
+  }
+
   // ---- start / stop ------------------------------------------------------
+  let starting = false;
   async function start() {
+    if (starting || rec) return;
+    starting = true;
+    try { await startInner(); } finally { starting = false; }
+  }
+
+  async function startInner() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.MediaRecorder || !window.LabVideo) {
       toast("Recording the lab needs Chrome or Edge on a computer.");
       return;
@@ -84,25 +159,18 @@
     setLayout(mode);
     await nextFrame();
 
-    // Ask for a capture larger than the tab: Chrome then renders the tab at
-    // a higher device scale (sharper text and wires) instead of upscaling.
-    const dpr = window.devicePixelRatio || 1;
-    const k = Math.min(Math.max(dpr, 2), 3840 / window.innerWidth, 2160 / window.innerHeight, 3);
+    // Normal-quality tab capture (the tab's own resolution): the plain
+    // request is the one that works on every computer tested.
     let stream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           frameRate: { ideal: LabVideo.FPS, max: LabVideo.FPS },
-          width: { ideal: Math.round(window.innerWidth * k) },
-          height: { ideal: Math.round(window.innerHeight * k) },
-          displaySurface: "browser",
+          width: { ideal: Math.round(window.innerWidth * (window.devicePixelRatio || 1)) },
+          height: { ideal: Math.round(window.innerHeight * (window.devicePixelRatio || 1)) },
         },
-        audio: prefs.audio ? { suppressLocalAudioPlayback: false } : false,
+        audio: !!prefs.audio,
         preferCurrentTab: true,
-        selfBrowserSurface: "include",
-        surfaceSwitching: "exclude",
-        systemAudio: "exclude",
-        monitorTypeSurfaces: "exclude",
       });
     } catch (err) {
       setLayout(null);
@@ -111,55 +179,42 @@
     }
 
     const vTrack = stream.getVideoTracks()[0];
-    try { vTrack.contentHint = "detail"; } catch (_) {}
     const settings = vTrack.getSettings ? vTrack.getSettings() : {};
     const isTab = !settings.displaySurface || settings.displaySurface === "browser";
 
-    // Region Capture: Chrome crops the frames for us and refuses if the
-    // student shared some other tab.
+    // The lab area is cropped out of each frame here in the page.
     const target = regionEl(mode);
-    let cropped = false;
-    if (target && isTab && window.CropTarget && vTrack.cropTo) {
-      try { await vTrack.cropTo(await CropTarget.fromElement(target)); cropped = true; } catch (_) { cropped = false; }
-    }
+    const cropped = false;
 
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = new MediaStream([vTrack]);
-    // Chrome pauses muted videos that aren't on the page, so keep it in the
-    // page as an invisible 2px dot (it never shows up in the recording).
-    video.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1";
-    document.body.appendChild(video);
-    video.play().catch(() => {});
-    // Wait for the first frame, but never hang in the recording layout.
-    // Tab capture only sends a frame when the page repaints, so nudge one
-    // (an invisible 1px dot changing opacity) in case nothing is moving.
-    const nudge = document.createElement("div");
-    nudge.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;pointer-events:none;z-index:1;background:#000;opacity:0.01";
-    document.body.appendChild(nudge);
+    const src = frameSource(vTrack);
+    // Tab capture only sends a frame when the page repaints INSIDE the
+    // filmed area, so a still circuit (nothing running yet, a blank LCD)
+    // would send none at all. A practically invisible dot just inside the
+    // area's bottom-right corner flickers between two near-identical shades
+    // for the whole recording, so frames always keep coming.
+    const nudge = makeNudge(target);
     // Give the first frame up to 3 s, but don't depend on it: the frame
     // size is known from the track settings, and frames are drawn as they come.
     await new Promise((res) => {
       const t0 = performance.now();
       const poll = () => {
-        nudge.style.opacity = nudge.style.opacity === "0.01" ? "0.02" : "0.01";
-        if (video.paused) video.play().catch(() => {});
-        if (video.videoWidth > 0 || performance.now() - t0 > 3000) { nudge.remove(); return res(); }
+        src.wake();
+        if (src.w() > 0 || performance.now() - t0 > 3000) return res();
         setTimeout(poll, 50);
       };
       poll();
     });
     if (vTrack.readyState === "ended") {
-      video.remove();
+      nudge.stop();
+      src.close();
       stream.getTracks().forEach((t) => t.stop());
       setLayout(null);
       toast("Sharing stopped before recording began.");
       return;
     }
     const live = vTrack.getSettings ? vTrack.getSettings() : {};
-    const frameW = () => video.videoWidth || live.width || window.innerWidth;
-    const frameH = () => video.videoHeight || live.height || window.innerHeight;
+    const frameW = () => src.w() || live.width || window.innerWidth;
+    const frameH = () => src.h() || live.height || window.innerHeight;
 
     // Manual crop is only safe when the frame really is this tab (same shape).
     const aspectOk = Math.abs(frameW() / frameH() - window.innerWidth / window.innerHeight) < 0.03;
@@ -190,25 +245,27 @@
     // still moments stay in the video at their real length.
     const draw = () => {
       if (!rec) return;
-      if (video.paused) video.play().catch(() => {});
-      if (!video.videoWidth) return; // no frame from the tab yet
+      src.wake();
+      if (!src.w()) return; // no frame from the tab yet
       const [sx, sy, sw, sh] = srcRect();
-      if (sw > 0 && sh > 0) ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      if (sw > 0 && sh > 0) {
+        ctx.drawImage(src.image(), sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        rec.vr.frame();
+      }
     };
 
-    const out = canvas.captureStream(LabVideo.FPS);
     const aTrack = stream.getAudioTracks()[0];
-    if (aTrack) out.addTrack(aTrack);
-
-    let mr;
+    let vr;
     try {
-      mr = LabVideo.record(out, {
-        width: canvas.width, height: canvas.height, withAudio: !!aTrack, prefix: "arduino-lab",
+      vr = await LabVideo.createRecorder({
+        canvas, audioTrack: aTrack, prefix: "arduino-lab",
         onSaved: (blob, name) => toast(`Saved ${name} (${canvas.width}×${canvas.height}, ${LabVideo.mb(blob.size)}) 🎬`),
         onEmpty: () => toast("Nothing was recorded. " + LabVideo.STALL_MSG),
         onStall: () => toast(LabVideo.STALL_MSG),
       });
     } catch (err) {
+      nudge.stop();
+      src.close();
       stream.getTracks().forEach((t) => t.stop());
       setLayout(null);
       toast("Couldn't start recording: " + err.message);
@@ -218,7 +275,7 @@
     const startedAt = performance.now();
     const label = btn.querySelector(".rec-label");
     const tick = () => { if (label) label.textContent = LabVideo.mmss(performance.now() - startedAt); };
-    rec = { mr, stream, out, video, timer: setInterval(tick, 500), drawTimer: setInterval(draw, 1000 / LabVideo.FPS) };
+    rec = { vr, stream, src, nudge, timer: setInterval(tick, 500), drawTimer: setInterval(draw, 1000 / LabVideo.FPS) };
     tick();
     draw();
     btn.classList.add("lab-icon-btn--rec");
@@ -240,13 +297,11 @@
     rec = null;
     clearInterval(r.timer);
     clearInterval(r.drawTimer);
-    if (r.mr.state !== "inactive") r.mr.stop();
-    setTimeout(() => {
+    Promise.resolve(r.vr.stop()).finally(() => {
       r.stream.getTracks().forEach((t) => t.stop());
-      r.out.getTracks().forEach((t) => t.stop());
-      r.video.srcObject = null;
-      r.video.remove();
-    }, 1500);
+      r.src.close();
+      r.nudge.stop();
+    });
     btn.classList.remove("lab-icon-btn--rec");
     btn.title = "Record the simulation and Serial Monitor";
     const label = btn.querySelector(".rec-label");
@@ -255,5 +310,10 @@
   }
 
   window.addEventListener("beforeunload", () => { if (rec) stop(); });
-  window.ArduinoLabRecorder = { start, stop, isRecording: () => !!rec };
+  window.ArduinoLabRecorder = {
+    start, stop,
+    isRecording: () => !!rec,
+    // For support/debugging: frames received from the tab so far.
+    stats: () => (rec ? { framesIn: rec.src.frames ? rec.src.frames() : null, track: rec.stream.getVideoTracks()[0].readyState } : null),
+  };
 })();
