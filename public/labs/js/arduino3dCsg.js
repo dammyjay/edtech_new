@@ -184,7 +184,8 @@ function toGeometry(THREE, polygons) {
 
 /**
  * parts: [{ geometry, matrix (Matrix4, into the group's local space),
- *           hole: bool, color: [r,g,b] linear 0..1 }]
+ *           hole: bool, color: [r,g,b] linear 0..1, part?: index to tag
+ *           its faces with — defaults to its place in this array }]
  * Returns one BufferGeometry: union of every solid, minus every hole, with
  * a "color" attribute (each part keeps its own colour; the walls a hole
  * cuts take the colour of the solid it overlaps most) and a "part"
@@ -198,7 +199,7 @@ export function combine(THREE, parts) {
   let result = null;
   parts.forEach((p, i) => {
     if (p.hole) return;
-    const polys = toPolygons(THREE, p.geometry, p.matrix, { color: p.color || [1, 1, 1], part: i });
+    const polys = toPolygons(THREE, p.geometry, p.matrix, { color: p.color || [1, 1, 1], part: p.part ?? i });
     result = result ? union(result, polys) : polys;
   });
   if (!result) return new THREE.BufferGeometry(); // only holes: nothing solid to cut
@@ -213,7 +214,7 @@ export function combine(THREE, parts) {
       const vol = s ? s.x * s.y * s.z : 0;
       if (vol > bestVol) { bestVol = vol; best = q; }
     });
-    result = subtract(result, toPolygons(THREE, p.geometry, p.matrix, { color: (best && best.color) || [1, 1, 1], part: i }));
+    result = subtract(result, toPolygons(THREE, p.geometry, p.matrix, { color: (best && best.color) || [1, 1, 1], part: p.part ?? i }));
   });
   return toGeometry(THREE, result);
 }

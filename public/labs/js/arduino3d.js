@@ -801,8 +801,104 @@ function buildScene(sceneId) {
   loop();
 }
 
+// ---------------- capture: screenshot / copy / record ----------------
+// The canvas alone: no page around it. Gizmos and selection outlines are
+// hidden for screenshots; a recording shows exactly what you see.
+let recording = null;
+
+function captureName() {
+  const raw = (document.getElementById("projectNameInput") || {}).value || "arduino-3d";
+  const name = raw.trim().replace(/[^\w\- ]+/g, "").replace(/\s+/g, "-").slice(0, 50) || "arduino-3d";
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${name}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+// Render a clean frame and copy it out in the same task (the WebGL buffer
+// is only readable until the browser shows the frame).
+function captureBlob() {
+  return new Promise((resolve, reject) => {
+    if (!state) return reject(new Error("Open the 3D View first."));
+    state.builder && state.builder.setOverlays(false);
+    state.renderer.render(state.scene, state.camera);
+    state.renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't capture the 3D view."))), "image/png");
+    state.builder && state.builder.setOverlays(true);
+    state.dirty = true;
+  });
+}
+
+function startRecording() {
+  if (!state) return;
+  const canvas = state.renderer.domElement;
+  if (!canvas.captureStream || !window.MediaRecorder) { toast("Recording needs Chrome, Edge or Firefox."); return; }
+  const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  // Record a 2D copy of the canvas, refreshed right after every render
+  // (see loop()). Streaming the WebGL canvas directly can deliver no frames
+  // at all on some browsers/GPUs, since its buffer is cleared once shown.
+  const copy = document.createElement("canvas");
+  copy.width = canvas.width - (canvas.width % 2); // even sizes keep H.264 encoders happy
+  copy.height = canvas.height - (canvas.height % 2);
+  const copyCtx = copy.getContext("2d");
+  copyCtx.drawImage(canvas, 0, 0, copy.width, copy.height);
+  const stream = copy.captureStream(30);
+  let mr;
+  try { mr = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 6_000_000 } : undefined); }
+  catch (err) { stream.getTracks().forEach((t) => t.stop()); toast("Couldn't start recording: " + err.message); return; }
+  const chunks = [];
+  mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    const mime = mr.mimeType || type || "video/webm";
+    const blob = new Blob(chunks, { type: mime });
+    if (blob.size) { downloadBlob(blob, captureName() + (mime.includes("mp4") ? ".mp4" : ".webm")); toast("Recording saved 🎬"); }
+    else toast("Nothing was recorded.");
+  };
+  mr.start(1000);
+  const startedAt = performance.now();
+  const btn = el("view3dRec");
+  const show = () => {
+    const s = Math.floor((performance.now() - startedAt) / 1000);
+    if (btn) btn.textContent = `⏹ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  recording = { mr, timer: setInterval(show, 500), copy, copyCtx };
+  show();
+  if (btn) { btn.classList.add("v3d-btn--rec"); btn.title = "Stop recording and save the video"; }
+  toast("Recording the 3D view — press ⏹ to stop and save.");
+}
+
+function stopRecording() {
+  if (!recording) return;
+  const { mr, timer } = recording;
+  recording = null;
+  clearInterval(timer);
+  if (mr.state !== "inactive") mr.stop();
+  const btn = el("view3dRec");
+  if (btn) { btn.textContent = "⏺"; btn.classList.remove("v3d-btn--rec"); btn.title = "Record the 3D view as a video"; }
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  const panel = el("view3dPanel");
+  if (!panel) return;
+  let t = panel.querySelector(".v3d-toast");
+  if (!t) { t = document.createElement("div"); t.className = "v3d-toast"; t.setAttribute("role", "status"); panel.appendChild(t); }
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+}
+
 function teardownScene() {
   if (!state) return;
+  stopRecording(); // the canvas being recorded is about to go away
   cancelAnimationFrame(state.raf);
   state.unbindPointer && state.unbindPointer();
   state.builder && state.builder.dispose();
@@ -855,10 +951,12 @@ function loop() {
   // at most ~30 fps. The simulator shares this thread: every millisecond
   // spent redrawing an unchanged scene is a millisecond the student's
   // sketch falls behind real time.
-  if ((state.dirty || animating) && now - state.lastRender >= 33) {
+  // While recording, draw every frame so the video plays smoothly.
+  if ((state.dirty || animating || recording) && now - state.lastRender >= 33) {
     state.dirty = false;
     state.lastRender = now;
     state.renderer.render(state.scene, state.camera);
+    if (recording) recording.copyCtx.drawImage(state.renderer.domElement, 0, 0, recording.copy.width, recording.copy.height);
   }
 
   if (now - state.lastToolbarRefresh > 250) {
@@ -1106,6 +1204,26 @@ function init() {
     state.built.movers.forEach((m) => { m.toolbarOwned = false; });
     state.wave = { start: performance.now(), from: state.built.movers.map((m) => m.obj.position[m.axis]) };
   });
+  el("view3dShot")?.addEventListener("click", async () => {
+    try { downloadBlob(await captureBlob(), captureName() + ".png"); toast("Screenshot saved 📷"); }
+    catch (err) { toast(err.message); }
+  });
+  el("view3dCopy")?.addEventListener("click", async () => {
+    if (!state) return;
+    if (!navigator.clipboard || !window.ClipboardItem) {
+      toast("This browser can't copy images — downloading it instead.");
+      try { downloadBlob(await captureBlob(), captureName() + ".png"); } catch (err) { toast(err.message); }
+      return;
+    }
+    try {
+      // Hand the clipboard a promise, so the click still counts as the user's gesture.
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": captureBlob() })]);
+      toast("Copied — paste it anywhere (Ctrl+V) 📋");
+    } catch (err) {
+      toast("Couldn't copy (" + (err.message || "blocked") + ") — try 📷 to download it.");
+    }
+  });
+  el("view3dRec")?.addEventListener("click", () => (recording ? stopRecording() : startRecording()));
   el("view3dResetCam").addEventListener("click", () => {
     if (!state) return;
     buildScene(state.id);

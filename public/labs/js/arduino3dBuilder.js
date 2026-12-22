@@ -172,19 +172,36 @@ export function mountBuilder(ctx) {
   const localMatrix = (s) => new THREE.Matrix4().compose(new THREE.Vector3(...s.pos), quatOf(s), scaleOf(s));
   const linearRGB = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 
-  // A group's geometry: union of its solid children minus its holes,
-  // recursively; each part keeps its colour (vertex colours) and is
-  // findable by clicking (the "part" attribute).
-  function groupGeometry(s) {
-    const parts = s.children.map((c) => ({
-      geometry: c.type === "group" ? groupGeometry(c) : geos[c.type] || geos.box,
-      matrix: localMatrix(c),
-      hole: !!c.hole,
-      color: linearRGB(c.color || "#cccccc"),
-    }));
+  // A part of a group that is linked to the circuit (servo, LED, …) can't be
+  // welded into the group's one mesh — it has to turn / glow on its own. It
+  // gets its own mesh inside the group (the group's holes still cut it).
+  // "The object a sensor detects" is dragged around in Test mode, which only
+  // works for a whole shape, so such a link is kept (for Ungroup) but idle.
+  const isLivePart = (c) => !!(c && c.link && !c.hole && c.link.mode !== "target");
+
+  const partSpec = (c, i) => ({
+    geometry: c.type === "group" ? groupGeometry(c) : geos[c.type] || geos.box,
+    matrix: localMatrix(c),
+    hole: !!c.hole,
+    color: linearRGB(c.color || "#cccccc"),
+    part: i,
+  });
+  const combineParts = (parts) => {
     const g = combine(THREE, parts);
     parts.forEach((p) => { if (!isPrimitiveGeo(p.geometry)) p.geometry.dispose(); });
     return g;
+  };
+
+  // A group's geometry: union of its solid children minus its holes,
+  // recursively; each part keeps its colour (vertex colours) and is
+  // findable by clicking (the "part" attribute = index into children).
+  // welded: leave out the live parts (they get their own meshes).
+  function groupGeometry(s, { welded = false } = {}) {
+    return combineParts(s.children.map(partSpec).filter((p, i) => !(welded && isLivePart(s.children[i]))));
+  }
+  // One live part, with every hole of its group cut out of it.
+  function livePartGeometry(s, idx) {
+    return combineParts(s.children.map(partSpec).filter((p, i) => i === idx || s.children[i].hole));
   }
 
   function styleMaterial(s, mat) {
@@ -202,21 +219,56 @@ export function mountBuilder(ctx) {
   function buildNode(s) {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide });
     styleMaterial(s, mat);
-    const ownGeo = s.type === "group" ? groupGeometry(s) : null;
+    const ownGeo = s.type === "group" ? groupGeometry(s, { welded: true }) : null;
     const mesh = new THREE.Mesh(ownGeo || geos[s.type] || geos.box, mat);
     mesh.castShadow = !s.hole; mesh.receiveShadow = true;
     mesh.userData.shapeId = s.id;
     const group = new THREE.Group();
     group.add(mesh);
     scene.add(group);
-    nodes.set(s.id, { group, mesh, mat, ownGeo });
+    const node = { group, mesh, mat, ownGeo, parts: [] };
+    if (s.type === "group") {
+      // The group's own (unscaled) space, mirroring the welded mesh; each
+      // live part hangs from a holder at its own hinge point.
+      node.space = new THREE.Group();
+      group.add(node.space);
+      s.children.forEach((c, i) => {
+        if (!isLivePart(c)) return;
+        const geo = livePartGeometry(s, i);
+        const pmat = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide });
+        styleMaterial(c, pmat);
+        const pmesh = new THREE.Mesh(geo, pmat);
+        pmesh.castShadow = true; pmesh.receiveShadow = true;
+        pmesh.userData.shapeId = s.id; pmesh.userData.partIdx = i;
+        const holder = new THREE.Group();
+        holder.add(pmesh);
+        node.space.add(holder);
+        node.parts.push({ idx: i, holder, mesh: pmesh, mat: pmat, geo });
+      });
+    }
+    nodes.set(s.id, node);
     applyShape(s);
   }
   function removeNode(id) {
     const n = nodes.get(id);
     if (!n) return;
     scene.remove(n.group); n.mat.dispose(); if (n.ownGeo) n.ownGeo.dispose();
+    n.parts.forEach((p) => { p.mat.dispose(); p.geo.dispose(); });
     nodes.delete(id);
+  }
+  const allMeshes = () => [...nodes.values()].flatMap((n) => [n.mesh, ...n.parts.map((p) => p.mesh)]);
+
+  // A live part at rest, or turned by animQuat about its own axis and hinge.
+  function posePart(g, p, animQuat, extraScale) {
+    const c = g.children[p.idx];
+    if (!c) return;
+    const qc = quatOf(c);
+    const hinge = new THREE.Vector3(...(PIVOTS[c.pivot] || PIVOTS.center).v).multiply(new THREE.Vector3(...c.size)).applyQuaternion(qc).add(new THREE.Vector3(...c.pos));
+    p.holder.position.copy(hinge);
+    if (animQuat) p.holder.quaternion.copy(qc).multiply(animQuat).multiply(qc.clone().invert());
+    else p.holder.quaternion.identity();
+    p.holder.scale.setScalar(extraScale || 1);
+    p.mesh.position.copy(hinge).multiplyScalar(-1);
   }
   const rebuildNode = (s) => { removeNode(s.id); buildNode(s); };
 
@@ -236,6 +288,11 @@ export function mountBuilder(ctx) {
     if (animQuat) node.group.quaternion.multiply(animQuat);
     node.mesh.position.copy(pv).multiplyScalar(-1);
     node.mesh.scale.copy(scaleOf(s)).multiplyScalar(extraScale || 1);
+    if (node.space) {
+      node.space.position.copy(node.mesh.position);
+      node.space.scale.copy(node.mesh.scale);
+      node.parts.forEach((p) => posePart(s, p)); // tick() then animates them
+    }
   }
 
   function rebuildAll() {
@@ -265,7 +322,7 @@ export function mountBuilder(ctx) {
       const saved = testOffsets.get(s.id); testOffsets.delete(s.id);
       applyShape(s);
       n.group.updateMatrixWorld(true);
-      box.union(new THREE.Box3().setFromObject(n.mesh));
+      box.union(new THREE.Box3().setFromObject(n.group));
       if (saved) testOffsets.set(s.id, saved);
     }
     return box;
@@ -342,10 +399,9 @@ export function mountBuilder(ctx) {
     const children = shapes.map((s) => {
       const k = clone(s);
       k.pos = [k.pos[0] - c.x, k.pos[1] - c.y, k.pos[2] - c.z];
-      k.link = null; // a part inside a group can't move on its own
-      return k;
+      return k; // links are kept: a linked part still moves/lights on its own inside the group
     });
-    const g = { id: newId(), type: "group", color: (shapes.find((s) => !s.hole) || shapes[0]).color, pos: [c.x, c.y, c.z], size: [1, 1, 1], baseSize: [1, 1, 1], rot: [0, 0, 0], pivot: "center", link: null, hole: false, seeThrough: false, children };
+    const g ={ id: newId(), type: "group", color: (shapes.find((s) => !s.hole) || shapes[0]).color, pos: [c.x, c.y, c.z], size: [1, 1, 1], baseSize: [1, 1, 1], rot: [0, 0, 0], pivot: "center", link: null, hole: false, seeThrough: false, children };
     if (!refitGroup(g)) { flash("Nothing would be left after cutting the holes."); return; }
     before();
     for (const s of shapes) removeNode(s.id);
@@ -353,6 +409,11 @@ export function mountBuilder(ctx) {
     model.shapes.push(g); buildNode(g);
     selectOnly(g.id);
     after(); rebuildGizmo(); renderPanel();
+    if (children.some((k) => k.link && k.link.mode === "target")) {
+      flash("Grouped. A shape that is “the object a sensor detects” only works on its own, so it won't be dragged in Test — its link is kept for when you ungroup.");
+    } else if (children.some(isLivePart)) {
+      flash("Grouped. Linked parts keep their links and still move or light up on their own — double-click one to edit it.");
+    }
   }
 
   function ungroupSelected() {
@@ -374,6 +435,9 @@ export function mountBuilder(ctx) {
       model.shapes.push(c); buildNode(c); selected.add(c.id);
     }
     after(); rebuildGizmo(); renderPanel();
+    // Each part keeps its own link. The whole group's link can't be split
+    // between the parts (each would swing around its own hinge), so say so.
+    if (g.link && getComp(g.link.comp)) flash(`Ungrouped. The group was linked to ${labelComponents().get(g.link.comp) || "a part"} — link the shape(s) that should move again, or press Undo.`);
   }
 
   // Shapes from the Toolbox or a model file: new ids, placed at the centre
@@ -445,7 +509,7 @@ export function mountBuilder(ctx) {
     for (const sh of selectedShapes()) {
       const n = nodes.get(sh.id);
       if (!n) continue;
-      const helper = new THREE.BoxHelper(n.mesh, 0xff9f1c);
+      const helper = new THREE.BoxHelper(n.group, 0xff9f1c);
       helper.material.depthTest = false; helper.renderOrder = 998;
       helper.userData.followId = sh.id;
       outlines.add(helper);
@@ -510,10 +574,16 @@ export function mountBuilder(ctx) {
   // Keeps gizmos on the selected shape and a constant size on screen.
   function positionGizmo() {
     for (const h of outlines.children) {
-      if (h.userData.followId) { const n = nodes.get(h.userData.followId); if (n) h.setFromObject(n.mesh); }
+      if (h.userData.followId) { const n = nodes.get(h.userData.followId); if (n) h.setFromObject(n.group); }
       if (h.userData.partOf) {
         const g = shapeById(h.userData.partOf), n = g && nodes.get(g.id);
-        if (n && g.children[partIdx]) { n.mesh.updateMatrixWorld(true); h.matrix.multiplyMatrices(n.mesh.matrixWorld, localMatrix(g.children[partIdx])); h.matrixWorldNeedsUpdate = true; }
+        if (n && g.children[partIdx]) {
+          // A live part's mesh lives in the group's space too, but follows its own swing.
+          const live = n.parts.find((p) => p.idx === partIdx);
+          const ref = live ? live.mesh : n.mesh;
+          ref.updateMatrixWorld(true);
+          h.matrix.multiplyMatrices(ref.matrixWorld, localMatrix(g.children[partIdx])); h.matrixWorldNeedsUpdate = true;
+        }
       }
     }
     const s = single();
@@ -525,7 +595,7 @@ export function mountBuilder(ctx) {
     gizmoLocal.position.copy(center); gizmoLocal.quaternion.copy(q);
     gizmoWorld.position.copy(center);
     const n = nodes.get(s.id);
-    const wb = n ? new THREE.Box3().setFromObject(n.mesh) : new THREE.Box3(center.clone().subScalar(w / 2), center.clone().addScalar(w / 2));
+    const wb = n ? new THREE.Box3().setFromObject(n.group) : new THREE.Box3(center.clone().subScalar(w / 2), center.clone().addScalar(w / 2));
     const half = [s.size[0] / 2, s.size[1] / 2, s.size[2] / 2];
     for (const c of gizmoLocal.children) {
       if (c.userData.scaleBox) {
@@ -575,33 +645,45 @@ export function mountBuilder(ctx) {
     let animating = false;
     let key = "";
     hud.length = 0;
+    // What a link does this frame. `st` keeps the smoothed servo angle.
+    const drive = (link, st, id) => {
+      const r = { animQuat: null, extraScale: 1, glow: 0 };
+      const comp = link && getComp(link.comp);
+      if (!comp) return r;
+      if (link.mode === "servo" || link.mode === "stepper") {
+        const target = (Number(comp.el.angle) || 0) * (link.reverse ? -1 : 1);
+        st.anim = st.anim === undefined ? target : st.anim + (target - st.anim) * 0.3;
+        if (Math.abs(target - st.anim) < 0.05) st.anim = target; else animating = true;
+        const axis = new THREE.Vector3(link.axis === "x" ? 1 : 0, link.axis === "y" ? 1 : 0, link.axis === "z" ? 1 : 0);
+        r.animQuat = new THREE.Quaternion().setFromAxisAngle(axis, deg(st.anim));
+        key += id + ":" + r1(st.anim) + ";";
+      } else if (link.mode === "light" || link.mode === "relay") {
+        r.glow = lightColor(comp);
+        key += id + ":" + r.glow + ";";
+      } else if (link.mode === "buzzer") {
+        if (comp.el.hasSignal) { r.extraScale = 1 + 0.06 * Math.sin(performance.now() / 40); animating = true; }
+      }
+      return r;
+    };
+    const paint = (mat, shape, glow) => {
+      if (glow) { mat.emissive.setHex(glow); mat.color.setHex(glow); }
+      else { mat.emissive.setHex(0); if (!shape.hole) mat.color.set(shape.type === "group" ? 0xffffff : shape.color); }
+    };
+    const still = { animQuat: null, extraScale: 1, glow: 0 };
     for (const s of model.shapes) {
       const node = nodes.get(s.id);
       if (!node) continue;
-      const link = s.link;
-      const comp = link && getComp(link.comp);
-      let animQuat = null, extraScale = 1, glow = 0;
       const editing = drag && drag.shape === s && mode === "edit";
-      if (comp && !editing) {
-        if (link.mode === "servo" || link.mode === "stepper") {
-          const target = (Number(comp.el.angle) || 0) * (link.reverse ? -1 : 1);
-          node.anim = node.anim === undefined ? target : node.anim + (target - node.anim) * 0.3;
-          if (Math.abs(target - node.anim) < 0.05) node.anim = target; else animating = true;
-          const axis = new THREE.Vector3(link.axis === "x" ? 1 : 0, link.axis === "y" ? 1 : 0, link.axis === "z" ? 1 : 0);
-          animQuat = new THREE.Quaternion().setFromAxisAngle(axis, deg(node.anim));
-          key += s.id + ":" + r1(node.anim) + ";";
-        } else if (link.mode === "light" || link.mode === "relay") {
-          glow = lightColor(comp);
-          key += s.id + ":" + glow + ";";
-        } else if (link.mode === "buzzer") {
-          if (comp.el.hasSignal) { extraScale = 1 + 0.06 * Math.sin(performance.now() / 40); animating = true; }
-        } else if (link.mode === "target") {
-          feedTarget(s, comp);
-        }
+      const r = editing ? still : drive(s.link, node, s.id);
+      if (!editing && s.link && s.link.mode === "target") { const comp = getComp(s.link.comp); if (comp) feedTarget(s, comp); }
+      applyShape(s, r.animQuat, r.extraScale);
+      paint(node.mat, s, r.glow);
+      for (const p of node.parts) {
+        const c = s.children[p.idx];
+        const pr = editing ? still : drive(c.link, p, s.id + "." + p.idx);
+        if (pr.animQuat || pr.extraScale !== 1) posePart(s, p, pr.animQuat, pr.extraScale);
+        paint(p.mat, c, pr.glow);
       }
-      applyShape(s, animQuat, extraScale);
-      if (glow) { node.mat.emissive.setHex(glow); node.mat.color.setHex(glow); }
-      else { node.mat.emissive.setHex(0); if (!s.hole) node.mat.color.set(s.type === "group" ? 0xffffff : s.color); }
     }
     if (key !== lastKey) { lastKey = key; requestRender(); }
     positionGizmo();
@@ -609,19 +691,32 @@ export function mountBuilder(ctx) {
     return animating;
   }
 
+  // The mesh standing in for a sensor: a shape, or a part inside a group.
+  function sensorMesh(compId) {
+    const isSensor = (x) => x && x.link && x.link.comp === compId && x.link.mode === "sensor";
+    for (const s of model.shapes) {
+      const n = nodes.get(s.id);
+      if (!n) continue;
+      if (isSensor(s)) return n.mesh;
+      const p = n.parts.find((pp) => isSensor(s.children[pp.idx]));
+      if (p) return p.mesh;
+    }
+    return null;
+  }
+
   function feedTarget(s, comp) {
-    const sensorShape = model.shapes.find((x) => x.link && x.link.comp === comp.id && x.link.mode === "sensor");
     const fs = feedState.get(s.id) || {};
     feedState.set(s.id, fs);
     const name = labelComponents().get(comp.id) || "Sensor";
-    if (!sensorShape) { hud.push(name + ": mark a shape as the sensor"); return; }
-    const a = nodes.get(s.id), b = nodes.get(sensorShape.id);
-    if (!a || !b) return;
+    const b = sensorMesh(comp.id);
+    if (!b) { hud.push(name + ": mark a shape as the sensor"); return; }
+    const a = nodes.get(s.id);
+    if (!a) return;
     if (fs.lastFed !== undefined) {
       const changed = comp.tag === "wokwi-hc-sr04" ? comp.sensorValue !== fs.lastFed : !!comp.sensorTriggered !== fs.lastFed;
       if (changed && !fs.dragging) fs.toolbarOwned = true;
     }
-    const cm = boxGapCm(a.mesh, b.mesh);
+    const cm = boxGapCm(a.mesh, b);
     if (fs.toolbarOwned) {
       hud.push(name + ": set from the circuit toolbar (drag the object to take over)");
       fs.lastFed = comp.tag === "wokwi-hc-sr04" ? comp.sensorValue : !!comp.sensorTriggered;
@@ -675,7 +770,7 @@ export function mountBuilder(ctx) {
   }
   function pickShapeHit(e) {
     setRay(e);
-    return ray.intersectObjects([...nodes.values()].map((n) => n.mesh), false)[0] || null;
+    return ray.intersectObjects(allMeshes(), false)[0] || null;
   }
   const pickShape = (e) => { const h = pickShapeHit(e); return h ? shapeById(h.object.userData.shapeId) : null; };
   function planePoint(e) { setRay(e); const p = new THREE.Vector3(); return ray.ray.intersectPlane(dragPlane, p) ? p : null; }
@@ -835,7 +930,7 @@ export function mountBuilder(ctx) {
     const s = hit && shapeById(hit.object.userData.shapeId);
     if (!s || s.type !== "group" || !hit.face) return;
     const pa = hit.object.geometry.attributes.part;
-    const idx = pa ? Math.round(pa.getX(hit.face.a)) : -1;
+    const idx = hit.object.userData.partIdx ?? (pa ? Math.round(pa.getX(hit.face.a)) : -1);
     selectOnly(s.id);
     partIdx = idx >= 0 && s.children[idx] ? idx : null;
     rebuildGizmo(); renderPanel();
@@ -922,7 +1017,15 @@ export function mountBuilder(ctx) {
       applyShape(s);
       n.group.updateMatrixWorld(true);
       const g = (n.mesh.geometry.index ? n.mesh.geometry.toNonIndexed() : n.mesh.geometry.clone()).applyMatrix4(n.mesh.matrixWorld);
-      items.push({ name: TYPE_NAMES[s.type] || s.type, geometry: g, color: s.type === "group" ? null : new THREE.Color(s.color), opacity: s.seeThrough ? 0.4 : 1 });
+      if (g.attributes.position && g.attributes.position.count) {
+        items.push({ name: TYPE_NAMES[s.type] || s.type, geometry: g, color: s.type === "group" ? null : new THREE.Color(s.color), opacity: s.seeThrough ? 0.4 : 1 });
+      } else g.dispose(); // a group whose parts are all linked has nothing welded
+      // A group's linked parts are their own meshes (at rest: applyShape above).
+      for (const p of n.parts) {
+        const c = s.children[p.idx];
+        const pg = (p.mesh.geometry.index ? p.mesh.geometry.toNonIndexed() : p.mesh.geometry.clone()).applyMatrix4(p.mesh.matrixWorld);
+        items.push({ name: TYPE_NAMES[c.type] || c.type, geometry: pg, color: c.type === "group" ? null : new THREE.Color(c.color), opacity: c.seeThrough ? 0.4 : 1 });
+      }
       if (saved) testOffsets.set(s.id, saved);
     }
     requestRender();
@@ -1128,6 +1231,38 @@ export function mountBuilder(ctx) {
     }
     return opts.join("");
   }
+  // Hinge + "Linked to" (+ what it does, + turn axis) for a shape, or with
+  // prefix "p" for the part being edited inside a group.
+  function linkRows(sh, prefix) {
+    const link = sh.link || {};
+    const comp = getComp(link.comp);
+    const isPart = prefix === "p";
+    let modes = comp ? MODES_BY_TAG[comp.tag] || [] : [];
+    if (isPart) modes = modes.filter((m) => m !== "target");
+    const a = (name) => `data-${prefix}${name}`;
+    const idleTarget = isPart && comp && link.mode === "target";
+    return `
+        <div class="v3b-row"><span>Hinge</span><select ${a("pivot")}>${Object.entries(PIVOTS).map(([k, p]) => `<option value="${k}"${k === (sh.pivot || "center") ? " selected" : ""}>${p.label}</option>`).join("")}</select></div>
+        <div class="v3b-row"><span>Linked to</span><select ${a("link-comp")}>${compOptions(link.comp)}</select>
+          ${idleTarget ? `<em>${MODE_LABELS.target}</em>`
+            : modes.length > 1 ? `<select ${a("link-mode")}>${modes.map((m) => `<option value="${m}"${m === link.mode ? " selected" : ""}>${MODE_LABELS[m]}</option>`).join("")}</select>`
+            : comp ? `<em>${MODE_LABELS[modes[0]] || ""}</em>` : ""}
+        </div>
+        ${idleTarget ? `<p class="v3b-tip">“The object it detects” is dragged in Test mode, which works on a whole shape only — this link is kept, and works again after Ungroup. Pick “is the sensor itself” to use this part as the sensor.</p>` : ""}
+        ${comp && (link.mode === "servo" || link.mode === "stepper") ? `
+        <div class="v3b-row"><span>Turns around</span>
+          <select ${a("link-axis")}>${AXIS.map((x) => `<option value="${x}"${x === link.axis ? " selected" : ""}>${x.toUpperCase()} axis</option>`).join("")}</select>
+          <label><input type="checkbox" ${a("link-rev")} ${link.reverse ? "checked" : ""}> reverse</label></div>` : ""}`;
+  }
+  // A new link for a shape/part from the "Linked to" picker.
+  function linkFor(sh, compId, isPart) {
+    const comp = getComp(compId);
+    if (!comp) return null;
+    let modes = MODES_BY_TAG[comp.tag] || [];
+    if (isPart) modes = modes.filter((m) => m !== "target");
+    const prev = sh.link || {};
+    return { comp: comp.id, mode: modes.includes(prev.mode) ? prev.mode : modes[0], axis: prev.axis || (/back|front/.test(sh.pivot) ? "x" : "y"), reverse: !!prev.reverse };
+  }
   const num = (f, i, v, step) => `<input type="number" class="v3b-${AXIS[i]}" step="${step || 1}" data-f="${f}" data-i="${i}" value="${esc(v)}" title="${"XYZ"[i]}">`;
   const xyzGrid = (src) => `
     <div class="v3b-grid">
@@ -1207,16 +1342,15 @@ export function mountBuilder(ctx) {
             <button type="button" class="v3d-btn ${c.hole ? "v3b-on" : ""}" data-phole>Hole</button>
           </span>
           ${c.hole ? "" : `<input type="color" data-pcolor value="${esc(c.color)}" title="Part colour">`}
+          ${isLivePart(c) ? `<label class="v3b-snap"><input type="checkbox" data-psee ${c.seeThrough ? "checked" : ""}> See-through</label>` : ""}
           <span class="v3b-spacer"></span>
           ${g.children.length > 1 ? `<button type="button" class="v3d-btn v3b-danger" data-pdel title="Remove this part from the group">Remove part</button>` : ""}
         </div>
         ${xyzGrid(partView(g))}
-        <p class="v3b-tip">Position is measured from the group's centre. Changes rebuild the group instantly — Undo works as usual.</p>
+        ${c.hole ? `<p class="v3b-tip">Holes cut the group; link a solid part to make it move or light up.</p>` : linkRows(c, "p")}
+        <p class="v3b-tip">Position is measured from the group's centre. A linked part keeps its own mesh so it can turn on its hinge or light up while the group stays put. Changes rebuild the group instantly — Undo works as usual.</p>
       </div>`;
     } else if (mode === "edit" && s) {
-      const link = s.link || {};
-      const comp = getComp(link.comp);
-      const modes = comp ? MODES_BY_TAG[comp.tag] || [] : [];
       html += `
       <div class="v3b-props">
         <div class="v3b-row"><strong>${esc(TYPE_NAMES[s.type] || s.type)}</strong>
@@ -1230,17 +1364,10 @@ export function mountBuilder(ctx) {
           ${s.type === "group" ? `<button type="button" class="v3d-btn" data-ungroup title="Back to separate shapes (Ctrl+Shift+G)">Ungroup</button>` : ""}
           <button type="button" class="v3d-btn v3b-danger" data-del title="Delete (Del)">Delete</button></div>
         ${xyzGrid(s)}
-        ${s.type === "group" ? `<div class="v3b-row v3b-parts"><span>Parts</span>${s.children.map((c, i) => `<button type="button" class="v3d-btn v3b-chip" data-part="${i}" title="Edit this part"><i style="background:${c.hole ? "#9aa3ad" : esc(c.color)}"></i>${i + 1}. ${esc(TYPE_NAMES[c.type] || c.type)}${c.hole ? " (hole)" : ""}</button>`).join("")}</div>
+        ${s.type === "group" ? `<div class="v3b-row v3b-parts"><span>Parts</span>${s.children.map((c, i) => `<button type="button" class="v3d-btn v3b-chip" data-part="${i}" title="Edit this part"><i style="background:${c.hole ? "#9aa3ad" : esc(c.color)}"></i>${i + 1}. ${esc(TYPE_NAMES[c.type] || c.type)}${c.hole ? " (hole)" : ""}${c.link && getComp(c.link.comp) ? ` 🔗 ${esc(labelComponents().get(c.link.comp) || "")}` : ""}</button>`).join("")}</div>
         <p class="v3b-tip">Double-click a part in the view, or pick it here, to edit just that part. The colour box above recolours every part.</p>` : ""}
         ${dupRow()}
-        <div class="v3b-row"><span>Hinge</span><select data-pivot>${Object.entries(PIVOTS).map(([k, p]) => `<option value="${k}"${k === s.pivot ? " selected" : ""}>${p.label}</option>`).join("")}</select></div>
-        <div class="v3b-row"><span>Linked to</span><select data-link-comp>${compOptions(link.comp)}</select>
-          ${modes.length > 1 ? `<select data-link-mode>${modes.map((m) => `<option value="${m}"${m === link.mode ? " selected" : ""}>${MODE_LABELS[m]}</option>`).join("")}</select>` : comp ? `<em>${MODE_LABELS[modes[0]] || ""}</em>` : ""}
-        </div>
-        ${comp && (link.mode === "servo" || link.mode === "stepper") ? `
-        <div class="v3b-row"><span>Turns around</span>
-          <select data-link-axis>${AXIS.map((a) => `<option value="${a}"${a === link.axis ? " selected" : ""}>${a.toUpperCase()} axis</option>`).join("")}</select>
-          <label><input type="checkbox" data-link-rev ${link.reverse ? "checked" : ""}> reverse</label></div>` : ""}
+        ${linkRows(s, "")}
         ${s.hole ? `<p class="v3b-tip">This shape is a <em>Hole</em>: select it together with a solid (Shift+click) and press Group to cut it out.</p>` : ""}
       </div>`;
     } else if (mode === "edit") {
@@ -1266,12 +1393,13 @@ export function mountBuilder(ctx) {
 
   function renderStatus() {
     const problems = [];
+    const linked = model.shapes.flatMap((s) => [s, ...(s.type === "group" ? s.children : [])]).filter((x) => x.link);
     for (const s of model.shapes) {
-      if (s.link && s.link.mode === "target" && !model.shapes.some((x) => x.link && x.link.comp === s.link.comp && x.link.mode === "sensor")) {
+      if (s.link && s.link.mode === "target" && !linked.some((x) => x.link.comp === s.link.comp && x.link.mode === "sensor")) {
         problems.push("a shape is linked as what the " + (labelComponents().get(s.link.comp) || "sensor") + " detects, but no shape is marked as that sensor itself");
       }
-      if (s.link && !getComp(s.link.comp)) problems.push("a shape is linked to a part that's no longer in your circuit");
     }
+    if (linked.some((x) => !getComp(x.link.comp))) problems.push("a shape is linked to a part that's no longer in your circuit");
     statusEl.className = "v3d-status" + (problems.length ? " v3d-status--warn" : "");
     statusEl.textContent = problems.length ? "Heads up: " + [...new Set(problems)].join("; ") + "." : "";
   }
@@ -1336,6 +1464,8 @@ export function mountBuilder(ctx) {
       after(); rebuildGizmo(); renderPanel();
       return;
     }
+    if ("psee" in d) return editPart((c) => { c.seeThrough = t.checked; });
+    if ("plinkRev" in d) return editPart((c) => { if (c.link) c.link.reverse = t.checked; });
     const s = single();
     if (!s) return;
     if ("solid" in d || "hole" in d) {
@@ -1366,6 +1496,15 @@ export function mountBuilder(ctx) {
         });
       } else if (t.hasAttribute("data-pcolor")) {
         editPart((c) => { c.color = t.value; });
+      } else if (t.hasAttribute("data-ppivot")) {
+        editPart((c) => { c.pivot = t.value; });
+      } else if (t.hasAttribute("data-plink-comp")) {
+        feedState.delete(g.id);
+        editPart((c) => { c.link = linkFor(c, t.value, true); });
+      } else if (t.hasAttribute("data-plink-mode")) {
+        editPart((c) => { if (c.link) c.link.mode = t.value; });
+      } else if (t.hasAttribute("data-plink-axis")) {
+        editPart((c) => { if (c.link) c.link.axis = t.value; });
       }
       return;
     }
@@ -1386,13 +1525,7 @@ export function mountBuilder(ctx) {
       before(); s.pivot = t.value; after();
     } else if (t.hasAttribute("data-link-comp")) {
       before();
-      const comp = getComp(t.value);
-      if (!comp) s.link = null;
-      else {
-        const modes = MODES_BY_TAG[comp.tag] || [];
-        const prev = s.link || {};
-        s.link = { comp: comp.id, mode: modes.includes(prev.mode) ? prev.mode : modes[0], axis: prev.axis || (/back|front/.test(s.pivot) ? "x" : "y"), reverse: !!prev.reverse };
-      }
+      s.link = linkFor(s, t.value, false);
       feedState.delete(s.id); after(); renderPanel();
     } else if (t.hasAttribute("data-link-mode")) {
       before(); s.link.mode = t.value; feedState.delete(s.id); after(); renderPanel();
@@ -1423,6 +1556,8 @@ export function mountBuilder(ctx) {
 
   return {
     tick,
+    // Hide gizmos/outlines for a clean screenshot.
+    setOverlays(visible) { gizmoLocal.visible = gizmoWorld.visible = outlines.visible = !!visible; },
     componentsChanged() { if (mode === "edit") renderPanel(); else renderStatus(); },
     dispose() {
       window.removeEventListener("arduino3d-model-restored", onRestored);

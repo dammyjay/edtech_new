@@ -1508,6 +1508,12 @@ button {
     cursor: pointer;
 }
 .v3d-btn:hover { background: #eef1f5; }
+/* Capture: screenshot / copy / record the 3D canvas */
+.v3d-capture { display: inline-flex; gap: 3px; padding: 0 4px; border-left: 1px solid #e1e4e8; border-right: 1px solid #e1e4e8; }
+.v3d-btn--rec { background: #e03131 !important; border-color: #e03131 !important; color: #fff; font-variant-numeric: tabular-nums; animation: v3dRecPulse 1.4s ease-in-out infinite; }
+@keyframes v3dRecPulse { 50% { box-shadow: 0 0 0 4px rgba(224, 49, 49, 0.25); } }
+.v3d-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 2000; background: #1f2933; color: #fff; font-size: 13px; padding: 9px 16px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.25); pointer-events: none; max-width: 90vw; }
+.v3d-toast[hidden] { display: none; }
 .v3d-canvas-wrap {
     flex: 1 1 auto;
     min-height: 220px;

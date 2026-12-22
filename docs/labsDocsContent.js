@@ -572,7 +572,11 @@ module.exports = {
               ["Wave 👋", "Moves an object toward the sensor and back, to test detection."],
               ["Live", "While the sketch runs, linked 3D parts react: servos turn, LEDs glow, buzzers pulse, relays light."],
               ["Memory", "Each project remembers its own scene and 3D model; they are saved with the project."],
+              ["📷 Screenshot", "Downloads a PNG of the 3D view only (no page around it). Gizmos and selection outlines are left out so the picture is clean."],
+              ["📋 Copy", "Copies that picture to the clipboard — paste it straight into Google Docs, Slides, Word or a chat with Ctrl+V."],
+              ["⏺ Record", "Records the 3D view as a video while you run your sketch; the button shows ⏹ and a timer. Press ⏹ to stop and the video downloads (MP4 in Chrome/Edge, WebM in Firefox). The video shows exactly what you see, so press Esc to deselect first for a clean recording."],
             ] },
+            { tip: "For a project demo: open the 3D view, press ⏺, press ▶ Run, let your sensors and servos do their thing, then press ⏹." },
           ],
         },
         {
@@ -600,8 +604,9 @@ module.exports = {
             { list: [
               ["Solid / Hole", "Make any shape a Hole: once grouped, it cuts away what it overlaps (for example a cylinder hole through a box)."],
               ["⧉ Group", "Select several shapes and Group: solids weld into one shape and holes are cut out. Every part keeps its own colour."],
-              ["Edit a part", "Double-click a part of a group (or pick it from the Parts chips) to change only that part's colour, size, position or solid/hole. ‹ Back to group returns; Remove part takes it out."],
-              ["Ungroup", "Turns a group back into separate shapes."],
+              ["Edit a part", "Double-click a part of a group (or pick it from the Parts chips) to change only that part's colour, size, position, solid/hole, Hinge and Linked to. ‹ Back to group returns; Remove part takes it out."],
+              ["Linked parts in a group", "A part linked to the circuit (servo, stepper, LED, buzzer, relay, or the sensor itself) keeps its link when you group it and still moves or lights up on its own — for example a gate arm grouped with its post still swings with the servo. Linked parts show 🔗 in the Parts chips. “The object a sensor detects” only works on a shape of its own: inside a group that link is kept but waits until you ungroup."],
+              ["Ungroup", "Turns a group back into separate shapes. Every part keeps its own link and hinge. (A link on the whole group can't be split between its parts, so you'll be asked to relink.)"],
               ["See-through", "Makes a shape transparent so you can see inside."],
             ] },
             { h: "Linking to your circuit" },
