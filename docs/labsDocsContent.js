@@ -586,7 +586,7 @@ module.exports = {
               "While recording, the lab switches its view for you (e.g. Circuit + 3D side by side), hides the palette and code, and shows the Serial Monitor with larger text. Afterwards your normal view comes back.",
               "Press 🎥 again (it shows a red timer), or “Stop sharing” in the browser bar. The video downloads and the layout comes back.",
             ] },
-            { note: "Works in Chrome and Edge on a computer. The video is cropped to the lab area, so the browser tabs and the top bar aren't in it. Your choices are remembered for next time." },
+            { note: "Every recording (lab and 3D view) carries the JK Technology logo in the top-right corner, on a see-through badge. Works in Chrome and Edge on a computer. The video is cropped to the lab area, so the browser tabs and the top bar aren't in it. Your choices are remembered for next time." },
           ],
         },
         {

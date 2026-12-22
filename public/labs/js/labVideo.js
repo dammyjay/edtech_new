@@ -38,6 +38,41 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   }
 
+  // ---- logo watermark ------------------------------------------------------
+  // Stamped onto every recorded frame (top-right): the JK Technology logo on
+  // a soft, see-through white badge so it reads on light and dark scenes.
+  const LOGO_URL = "/images/JKT%20logo.png"; // same origin: the canvas stays readable
+  let logoPromise = null;
+  function loadLogo() {
+    if (!logoPromise) {
+      logoPromise = new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null); // no logo is better than no video
+        img.src = LOGO_URL;
+      });
+    }
+    return logoPromise;
+  }
+  function stampLogo(canvas, img) {
+    if (!img) return;
+    const ctx = canvas.getContext("2d");
+    const w = Math.round(Math.min(220, Math.max(64, canvas.width * 0.075)));
+    const h = Math.round(w * img.naturalHeight / img.naturalWidth);
+    const pad = Math.round(w * 0.1), m = Math.round(Math.max(10, canvas.width * 0.012));
+    const bw = w + pad * 2, bh = h + pad * 2, r = Math.round(pad * 1.2);
+    const x = canvas.width - m - bw, y = m;
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, r); else ctx.rect(x, y, bw, bh);
+    ctx.fill();
+    ctx.globalAlpha = 0.8;
+    ctx.drawImage(img, x + pad, y + pad, w, h);
+    ctx.restore();
+  }
+
   let muxerPromise = null;
   function loadMuxer() {
     if (window.Mp4Muxer) return Promise.resolve(window.Mp4Muxer);
@@ -184,6 +219,7 @@
         const ts = nowUs();
         if (ts - lastTs < 1e6 / FPS - 2000) return; // at most ~30 fps
         if (enc.encodeQueueSize > 6) return;      // slow computer: drop, don't pile up
+        stampLogo(o.canvas, o.logo);
         const keyFrame = needKey || ts - lastKey >= 2e6;
         const f = new VideoFrame(o.canvas, { timestamp: ts, duration: Math.round(1e6 / FPS) });
         try { enc.encode(f, { keyFrame }); } finally { f.close(); }
@@ -247,7 +283,7 @@
     mr.start(1000);
     return {
       mode: "mediarecorder", width: o.canvas.width, height: o.canvas.height, audio: !!o.audioTrack,
-      frame() {},
+      frame() { stampLogo(o.canvas, o.logo); }, // the stream picks up the stamped canvas
       stop() { if (mr.state !== "inactive") mr.stop(); return finished; },
     };
   }
@@ -257,6 +293,7 @@
   // onEmpty(), onStall(). Set window.LAB_VIDEO_MODE = "mediarecorder" to
   // force the fallback (testing).
   async function createRecorder(o) {
+    o = Object.assign({}, o, { logo: await loadLogo() });
     const vcfg = window.LAB_VIDEO_MODE === "mediarecorder" ? null : await pickVideoConfig(o.canvas.width, o.canvas.height);
     if (vcfg) {
       try { return await webCodecsRecorder(o, vcfg); } catch (err) { console.warn("WebCodecs recorder unavailable, using MediaRecorder:", err); }
@@ -268,6 +305,10 @@
   const STALL_MSG = "Your browser isn't producing video frames. Update Chrome/Edge, then try again.";
   const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const mb = (bytes) => (bytes / 1048576).toFixed(bytes > 10485760 ? 0 : 1) + " MB";
+
+  // Fetch the logo and the MP4 packer while the page is idle, so pressing
+  // record starts at once.
+  (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => { loadLogo(); if (window.VideoEncoder) loadMuxer().catch(() => {}); });
 
   window.LabVideo = { STALL_MSG, FPS, bitrate, even, fileName, download, createRecorder, loadMuxer, mmss, mb };
 })();
