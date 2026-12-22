@@ -171,6 +171,23 @@
       <button id="stopBtn" class="lab-icon-btn" title="Stop" disabled>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
       </button>
+      <span class="rec-wrap">
+        <button id="recordLabBtn" class="lab-icon-btn" title="Record the simulation and Serial Monitor" aria-haspopup="true" aria-expanded="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/><circle cx="9" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>
+          <span class="rec-label"></span>
+        </button>
+        <div id="recordLabMenu" class="rec-menu" hidden>
+          <strong>🎥 Record in high quality</strong>
+          <label><input type="radio" name="recMode" value="serial"> Circuit + Serial Monitor</label>
+          <label><input type="radio" name="recMode" value="circuit"> Circuit only</label>
+          <label><input type="radio" name="recMode" value="whole"> Whole lab (code too)</label>
+          <hr>
+          <label><input type="checkbox" id="recRunSim"> Start the simulation too</label>
+          <label><input type="checkbox" id="recAudio"> Include sound</label>
+          <button type="button" id="recStartBtn" class="rec-start">⏺ Start recording</button>
+          <small>Your browser asks which tab to share: pick <b>this tab</b>. Press the record button again (or “Stop sharing”) to save.</small>
+        </div>
+      </span>
       <button id="view3dBtn" class="lab-icon-btn" title="3D View — see your project move (smart bin, gate…)">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
       </button>
@@ -476,6 +493,8 @@
 <!-- Same autosave-while-offline queue Web Lab and Blockly Lab already use. -->
 <script src="/labs/js/offlineSync.js"></script>
 <script src="/labs/js/arduinoLab.js"></script>
+<script src="/labs/js/labVideo.js"></script>
+<script src="/labs/js/arduinoRecorder.js"></script>
 <%# three.js add-ons (the 3D View's GLB exporter) import the bare name "three": map it to the
      exact build arduino3d.js loads, so both share one copy. Must come before any module script. %>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>

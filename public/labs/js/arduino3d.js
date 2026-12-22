@@ -677,7 +677,7 @@ function buildScene(sceneId) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   // Capped pixel ratio: a 3x phone screen would otherwise render 9x the
   // pixels for no visible benefit, stealing time from the simulator.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(screenPixelRatio());
   renderer.shadowMap.enabled = true;
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
@@ -822,15 +822,32 @@ function downloadBlob(blob, filename) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 
-// Render a clean frame and copy it out in the same task (the WebGL buffer
-// is only readable until the browser shows the frame).
+// The pixel ratio normally used on screen (kept low so the simulator stays fast).
+const screenPixelRatio = () => Math.min(window.devicePixelRatio || 1, 1.5);
+
+// A sharp, high-resolution ratio for screenshots and recordings: the long
+// side at least 2560 px (never below the screen's own sharpness), capped at
+// about 5 megapixels so the simulator keeps up.
+function hiResRatio() {
+  const c = state.renderer.domElement;
+  const w = c.clientWidth || 1, h = c.clientHeight || 1;
+  const r = Math.max(window.devicePixelRatio || 1, 2560 / Math.max(w, h));
+  return Math.min(r, Math.sqrt(5.2e6 / (w * h)), 4);
+}
+function setPixelRatio(r) { state.renderer.setPixelRatio(r); fit(); }
+
+// Render a clean, high-resolution frame and copy it out in the same task
+// (the WebGL buffer is only readable until the browser shows the frame).
 function captureBlob() {
   return new Promise((resolve, reject) => {
     if (!state) return reject(new Error("Open the 3D View first."));
+    const before = state.renderer.getPixelRatio();
+    if (!recording) setPixelRatio(hiResRatio());
     state.builder && state.builder.setOverlays(false);
     state.renderer.render(state.scene, state.camera);
     state.renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't capture the 3D view."))), "image/png");
     state.builder && state.builder.setOverlays(true);
+    if (!recording) setPixelRatio(before);
     state.dirty = true;
   });
 }
@@ -838,48 +855,66 @@ function captureBlob() {
 function startRecording() {
   if (!state) return;
   const canvas = state.renderer.domElement;
-  if (!canvas.captureStream || !window.MediaRecorder) { toast("Recording needs Chrome, Edge or Firefox."); return; }
-  const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  if (!canvas.captureStream || !window.MediaRecorder || !window.LabVideo) { toast("Recording needs Chrome, Edge or Firefox."); return; }
+  // Render at high resolution for the whole recording.
+  setPixelRatio(hiResRatio());
   // Record a 2D copy of the canvas, refreshed right after every render
   // (see loop()). Streaming the WebGL canvas directly can deliver no frames
   // at all on some browsers/GPUs, since its buffer is cleared once shown.
   const copy = document.createElement("canvas");
-  copy.width = canvas.width - (canvas.width % 2); // even sizes keep H.264 encoders happy
-  copy.height = canvas.height - (canvas.height % 2);
-  const copyCtx = copy.getContext("2d");
+  copy.width = LabVideo.even(canvas.width);
+  copy.height = LabVideo.even(canvas.height);
+  const copyCtx = copy.getContext("2d", { alpha: false });
+  copyCtx.imageSmoothingQuality = "high";
+  state.renderer.render(state.scene, state.camera);
   copyCtx.drawImage(canvas, 0, 0, copy.width, copy.height);
-  const stream = copy.captureStream(30);
+  const stream = copy.captureStream(LabVideo.FPS);
   let mr;
-  try { mr = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 6_000_000 } : undefined); }
-  catch (err) { stream.getTracks().forEach((t) => t.stop()); toast("Couldn't start recording: " + err.message); return; }
-  const chunks = [];
-  mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-  mr.onstop = () => {
+  try {
+    mr = LabVideo.record(stream, {
+      width: copy.width, height: copy.height, prefix: "arduino-3d",
+      onSaved: (blob, name) => toast(`Saved ${name} (${copy.width}×${copy.height}, ${LabVideo.mb(blob.size)}) 🎬`),
+      onEmpty: () => toast("Nothing was recorded. " + LabVideo.STALL_MSG),
+      onStall: () => toast(LabVideo.STALL_MSG),
+    });
+  } catch (err) {
     stream.getTracks().forEach((t) => t.stop());
-    const mime = mr.mimeType || type || "video/webm";
-    const blob = new Blob(chunks, { type: mime });
-    if (blob.size) { downloadBlob(blob, captureName() + (mime.includes("mp4") ? ".mp4" : ".webm")); toast("Recording saved 🎬"); }
-    else toast("Nothing was recorded.");
-  };
-  mr.start(1000);
+    setPixelRatio(screenPixelRatio());
+    toast("Couldn't start recording: " + err.message);
+    return;
+  }
   const startedAt = performance.now();
   const btn = el("view3dRec");
-  const show = () => {
-    const s = Math.floor((performance.now() - startedAt) / 1000);
-    if (btn) btn.textContent = `⏹ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  };
-  recording = { mr, timer: setInterval(show, 500), copy, copyCtx };
+  const show = () => { if (btn) btn.textContent = "⏹ " + LabVideo.mmss(performance.now() - startedAt); };
+  recording = { mr, stream, timer: setInterval(show, 500), copy, copyCtx };
   show();
   if (btn) { btn.classList.add("v3d-btn--rec"); btn.title = "Stop recording and save the video"; }
-  toast("Recording the 3D view — press ⏹ to stop and save.");
+  toast(`Recording the 3D view at ${copy.width}×${copy.height} — press ⏹ to stop and save.`);
+}
+
+// A slow computer (no graphics card) can't draw 5 megapixels 30 times a
+// second and run the simulator. If frames keep taking too long, step the
+// render resolution down; the video keeps its size (frames are scaled).
+function adaptRecordingQuality(ms) {
+  const r = recording;
+  r.slow = ms > 28 ? (r.slow || 0) + 1 : 0;
+  // A very slow frame steps down at once (and further); a mildly slow
+  // streak of 8 frames steps down gently.
+  if (ms < 90 && r.slow < 8) return;
+  r.slow = 0;
+  const now = state.renderer.getPixelRatio();
+  const next = Math.max(screenPixelRatio(), now * (ms >= 90 ? 0.65 : 0.8));
+  if (next < now - 0.01) setPixelRatio(next);
 }
 
 function stopRecording() {
   if (!recording) return;
-  const { mr, timer } = recording;
+  const { mr, stream, timer } = recording;
   recording = null;
   clearInterval(timer);
   if (mr.state !== "inactive") mr.stop();
+  setTimeout(() => stream.getTracks().forEach((t) => t.stop()), 1500); // after the last chunk
+  if (state) setPixelRatio(screenPixelRatio());
   const btn = el("view3dRec");
   if (btn) { btn.textContent = "⏺"; btn.classList.remove("v3d-btn--rec"); btn.title = "Record the 3D view as a video"; }
 }
@@ -955,8 +990,12 @@ function loop() {
   if ((state.dirty || animating || recording) && now - state.lastRender >= 33) {
     state.dirty = false;
     state.lastRender = now;
+    const t0 = performance.now();
     state.renderer.render(state.scene, state.camera);
-    if (recording) recording.copyCtx.drawImage(state.renderer.domElement, 0, 0, recording.copy.width, recording.copy.height);
+    if (recording) {
+      recording.copyCtx.drawImage(state.renderer.domElement, 0, 0, recording.copy.width, recording.copy.height);
+      adaptRecordingQuality(performance.now() - t0);
+    }
   }
 
   if (now - state.lastToolbarRefresh > 250) {
