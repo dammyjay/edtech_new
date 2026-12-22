@@ -19,9 +19,11 @@
 
   const PREF_KEY = "arduinoLab.recordPrefs";
   const prefs = (() => {
-    const def = { circuit: true, v3d: false, serial: true, whole: false, run: true, audio: true };
-    let p = def;
-    try { p = Object.assign(def, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (_) {}
+    const def = { circuit: true, v3d: false, serial: true, whole: false, run: true, audio: false, mic: false };
+    let p = def, saved = {};
+    try { saved = JSON.parse(localStorage.getItem(PREF_KEY) || "{}") || {}; p = Object.assign(def, saved); } catch (_) {}
+    // The old single "Include sound" tick was meant for the voice: carry it over.
+    if (saved.mic === undefined && saved.audio) p.mic = true;
     // Older saved choice (a single mode) → the matching ticks.
     if (p.mode) {
       Object.assign(p, { circuit: true, v3d: false, serial: p.mode === "serial", whole: p.mode === "whole" });
@@ -51,6 +53,7 @@
     ["recPartCircuit", "recPart3d", "recPartSerial"].forEach((id) => { $(id).disabled = !!prefs.whole; });
     $("recRunSim").checked = !!prefs.run;
     $("recAudio").checked = !!prefs.audio;
+    $("recMic").checked = !!prefs.mic;
   }
   function openMenu(open) {
     menu.hidden = !open;
@@ -71,6 +74,7 @@
     prefs.whole = $("recWhole").checked;
     prefs.run = $("recRunSim").checked;
     prefs.audio = $("recAudio").checked;
+    prefs.mic = $("recMic").checked;
     savePrefs();
     syncMenu();
   });
@@ -309,11 +313,20 @@
       }
     };
 
-    const aTrack = stream.getAudioTracks()[0];
+    // Sound: your voice (microphone) and/or the tab's own sounds, mixed.
+    const notes = [];
+    let mic = null;
+    if (prefs.mic) {
+      try { mic = await LabVideo.getMic(); }
+      catch (_) { notes.push("Microphone blocked — recording without your voice (allow it in the address bar, then try again)."); }
+    }
+    const tabAudio = stream.getAudioTracks()[0] || null;
+    if (prefs.audio && !tabAudio) notes.push("No lab sound: tick “Also share tab audio” in the share window next time.");
+    const mix = LabVideo.mixAudio([mic && mic.getAudioTracks()[0], tabAudio]);
     let vr;
     try {
       vr = await LabVideo.createRecorder({
-        canvas, audioTrack: aTrack, prefix: "arduino-lab",
+        canvas, audioTrack: mix && mix.track, prefix: "arduino-lab",
         onSaved: (blob, name) => toast(`Saved ${name} (${canvas.width}×${canvas.height}, ${LabVideo.mb(blob.size)}) 🎬`),
         onEmpty: () => toast("Nothing was recorded. " + LabVideo.STALL_MSG),
         onStall: () => toast(LabVideo.STALL_MSG),
@@ -322,6 +335,8 @@
       nudge.stop();
       src.close();
       stream.getTracks().forEach((t) => t.stop());
+      if (mic) mic.getTracks().forEach((t) => t.stop());
+      if (mix) mix.stop();
       restoreLayout();
       toast("Couldn't start recording: " + err.message);
       return;
@@ -330,14 +345,17 @@
     const startedAt = performance.now();
     const label = btn.querySelector(".rec-label");
     const tick = () => { if (label) label.textContent = LabVideo.mmss(performance.now() - startedAt); };
-    rec = { vr, stream, src, nudge, timer: setInterval(tick, 500), drawTimer: setInterval(draw, 1000 / LabVideo.FPS) };
+    rec = { vr, stream, src, nudge, mic, mix, timer: setInterval(tick, 500), drawTimer: setInterval(draw, 1000 / LabVideo.FPS) };
     tick();
     draw();
     btn.classList.add("lab-icon-btn--rec");
     btn.title = "Stop recording and save the video";
     vTrack.addEventListener("ended", stop); // "Stop sharing" in the browser bar
 
-    if (target && !cropped && !manualCrop) toast("Recording the whole shared screen (it wasn't this tab, so it couldn't be cropped).");
+    if (target && !cropped && !manualCrop) notes.push("Recording the whole shared screen (it wasn't this tab, so it couldn't be cropped).");
+    if (mix && !vr.audio) notes.push("This browser couldn't record the sound; the video is silent.");
+    if (notes.length) toast(notes.join(" "));
+    else if (mic) toast("🎙 Recording with your voice — speak any time.");
 
     // Start the simulation too, if asked and it isn't already running.
     if (prefs.run) {
@@ -354,6 +372,8 @@
     clearInterval(r.drawTimer);
     Promise.resolve(r.vr.stop()).finally(() => {
       r.stream.getTracks().forEach((t) => t.stop());
+      if (r.mic) r.mic.getTracks().forEach((t) => t.stop());
+      if (r.mix) r.mix.stop();
       r.src.close();
       r.nudge.stop();
     });

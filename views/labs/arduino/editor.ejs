@@ -185,7 +185,8 @@
           <label><input type="checkbox" id="recWhole"> Whole lab instead (code too)</label>
           <hr>
           <label><input type="checkbox" id="recRunSim"> Start the simulation too</label>
-          <label><input type="checkbox" id="recAudio"> Include sound</label>
+          <label><input type="checkbox" id="recMic"> 🎙 My voice (microphone)</label>
+          <label><input type="checkbox" id="recAudio"> 🔊 Lab sounds (buzzer, from this tab)</label>
           <button type="button" id="recStartBtn" class="rec-start">⏺ Start recording</button>
           <small>Your browser asks which tab to share: pick <b>this tab</b>. Press the record button again (or “Stop sharing”) to save.</small>
         </div>
@@ -417,6 +418,7 @@
           <span class="v3d-capture" role="group" aria-label="Capture the 3D view">
             <button type="button" id="view3dShot" class="v3d-btn" title="Screenshot — download the 3D view as a PNG">📷</button>
             <button type="button" id="view3dCopy" class="v3d-btn" title="Copy the 3D view to the clipboard (paste into Docs, Slides, chat…)">📋</button>
+            <button type="button" id="view3dMic" class="v3d-btn" title="Record my voice with the 3D video (microphone): off" aria-pressed="false">🎙</button>
             <button type="button" id="view3dRec" class="v3d-btn" title="Record the 3D view as a video">⏺</button>
           </span>
           <button type="button" id="view3dResetCam" class="v3d-btn" title="Reset camera">⟲</button>

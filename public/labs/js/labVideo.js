@@ -63,6 +63,7 @@
     const bw = w + pad * 2, bh = h + pad * 2, r = Math.round(pad * 1.2);
     const x = canvas.width - m - bw, y = m;
     ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // some canvases (html2canvas) keep a zoom applied
     ctx.globalAlpha = 0.55;
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
@@ -71,6 +72,40 @@
     ctx.globalAlpha = 0.8;
     ctx.drawImage(img, x + pad, y + pad, w, h);
     ctx.restore();
+  }
+
+  // A copy of `source` (canvas/image) with the logo stamped on: for
+  // screenshots and image exports.
+  async function stampedCopy(source, w, h) {
+    const img = await loadLogo();
+    const c = document.createElement("canvas");
+    c.width = w || source.width;
+    c.height = h || source.height;
+    c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+    stampLogo(c, img);
+    return c;
+  }
+
+  // ---- sound: your voice + the lab's own sounds ----------------------------
+  // The microphone, tuned for speech. Rejects if the student says no.
+  function getMic() {
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+  }
+
+  // One audio track from several (voice + tab sound), mixed with Web Audio.
+  // Returns { track, stop() } or null when there is nothing to mix.
+  function mixAudio(tracks) {
+    tracks = tracks.filter(Boolean);
+    if (!tracks.length) return null;
+    if (tracks.length === 1) return { track: tracks[0], stop() {} };
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const dest = ac.createMediaStreamDestination();
+    for (const t of tracks) ac.createMediaStreamSource(new MediaStream([t])).connect(dest);
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+    return { track: dest.stream.getAudioTracks()[0], stop() { ac.close().catch(() => {}); } };
   }
 
   let muxerPromise = null;
@@ -102,12 +137,12 @@
     return null;
   }
 
-  async function pickAudioConfig(track) {
-    if (!track || !window.AudioEncoder || !window.MediaStreamTrackProcessor) return null;
-    const s = track.getSettings ? track.getSettings() : {};
-    const sampleRate = s.sampleRate || 48000, numberOfChannels = Math.min(2, s.channelCount || 2);
+  // AAC (plays everywhere), else Opus, at the rate and channel count the
+  // audio really arrives in (a mismatch makes the encoder fail silently).
+  async function pickAudioConfig(sampleRate, numberOfChannels) {
+    if (!window.AudioEncoder || numberOfChannels < 1 || numberOfChannels > 2) return null;
     for (const [codec, mux] of [["mp4a.40.2", "aac"], ["opus", "opus"]]) {
-      const cfg = { codec, sampleRate, numberOfChannels, bitrate: 192000 };
+      const cfg = { codec, sampleRate, numberOfChannels, bitrate: numberOfChannels === 1 ? 128000 : 192000 };
       try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch (_) {}
     }
     return null;
@@ -146,7 +181,27 @@
   // ---- WebCodecs recorder ------------------------------------------------
   async function webCodecsRecorder(o, vcfg) {
     const Mux = await loadMuxer();
-    const acfg = await pickAudioConfig(o.audioTrack);
+    const t0 = performance.now();
+    const nowUs = () => Math.round((performance.now() - t0) * 1000);
+
+    // Audio: wait (briefly) for the first real samples and set the encoder
+    // up from them.
+    let acfg = null, reader = null, firstAudio = null, offset = 0;
+    if (o.audioTrack && window.MediaStreamTrackProcessor && window.AudioEncoder) {
+      reader = new MediaStreamTrackProcessor({ track: o.audioTrack }).readable.getReader();
+      const r = await Promise.race([reader.read().catch(() => null), new Promise((res) => setTimeout(() => res(null), 2500))]);
+      if (r && !r.done && r.value) {
+        firstAudio = r.value;
+        offset = nowUs() - firstAudio.timestamp;
+        acfg = await pickAudioConfig(firstAudio.sampleRate, firstAudio.numberOfChannels);
+      }
+      if (!acfg) {
+        if (firstAudio) firstAudio.close();
+        firstAudio = null;
+        reader.cancel().catch(() => {});
+        reader = null;
+      }
+    }
     const sink = blobSink();
     const muxer = new Mux.Muxer({
       target: new Mux.StreamTarget({ onData: (data, pos) => sink.write(data, pos), chunked: true }),
@@ -173,14 +228,11 @@
       return e;
     };
     enc = makeEncoder(vcfg);
-    const t0 = performance.now();
-    const nowUs = () => Math.round((performance.now() - t0) * 1000);
 
     // Audio: read the raw samples from the track, encode, and line the
     // timestamps up with the video clock.
-    let aenc = null, reader = null;
+    let aenc = null;
     if (acfg) {
-      let offset = null;
       aenc = new AudioEncoder({
         output: (chunk, meta) => {
           const data = new Uint8Array(chunk.byteLength);
@@ -192,16 +244,14 @@
         error: () => { aenc = null; },
       });
       aenc.configure(acfg.cfg);
-      reader = new MediaStreamTrackProcessor({ track: o.audioTrack }).readable.getReader();
+      const encodeAudio = (ad) => { try { if (aenc && aenc.state === "configured" && !stopped) aenc.encode(ad); } catch (_) {} ad.close(); };
+      encodeAudio(firstAudio);
       (async () => {
         for (;;) {
           let r;
           try { r = await reader.read(); } catch (_) { break; }
           if (r.done) break;
-          const ad = r.value;
-          if (offset === null) offset = nowUs() - ad.timestamp;
-          if (aenc && aenc.state === "configured" && !stopped) aenc.encode(ad);
-          ad.close();
+          encodeAudio(r.value);
         }
       })();
     }
@@ -310,5 +360,5 @@
   // record starts at once.
   (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => { loadLogo(); if (window.VideoEncoder) loadMuxer().catch(() => {}); });
 
-  window.LabVideo = { STALL_MSG, FPS, bitrate, even, fileName, download, createRecorder, loadMuxer, mmss, mb };
+  window.LabVideo = { STALL_MSG, FPS, bitrate, even, fileName, download, createRecorder, loadMuxer, loadLogo, stampLogo, stampedCopy, getMic, mixAudio, mmss, mb };
 })();

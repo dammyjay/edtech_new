@@ -838,18 +838,38 @@ function setPixelRatio(r) { state.renderer.setPixelRatio(r); fit(); }
 
 // Render a clean, high-resolution frame and copy it out in the same task
 // (the WebGL buffer is only readable until the browser shows the frame).
-function captureBlob() {
-  return new Promise((resolve, reject) => {
-    if (!state) return reject(new Error("Open the 3D View first."));
-    const before = state.renderer.getPixelRatio();
-    if (!recording) setPixelRatio(hiResRatio());
-    state.builder && state.builder.setOverlays(false);
-    state.renderer.render(state.scene, state.camera);
-    state.renderer.domElement.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't capture the 3D view."))), "image/png");
-    state.builder && state.builder.setOverlays(true);
-    if (!recording) setPixelRatio(before);
-    state.dirty = true;
-  });
+// The logo is stamped on (the 3D frame is copied to a 2D canvas right
+// after rendering, then stamped).
+async function captureBlob() {
+  if (!state) throw new Error("Open the 3D View first.");
+  const logo = window.LabVideo ? await LabVideo.loadLogo() : null;
+  if (!state) throw new Error("Open the 3D View first.");
+  const before = state.renderer.getPixelRatio();
+  if (!recording) setPixelRatio(hiResRatio());
+  state.builder && state.builder.setOverlays(false);
+  state.renderer.render(state.scene, state.camera);
+  const gl = state.renderer.domElement;
+  const shot = document.createElement("canvas");
+  shot.width = gl.width;
+  shot.height = gl.height;
+  shot.getContext("2d").drawImage(gl, 0, 0);
+  state.builder && state.builder.setOverlays(true);
+  if (!recording) setPixelRatio(before);
+  state.dirty = true;
+  if (logo) LabVideo.stampLogo(shot, logo);
+  return new Promise((resolve, reject) => shot.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't capture the 3D view."))), "image/png"));
+}
+
+// 🎙 next to ⏺: record your voice with the 3D video (remembered).
+const MIC_KEY = "arduino3d.recMic";
+function micWanted() { try { return localStorage.getItem(MIC_KEY) === "1"; } catch (_) { return false; } }
+function showMicState() {
+  const b = el("view3dMic");
+  if (!b) return;
+  const on = micWanted();
+  b.classList.toggle("v3d-btn--on", on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.title = "Record my voice with the 3D video (microphone): " + (on ? "ON" : "off");
 }
 
 let startingRecording = false;
@@ -870,30 +890,37 @@ async function startRecording() {
   copyCtx.imageSmoothingQuality = "high";
   state.renderer.render(state.scene, state.camera);
   copyCtx.drawImage(canvas, 0, 0, copy.width, copy.height);
+  let mic = null, micNote = "";
+  if (micWanted()) {
+    try { mic = await LabVideo.getMic(); }
+    catch (_) { micNote = " Microphone blocked — no voice (allow it in the address bar)."; }
+  }
   let rec;
   try {
     rec = await LabVideo.createRecorder({
-      canvas: copy, prefix: "arduino-3d",
+      canvas: copy, prefix: "arduino-3d", audioTrack: mic && mic.getAudioTracks()[0],
       onSaved: (blob, name) => toast(`Saved ${name} (${copy.width}×${copy.height}, ${LabVideo.mb(blob.size)}) 🎬`),
       onEmpty: () => toast("Nothing was recorded. " + LabVideo.STALL_MSG),
       onStall: () => toast(LabVideo.STALL_MSG),
     });
   } catch (err) {
+    if (mic) mic.getTracks().forEach((t) => t.stop());
     if (state) setPixelRatio(screenPixelRatio());
     toast("Couldn't start recording: " + err.message);
     return;
   } finally {
     startingRecording = false;
   }
-  if (!state) { rec.stop(); return; } // 3D view closed meanwhile
+  if (!state) { Promise.resolve(rec.stop()).finally(() => mic && mic.getTracks().forEach((t) => t.stop())); return; } // 3D view closed meanwhile
   rec.frame();
   const startedAt = performance.now();
   const btn = el("view3dRec");
   const show = () => { if (btn) btn.textContent = "⏹ " + LabVideo.mmss(performance.now() - startedAt); };
-  recording = { rec, timer: setInterval(show, 500), copy, copyCtx };
+  recording = { rec, mic, timer: setInterval(show, 500), copy, copyCtx };
   show();
   if (btn) { btn.classList.add("v3d-btn--rec"); btn.title = "Stop recording and save the video"; }
-  toast(`Recording the 3D view at ${copy.width}×${copy.height} — press ⏹ to stop and save.`);
+  if (mic && !rec.audio) micNote = " This browser couldn't record the sound; the video is silent.";
+  toast(`Recording the 3D view at ${copy.width}×${copy.height}${mic && rec.audio ? " with your voice 🎙" : ""} — press ⏹ to stop and save.${micNote}`);
 }
 
 // A slow computer (no graphics card) can't draw 5 megapixels 30 times a
@@ -913,10 +940,10 @@ function adaptRecordingQuality(ms) {
 
 function stopRecording() {
   if (!recording) return;
-  const { rec, timer } = recording;
+  const { rec, mic, timer } = recording;
   recording = null;
   clearInterval(timer);
-  rec.stop();
+  Promise.resolve(rec.stop()).finally(() => { if (mic) mic.getTracks().forEach((t) => t.stop()); });
   if (state) setPixelRatio(screenPixelRatio());
   const btn = el("view3dRec");
   if (btn) { btn.textContent = "⏺"; btn.classList.remove("v3d-btn--rec"); btn.title = "Record the 3D view as a video"; }
@@ -1268,6 +1295,12 @@ function init() {
     }
   });
   el("view3dRec")?.addEventListener("click", () => (recording ? stopRecording() : startRecording()));
+  el("view3dMic")?.addEventListener("click", () => {
+    try { localStorage.setItem(MIC_KEY, micWanted() ? "0" : "1"); } catch (_) {}
+    showMicState();
+    toast(micWanted() ? "🎙 Your voice will be recorded with the next 3D video." : "🎙 Voice off for 3D videos.");
+  });
+  showMicState();
   el("view3dResetCam").addEventListener("click", () => {
     if (!state) return;
     buildScene(state.id);

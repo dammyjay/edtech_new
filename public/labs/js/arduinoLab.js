@@ -4585,7 +4585,7 @@ async function captureCircuitCanvas() {
 
   document.body.appendChild(container);
   try {
-    return await window.html2canvas(container, {
+    const shot = await window.html2canvas(container, {
       backgroundColor: "#e9ebee",
       scale: 2,
       width,
@@ -4598,6 +4598,9 @@ async function captureCircuitCanvas() {
       // clone" step from ~20s to a couple seconds in testing.
       ignoreElements: (el) => el.id === "arduinoCodeEditor",
     });
+    // Brand every exported/copied circuit picture with the logo (labVideo.js).
+    if (shot && window.LabVideo) LabVideo.stampLogo(shot, await LabVideo.loadLogo());
+    return shot;
   } finally {
     container.remove();
   }
