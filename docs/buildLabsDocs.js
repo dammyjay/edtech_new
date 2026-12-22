@@ -8,7 +8,7 @@ const path = require("path");
 const {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell,
   WidthType, ShadingType, BorderStyle, VerticalAlign, LevelFormat, PageBreak, Header, Footer,
-  PageNumber, InternalHyperlink, Bookmark,
+  PageNumber, InternalHyperlink, Bookmark, ImageRun,
 } = require("docx");
 const content = require("./labsDocsContent");
 
@@ -76,12 +76,34 @@ function callout(kind, text) {
   });
 }
 
+// Screenshots live in public/labs/docs-img (shared with the /labs/docs page).
+const IMG_DIR = path.join(__dirname, "..", "public", "labs", "docs-img");
+function jpegSize(buf) {
+  for (let i = 2; i < buf.length - 9;) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const m = buf[i + 1], len = buf.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    i += 2 + len;
+  }
+  return { w: 1440, h: 860 };
+}
+function figure(b) {
+  const data = fs.readFileSync(path.join(IMG_DIR, b.img));
+  const { w, h } = jpegSize(data);
+  const width = Math.min(640, w); // ~6.7" — the text width
+  const out = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 80, after: 60 }, keepNext: true,
+    children: [new ImageRun({ type: "jpg", data, transformation: { width, height: Math.round((h / w) * width) }, altText: { title: b.caption || b.img, description: b.alt || b.caption || "", name: b.img } })] })];
+  if (b.caption) out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [run(b.caption, { italics: true, color: MUTED, size: 18 })] }));
+  return out;
+}
+
 let stepsCount = 0;
 const stepRefs = [];
 function blocksToDocx(blocks) {
   const out = [];
   for (const b of blocks) {
-    if (b.p) out.push(para([run(b.p)]));
+    if (b.img) out.push(...figure(b));
+    else if (b.p) out.push(para([run(b.p)]));
     else if (b.h) out.push(new Paragraph({ text: b.h, heading: HeadingLevel.HEADING_3 }));
     else if (b.list) {
       for (const item of b.list) {

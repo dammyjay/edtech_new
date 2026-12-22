@@ -71,6 +71,7 @@ module.exports = {
         id: "what-are-labs",
         title: "What the Learning Labs are",
         blocks: [
+          { img: "labs-dashboard.jpg", caption: "The Labs page: pick a lab card to start. Your level, streak and coins are at the top, with links to the Project Gallery and these Lab Docs." },
           { p: "The Learning Labs are hands-on coding studios that run in your web browser. Nothing to install: open a lab, build something, and see it run instantly. Open them from the Labs page (the 🧪 Learning Labs link)." },
           {
             table: {
@@ -206,6 +207,7 @@ module.exports = {
           id: "web-layout",
           title: "The screen",
           blocks: [
+          { img: "web-lab.jpg", caption: "Web Lab: the HTML, CSS and JS editors on the left, the Live Preview of your page on the right, and the Console underneath it." },
             { list: [
               ["Toolbar", "Back to Labs, your coins, project name, New Project / My Projects, then Run, Save, Reset, the 📋 Load a template… menu and Fullscreen."],
               ["Stats row", "Your Level, Streak and Coins, plus Submit Project (and Publish to Gallery after submitting)."],
@@ -295,6 +297,7 @@ module.exports = {
           id: "blockly-layout",
           title: "The screen",
           blocks: [
+          { img: "blockly-lab.jpg", caption: "Blockly Lab: block categories on the left, your scripts in the middle workspace, the stage with your sprite on the right, and the sprite settings (costumes, sounds) below it." },
             { list: [
               ["Toolbar", "Run / Stop, Submit (and Publish to Gallery), Save / Reset, Screenshot, Record / Stop Recording, Full Screen. A status shows Ready or Running."],
               ["Block palette and workspace", "Pick a category on the left, then drag blocks into the workspace and snap them together."],
@@ -399,6 +402,7 @@ module.exports = {
           id: "python-layout",
           title: "The screen",
           blocks: [
+          { img: "python-lab.jpg", caption: "Python Lab: write code on the left, type answers for input() in the Input box, press Run, and see the results in Output." },
             { list: [
               ["Code editor", "Write your Python program here (with colours and line numbers)."],
               ["Input box", "If your program uses input(), type the answers here before you press Run, one value per line, in the order your program asks."],
@@ -462,6 +466,7 @@ module.exports = {
           id: "arduino-layout",
           title: "The screen",
           blocks: [
+          { img: "arduino-lab.jpg", caption: "Arduino Lab: the components list on the left, your circuit in the middle, the code editor (Blocks or Text) on the right and the Serial Monitor under it. Run, Stop, Record, 3D and the Circuit / 3D / Both switch are in the top bar." },
             { list: [
               ["Top bar (left)", "Back, Arduino Lab title, coins, project name, the 📁 File menu, and Undo / Redo for your design."],
               ["Top bar (right)", "Save status, simulator status (Idle / Running), ▶ Run and ■ Stop, the 3D View button, the Circuit / 3D / Both switch, 🔌 Connect board, ⚡ Upload, ✓ Submit and Publish to Gallery."],
@@ -489,6 +494,7 @@ module.exports = {
           id: "arduino-circuit",
           title: "Building circuits",
           blocks: [
+          { img: "arduino-circuit.jpg", caption: "A wired circuit: an LED on pin 13 and GND, and a servo on pin 9, 5V and GND. Wires go from pin to pin; the zoom and wire-style controls are at the bottom right." },
             { list: [
               ["Place", "Drag a part from the Components panel onto the canvas. Search the panel by name."],
               ["Wire", "Drag from one pin to another. Click a wire to select it, then recolour it (red, green, blue, yellow, black, white) or delete it."],
@@ -533,6 +539,7 @@ module.exports = {
           id: "arduino-file",
           title: "The File menu: examples, import and export",
           blocks: [
+          { img: "arduino-file-menu.jpg", caption: "The File menu (folder button): Project, Code and Circuit options, including Copy Image and Export Image for your circuit." },
             {
               table: {
                 head: ["Section", "Item", "What it does"],
@@ -566,6 +573,8 @@ module.exports = {
           id: "arduino-3d",
           title: "3D View: see your project move",
           blocks: [
+          { img: "arduino-3d-view.jpg", caption: "3D View showing the Smart Bin. Choose the model at the top; the side panel links each moving part to a part in your circuit (Lid hinge → Servo 1, Status light → LED 1)." },
+          { img: "arduino-both-view.jpg", caption: "Both view: your circuit and the 3D model side by side, so you can see the model react while the simulation runs." },
             { p: "Press the 3D View button, or use the Circuit / 3D / Both switch: Circuit shows only the circuit, 3D gives a full-width 3D page with the tools on the right, and Both shows them side by side." },
             { list: [
               ["Scenes", "Pick from the scene menu: Smart Bin (lid opens when the ultrasonic sensor sees a hand), Automatic Gate, Workbench (any project: your parts shown in 3D), or My Model (build your own)."],
@@ -579,6 +588,7 @@ module.exports = {
             ] },
             { tip: "For a project demo: open the 3D view, press ⏺, press ▶ Run, let your sensors and servos do their thing, then press ⏹." },
             { h: "Recording the simulation and Serial Monitor" },
+            { img: "arduino-recorder-menu.jpg", caption: "The 🎥 Record menu: tick what to film (Circuit, 3D view, Serial Monitor, or the whole lab), choose whether to start the simulation, record your voice and/or the lab sounds, then press Start recording." },
             { p: "The 🎥 button in the top bar (next to Stop) records the lab itself: the running circuit (or the 3D view, if that's what's showing) together with the Serial Monitor, as an MP4 video at your screen's normal resolution." },
             { steps: [
               "Press 🎥 and tick what to film: Circuit, 3D view and/or Serial Monitor, in any combination (default: Circuit + Serial Monitor). Or tick Whole lab instead to film everything, code too.",

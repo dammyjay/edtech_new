@@ -60,6 +60,11 @@
             <% s.blocks.forEach(b => { %>
               <% if (b.p) { %>
                 <p><%= b.p %></p>
+              <% } else if (b.img) { %>
+                <figure class="ldocs-fig">
+                  <a href="/labs/docs-img/<%= b.img %>" target="_blank" rel="noopener" title="Open full size"><img src="/labs/docs-img/<%= b.img %>" alt="<%= b.alt || b.caption %>" loading="lazy"></a>
+                  <% if (b.caption) { %><figcaption><%= b.caption %></figcaption><% } %>
+                </figure>
               <% } else if (b.h) { %>
                 <h4><%= b.h %></h4>
               <% } else if (b.list) { %>
@@ -174,6 +179,9 @@
   .ldocs-callout--tip { border-color: #1f9d55; background: #eaf7ef; }
   .ldocs-callout--note { border-color: #1c7ed6; background: #e8f2fc; }
   .ldocs-callout--warn { border-color: #d9480f; background: #fdefe7; }
+  .ldocs-fig { margin: 10px 0 18px; }
+  .ldocs-fig img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #e3dccb; box-shadow: 0 4px 14px rgba(0,0,0,.08); cursor: zoom-in; }
+  .ldocs-fig figcaption { font-size: 13px; color: #6b6355; margin-top: 6px; text-align: center; font-style: italic; }
   .ldocs-noresults { background: #fff; border: 1px dashed #d9d3c4; border-radius: 12px; padding: 18px; text-align: center; color: #666; }
   .ldocs-foot { text-align: center; color: #777; font-size: 13px; padding: 10px; }
   mark.ldocs-hit { background: #ffe58a; padding: 0 1px; border-radius: 2px; }

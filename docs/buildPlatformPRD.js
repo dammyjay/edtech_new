@@ -388,6 +388,7 @@ const FEATURE_MODULES = [
       { category: "Lab Docs (user guide)", items: [
         "A Lab Docs page (/labs/docs, linked from the Labs page as '📘 Lab Docs') documents every lab like an online product manual: Getting Started (projects, saving/offline, submitting, gallery, peer review, AI tutor, coins/XP), then one chapter per lab with its screen layout, step-by-step quick starts, every tool and menu, keyboard shortcuts and troubleshooting.",
         "The Arduino chapter's component reference is generated from the same admin allowlist the component catalog uses, so each part is honestly labelled Simulated or Visual only with its usage note; App Inventor and AI Labs are listed as coming soon.",
+        "Real screenshots of every lab (Labs page, Web, Blockly, Python, Arduino layout, wired circuit, File menu, 3D view, Both view, Record menu) appear inside the matching sections, with captions and click-to-enlarge, and are embedded in the Word guide too. They are taken from the actual lab pages with sample projects and stored in public/labs/docs-img.",
         "Sidebar contents with the current section highlighted, live search that filters sections and highlights matches, deep links to every section, and a slide-out contents drawer on phones.",
         "The same content also builds a downloadable Word guide (docs/jkthub-labs-user-guide.docx via node docs/buildLabsDocs.js), with a cover page, clickable contents, numbered chapters and page numbers, so the web page and the Word document never drift apart.",
       ]},
