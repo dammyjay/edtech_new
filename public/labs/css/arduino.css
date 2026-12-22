@@ -1725,3 +1725,16 @@ body.lab-rec--serial .right-panel > .serial-monitor { flex: 1 1 auto; height: au
 body.lab-rec--serial .serial-monitor-header { font-size: 14px; padding: 10px 16px; }
 body.lab-rec--serial .serial-output { font-size: 15px; line-height: 22px; padding: 10px 16px; }
 body.lab-rec--circuit .lab-body > .right-panel { display: none !important; }
+/* 3D view + Serial Monitor: 3D-only mode normally hides the right column. */
+body.lab-rec--serial .lab-body.lab-body--3d > .right-panel { display: flex !important; }
+body.lab-rec--serial .lab-body.lab-body--3d > .canvas-wrap { flex: 1 1 auto !important; }
+/* Serial Monitor alone: the column becomes a wide, readable panel. */
+body.lab-rec--serialonly .lab-body > .canvas-wrap { display: none !important; }
+body.lab-rec--serialonly .lab-body > .right-panel { width: 720px; margin: 0 auto; border-right: 1px solid #e6e2d8; }
+.rec-menu-sub { font-size: 12px; color: #66707a; margin-top: 2px; }
+.rec-menu input:disabled + * , .rec-menu label:has(input:disabled) { opacity: .5; }
+/* While recording, the 3D-only builder's side tools step aside so the scene fills the frame. */
+body.lab-rec .canvas-wrap.v3d-only > .view3d-panel { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr) !important; grid-template-areas: "head" "canvas" !important; }
+body.lab-rec .canvas-wrap.v3d-only .v3d-distance,
+body.lab-rec .canvas-wrap.v3d-only .v3d-links,
+body.lab-rec .canvas-wrap.v3d-only .v3d-status { display: none !important; }

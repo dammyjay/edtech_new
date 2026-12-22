@@ -178,9 +178,11 @@
         </button>
         <div id="recordLabMenu" class="rec-menu" hidden>
           <strong>🎥 Record in high quality</strong>
-          <label><input type="radio" name="recMode" value="serial"> Circuit + Serial Monitor</label>
-          <label><input type="radio" name="recMode" value="circuit"> Circuit only</label>
-          <label><input type="radio" name="recMode" value="whole"> Whole lab (code too)</label>
+          <span class="rec-menu-sub">What to film (tick any):</span>
+          <label><input type="checkbox" id="recPartCircuit"> Circuit</label>
+          <label><input type="checkbox" id="recPart3d"> 3D view</label>
+          <label><input type="checkbox" id="recPartSerial"> Serial Monitor</label>
+          <label><input type="checkbox" id="recWhole"> Whole lab instead (code too)</label>
           <hr>
           <label><input type="checkbox" id="recRunSim"> Start the simulation too</label>
           <label><input type="checkbox" id="recAudio"> Include sound</label>

@@ -19,8 +19,15 @@
 
   const PREF_KEY = "arduinoLab.recordPrefs";
   const prefs = (() => {
-    const def = { mode: "serial", run: true, audio: true };
-    try { return Object.assign(def, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (_) { return def; }
+    const def = { circuit: true, v3d: false, serial: true, whole: false, run: true, audio: true };
+    let p = def;
+    try { p = Object.assign(def, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (_) {}
+    // Older saved choice (a single mode) → the matching ticks.
+    if (p.mode) {
+      Object.assign(p, { circuit: true, v3d: false, serial: p.mode === "serial", whole: p.mode === "whole" });
+      delete p.mode;
+    }
+    return p;
   })();
   const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (_) {} };
 
@@ -37,7 +44,11 @@
 
   // ---- menu -------------------------------------------------------------
   function syncMenu() {
-    menu.querySelectorAll("input[name=recMode]").forEach((r) => { r.checked = r.value === prefs.mode; });
+    $("recPartCircuit").checked = !!prefs.circuit;
+    $("recPart3d").checked = !!prefs.v3d;
+    $("recPartSerial").checked = !!prefs.serial;
+    $("recWhole").checked = !!prefs.whole;
+    ["recPartCircuit", "recPart3d", "recPartSerial"].forEach((id) => { $(id).disabled = !!prefs.whole; });
     $("recRunSim").checked = !!prefs.run;
     $("recAudio").checked = !!prefs.audio;
   }
@@ -54,23 +65,62 @@
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) openMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) openMenu(false); });
   menu.addEventListener("change", () => {
-    const m = menu.querySelector("input[name=recMode]:checked");
-    if (m) prefs.mode = m.value;
+    prefs.circuit = $("recPartCircuit").checked;
+    prefs.v3d = $("recPart3d").checked;
+    prefs.serial = $("recPartSerial").checked;
+    prefs.whole = $("recWhole").checked;
     prefs.run = $("recRunSim").checked;
     prefs.audio = $("recAudio").checked;
     savePrefs();
+    syncMenu();
   });
-  $("recStartBtn").addEventListener("click", () => { openMenu(false); start(); });
+  $("recStartBtn").addEventListener("click", () => {
+    if (!prefs.whole && !prefs.circuit && !prefs.v3d && !prefs.serial) { toast("Tick at least one: Circuit, 3D view or Serial Monitor."); return; }
+    openMenu(false);
+    start();
+  });
 
   // ---- layout -----------------------------------------------------------
-  const LAYOUT = { serial: "lab-rec lab-rec--serial", circuit: "lab-rec lab-rec--circuit", whole: "" };
-  function setLayout(mode) {
-    document.body.classList.remove("lab-rec", "lab-rec--serial", "lab-rec--circuit");
-    if (mode && LAYOUT[mode]) document.body.classList.add(...LAYOUT[mode].split(" "));
+  // The workspace view (Circuit / 3D / Both in the top bar) is switched to
+  // match the ticks while recording, and put back afterwards.
+  const currentView = () => (document.querySelector("#viewModeSwitch [data-view].is-active") || {}).dataset?.view || "circuit";
+  const switchView = (v) => {
+    const b = document.querySelector(`#viewModeSwitch [data-view="${v}"]`);
+    if (b && currentView() !== v) b.click();
+  };
+  function plan() {
+    if (prefs.whole) return { whole: true };
+    const p = { circuit: !!prefs.circuit, v3d: !!prefs.v3d, serial: !!prefs.serial };
+    p.view = p.circuit && p.v3d ? "both" : p.v3d ? "3d" : p.circuit ? "circuit" : null; // null: Serial Monitor alone
+    return p;
+  }
+  const REC_CLASSES = ["lab-rec", "lab-rec--serial", "lab-rec--circuit", "lab-rec--serialonly"];
+  function setLayout(p) {
+    document.body.classList.remove(...REC_CLASSES);
+    if (p && !p.whole) {
+      document.body.classList.add("lab-rec");
+      if (!p.serial) document.body.classList.add("lab-rec--circuit");     // no right column
+      else if (p.view) document.body.classList.add("lab-rec--serial");    // big Serial Monitor beside
+      else document.body.classList.add("lab-rec--serial", "lab-rec--serialonly");
+    }
     window.dispatchEvent(new Event("resize")); // let Monaco, Blockly and the 3D view re-fit
   }
+  let restoreView = null;
+  function restoreLayout() {
+    setLayout(null);
+    if (restoreView) switchView(restoreView);
+    restoreView = null;
+  }
   // The element whose on-screen box is filmed.
-  const regionEl = (mode) => (mode === "whole" ? null : body);
+  const regionEl = (p) => (p.whole ? null : p.view ? body : body.querySelector(".right-panel"));
+  // Wait (up to 6 s) for the 3D view to draw, so the video doesn't open on an empty panel.
+  async function waitFor3d() {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 6000) {
+      if (document.querySelector("#view3dCanvasWrap canvas")) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
 
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -155,8 +205,12 @@
       toast("Recording the lab needs Chrome or Edge on a computer.");
       return;
     }
-    const mode = prefs.mode;
-    setLayout(mode);
+    const p = plan();
+    // Switch the view now (the 3D view loads while the share prompt is
+    // open); getDisplayMedia must be called right after the click.
+    restoreView = currentView();
+    if (p.view) switchView(p.view);
+    setLayout(p);
     await nextFrame();
 
     // Normal-quality tab capture (the tab's own resolution): the plain
@@ -173,7 +227,7 @@
         preferCurrentTab: true,
       });
     } catch (err) {
-      setLayout(null);
+      restoreLayout();
       if (err && err.name !== "NotAllowedError") toast("Couldn't start recording: " + err.message);
       return;
     }
@@ -183,7 +237,8 @@
     const isTab = !settings.displaySurface || settings.displaySurface === "browser";
 
     // The lab area is cropped out of each frame here in the page.
-    const target = regionEl(mode);
+    if (p.v3d) await waitFor3d();
+    const target = regionEl(p);
     const cropped = false;
 
     const src = frameSource(vTrack);
@@ -208,7 +263,7 @@
       nudge.stop();
       src.close();
       stream.getTracks().forEach((t) => t.stop());
-      setLayout(null);
+      restoreLayout();
       toast("Sharing stopped before recording began.");
       return;
     }
@@ -267,7 +322,7 @@
       nudge.stop();
       src.close();
       stream.getTracks().forEach((t) => t.stop());
-      setLayout(null);
+      restoreLayout();
       toast("Couldn't start recording: " + err.message);
       return;
     }
@@ -306,7 +361,7 @@
     btn.title = "Record the simulation and Serial Monitor";
     const label = btn.querySelector(".rec-label");
     if (label) label.textContent = "";
-    setLayout(null);
+    restoreLayout();
   }
 
   window.addEventListener("beforeunload", () => { if (rec) stop(); });

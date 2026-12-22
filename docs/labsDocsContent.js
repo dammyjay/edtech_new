@@ -580,10 +580,10 @@ module.exports = {
             { h: "Recording the simulation and Serial Monitor" },
             { p: "The 🎥 button in the top bar (next to Stop) records the lab itself: the running circuit (or the 3D view, if that's what's showing) together with the Serial Monitor, as an MP4 video at your screen's normal resolution." },
             { steps: [
-              "Press 🎥 and pick what to film: Circuit + Serial Monitor (default), Circuit only, or Whole lab (code too).",
+              "Press 🎥 and tick what to film: Circuit, 3D view and/or Serial Monitor, in any combination (default: Circuit + Serial Monitor). Or tick Whole lab instead to film everything, code too.",
               "Leave “Start the simulation too” ticked to press ▶ Run for you; tick “Include sound” to record the buzzer.",
               "Press ⏺ Start recording. Your browser asks what to share: choose this tab and press Share.",
-              "While recording, the palette and code are hidden and the Serial Monitor fills the right side with larger text, so it reads clearly in the video.",
+              "While recording, the lab switches its view for you (e.g. Circuit + 3D side by side), hides the palette and code, and shows the Serial Monitor with larger text. Afterwards your normal view comes back.",
               "Press 🎥 again (it shows a red timer), or “Stop sharing” in the browser bar. The video downloads and the layout comes back.",
             ] },
             { note: "Works in Chrome and Edge on a computer. The video is cropped to the lab area, so the browser tabs and the top bar aren't in it. Your choices are remembered for next time." },
