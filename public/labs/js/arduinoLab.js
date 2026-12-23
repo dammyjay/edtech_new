@@ -2178,6 +2178,39 @@ function findArduinoConnections(comp, uno, find) {
   return hits;
 }
 
+// Which part pins sit on each Arduino pin: { "2": [{tag, pin}], … } — what
+// Text → Blocks (textToBlocks.js) uses to pick a part's extension block.
+// A part behind a resistor (LED + 220Ω) counts as on that pin too.
+function circuitPinParts() {
+  const board = findArduinoComponent();
+  if (!board) return {};
+  const { find } = buildConnectivity();
+  const out = {};
+  const add = (pin, tag, own) => {
+    const list = (out[pin] = out[pin] || []);
+    if (!list.some((x) => x.tag === tag && x.pin === own)) list.push({ tag, pin: own });
+  };
+  const others = [...placedComponents.values()].filter((c) => c !== board && c.tag !== "custom-breadboard");
+  for (const comp of others) {
+    for (const { ownPin, arduinoPin } of findArduinoConnections(comp, board, find)) {
+      add(arduinoPin, comp.tag, ownPin);
+      if (comp.tag !== "wokwi-resistor" || !comp.el.pinInfo) continue;
+      for (const far of comp.el.pinInfo) {
+        if (far.name === ownPin) continue;
+        const root = find(comp.id + "::" + far.name);
+        // A pull-up/down resistor's far side is 5V/GND — not a part's pin.
+        if ((board.el.pinInfo || []).some((bp) => find(board.id + "::" + bp.name) === root)) continue;
+        for (const o of others) {
+          if (o === comp || !o.el.pinInfo) continue;
+          for (const p of o.el.pinInfo) if (find(o.id + "::" + p.name) === root) add(arduinoPin, o.tag, p.name);
+        }
+      }
+    }
+  }
+  return out;
+}
+window.ArduinoLabCircuitPins = circuitPinParts;
+
 // Real WS2812 ("NeoPixel") one-wire bit-bang protocol decoder, shared by
 // all three addressable-LED parts below. Each bit is a HIGH pulse whose
 // WIDTH encodes 0 or 1 (~400ns for a 0, ~800ns for a 1, real WS2812
@@ -5053,7 +5086,12 @@ async function loadTutorial(tag, opts = {}) {
   // would regenerate the code from the blocks and wipe the example.
   window.ArduinoBlocksLab?.useTextMode?.();
   codeEditor.setValue(t.code);
-  showToast(`Loaded "${t.label}" — press Run ▶`);
+  // "Load as blocks": the same sketch turned into blocks (textToBlocks.js).
+  let asBlocks = false;
+  if (opts.blocks && window.ArduinoBlocksLab?.showCodeAsBlocks) {
+    try { await window.ArduinoBlocksLab.showCodeAsBlocks(t.code); asBlocks = true; } catch (err) { console.error("Tutorial as blocks failed:", err); }
+  }
+  showToast(`Loaded "${t.label}"${asBlocks ? " as blocks" : ""} — press Run ▶`);
   scheduleAutoSave();
   return true;
 }
@@ -5133,8 +5171,9 @@ require(["vs/editor/editor.main"], function () {
   // /labs/arduino?tutorial=<tag> (the tutorial page's "Open in Arduino Lab"):
   // once the project has loaded, offer to load that tutorial into it.
   initArduinoProject().then(() => {
-    const tag = new URLSearchParams(location.search).get("tutorial");
-    if (tag && !VIEW_PROJECT_ID) loadTutorial(tag);
+    const params = new URLSearchParams(location.search);
+    const tag = params.get("tutorial");
+    if (tag && !VIEW_PROJECT_ID) loadTutorial(tag, { blocks: params.get("blocks") === "1" });
   });
 
   // Any keystroke autosaves too, same as Web Lab's code editors — not

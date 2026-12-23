@@ -55,3 +55,11 @@
   .tut { flex-direction: column; }
   .tut-side { position: static; width: auto; height: auto; flex: none; border-right: 0; border-bottom: 1px solid #ece4cc; }
 }
+
+/* Text code / Blocks tabs */
+.tut-tabs { display: flex; gap: 6px; margin: 6px 0 10px; }
+.tut-tab { border: 1px solid #d0d5dd; background: #fff; color: #344054; border-radius: 999px; padding: 6px 14px; font: 600 14px/1.2 inherit; cursor: pointer; }
+.tut-tab.is-active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.tut-blocks { margin: 0 0 8px; border: 1px solid #e4e7ec; border-radius: 12px; background: #fff; padding: 10px; overflow-x: auto; }
+.tut-blocks img { display: block; max-width: 100%; height: auto; }
+.tut-blocks figcaption { margin-top: 8px; font-size: 13px; color: #667085; }

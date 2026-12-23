@@ -491,6 +491,7 @@
 <script src="/labs/js/arduinoBlocks/core/codegen.js"></script>
 <script src="/labs/js/arduinoBlocks/core/blocks.js"></script>
 <script src="/labs/js/arduinoBlocks/core/generators.js"></script>
+<script src="/labs/js/arduinoBlocks/core/textToBlocks.js"></script>
 
 <!-- Image export (PNG/JPG/PDF) raster path — repaints the flattened circuit with canvas primitives instead of the classic SVG-foreignObject+Image trick, which permanently taints the canvas in Chrome the instant a foreignObject is drawn into it. Both of these are plain UMD builds that fall back to an anonymous AMD module (never touching `window`) once an AMD `define()` exists — MUST load before Monaco's loader.min.js below defines one, or window.html2canvas/window.jspdf silently end up undefined. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>

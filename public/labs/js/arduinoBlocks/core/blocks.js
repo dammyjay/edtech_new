@@ -171,3 +171,86 @@ Blockly.Blocks["serial_print"] = {
     this.setTooltip("Prints a value to the Serial Monitor.");
   },
 };
+
+// ---------------- Text → Blocks support ----------------
+// Code the blocks don't cover (library calls, arrays, switch…) is kept as
+// a grey "code" block holding the exact C++ text — see textToBlocks.js.
+
+// Blockly shortens text fields to 50 characters ("…"); code reads better whole.
+function codeField(value) {
+  const f = new Blockly.FieldTextInput(value);
+  f.maxDisplayLength = 160;
+  return f;
+}
+
+Blockly.Blocks["arduino_globals"] = {
+  init: function () {
+    this.appendDummyInput().appendField("📄 top of sketch (libraries, pins, global variables)");
+    this.appendStatementInput("DO");
+    this.setColour("#546E7A");
+    this.setTooltip("Code here goes above setup(): #include lines, #define, global variables and objects, extra functions.");
+  },
+};
+
+Blockly.Blocks["arduino_code"] = {
+  init: function () {
+    this.appendDummyInput().appendField(codeField("// your C++ code"), "CODE");
+    this.setPreviousStatement(true);
+    this.setNextStatement(true);
+    this.setColour("#78909C");
+    this.setTooltip("One line of C++ code, used exactly as written.");
+  },
+};
+
+Blockly.Blocks["arduino_code_expr"] = {
+  init: function () {
+    this.appendDummyInput().appendField(codeField("0"), "CODE");
+    this.setOutput(true, null);
+    this.setColour("#78909C");
+    this.setTooltip("A C++ value or expression, used exactly as written.");
+  },
+};
+
+Blockly.Blocks["arduino_code_wrap"] = {
+  init: function () {
+    this.appendDummyInput().appendField(codeField("for (int i = 0; i < 3; i++) {"), "HEAD");
+    this.appendStatementInput("DO");
+    this.appendDummyInput().appendField(codeField("}"), "FOOT");
+    this.setPreviousStatement(true);
+    this.setNextStatement(true);
+    this.setColour("#78909C");
+    this.setTooltip("C++ code that wraps other blocks (a switch, a do-while, a function…).");
+  },
+};
+
+Blockly.Blocks["arduino_millis"] = {
+  init: function () {
+    this.appendDummyInput().appendField("⏱ milliseconds since start");
+    this.setOutput(true, "Number");
+    this.setColour("#6D4C41");
+    this.setTooltip("millis(): how long the board has been running, in milliseconds.");
+  },
+};
+
+Blockly.Blocks["arduino_map"] = {
+  init: function () {
+    this.appendValueInput("VALUE").setCheck("Number").appendField("map");
+    this.appendValueInput("FROM_LOW").setCheck("Number").appendField("from");
+    this.appendValueInput("FROM_HIGH").setCheck("Number").appendField("–");
+    this.appendValueInput("TO_LOW").setCheck("Number").appendField("to");
+    this.appendValueInput("TO_HIGH").setCheck("Number").appendField("–");
+    this.setInputsInline(true);
+    this.setOutput(true, "Number");
+    this.setColour("#5C68A6");
+    this.setTooltip("Re-scales a number from one range to another, e.g. 0-1023 to 0-255.");
+  },
+};
+
+Blockly.Blocks["arduino_level"] = {
+  init: function () {
+    this.appendDummyInput().appendField(new Blockly.FieldDropdown([["HIGH", "HIGH"], ["LOW", "LOW"]]), "LEVEL");
+    this.setOutput(true, "Number");
+    this.setColour("#E65100");
+    this.setTooltip("HIGH (1, on) or LOW (0, off) — compare a digital read with it.");
+  },
+};

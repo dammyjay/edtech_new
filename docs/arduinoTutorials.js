@@ -128,32 +128,31 @@ add({
   what: "Three LEDs (red, green, blue) in one, with a shared common leg (COM). Turn the colours on and off to mix: red + green = yellow, all three = white.",
   circuit: { components: [UNO(), ["rgb", "wokwi-rgb-led", 220, 40]],
     wires: [["rgb", "R", "uno", "11"], ["rgb", "G", "uno", "10"], ["rgb", "B", "uno", "9"], ["rgb", "COM", "uno", "GND.1"]] },
-  code: `const int R = 11, G = 10, B = 9;
-
-void color(int r, int g, int b) {
-  digitalWrite(R, r);
-  digitalWrite(G, g);
-  digitalWrite(B, b);
-}
-
-void setup() {
-  pinMode(R, OUTPUT); pinMode(G, OUTPUT); pinMode(B, OUTPUT);
+  code: `void setup() {
+  pinMode(11, OUTPUT);   // R
+  pinMode(10, OUTPUT);   // G
+  pinMode(9, OUTPUT);    // B
 }
 
 void loop() {
-  color(1, 0, 0); delay(600);  // red
-  color(0, 1, 0); delay(600);  // green
-  color(0, 0, 1); delay(600);  // blue
-  color(1, 1, 0); delay(600);  // yellow
-  color(1, 1, 1); delay(600);  // white
+  // red
+  digitalWrite(11, HIGH); digitalWrite(10, LOW);  digitalWrite(9, LOW);  delay(600);
+  // green
+  digitalWrite(11, LOW);  digitalWrite(10, HIGH); digitalWrite(9, LOW);  delay(600);
+  // blue
+  digitalWrite(11, LOW);  digitalWrite(10, LOW);  digitalWrite(9, HIGH); delay(600);
+  // yellow = red + green
+  digitalWrite(11, HIGH); digitalWrite(10, HIGH); digitalWrite(9, LOW);  delay(600);
+  // white = all three
+  digitalWrite(11, HIGH); digitalWrite(10, HIGH); digitalWrite(9, HIGH); delay(600);
 }`,
   test: ["Press Run: the LED cycles red, green, blue, yellow, white."],
-  how: ["A small function color() sets the three pins together, so loop() reads like a list of colours."],
+  how: ["Each colour is three digitalWrite() lines in the order R (11), G (10), B (9). In Blocks each group of three becomes one \"set RGB LED\" block."],
   challenge: "Add cyan (green + blue) and magenta (red + blue).",
 });
 add({
   tag: "wokwi-buzzer",
-  what: "A buzzer beeps. tone(pin, frequency) plays a note; noTone(pin) stops it.",
+  what: "A buzzer beeps. digitalWrite(pin, HIGH) turns it on and LOW turns it off. (In text code you can also play notes with tone(pin, frequency) and noTone(pin).)",
   circuit: { components: [UNO(), ["bz", "wokwi-buzzer", 190, 60]],
     wires: [["bz", "2", "uno", "8"], ["bz", "1", "uno", "GND.1"]] },
   code: `void setup() {
@@ -161,14 +160,14 @@ add({
 }
 
 void loop() {
-  tone(8, 440);   // note A
+  digitalWrite(8, HIGH);   // beep on
   delay(300);
-  noTone(8);
+  digitalWrite(8, LOW);    // beep off
   delay(700);
 }`,
-  test: ["Press Run (turn your sound on): the buzzer beeps once a second and shows sound waves while beeping."],
-  how: ["tone() keeps playing until noTone(); delay() decides how long."],
-  challenge: "Play a little tune: 262, 294, 330, 349, 392 Hz (C D E F G).",
+  test: ["Press Run: the buzzer shows sound waves for a short beep once a second."],
+  how: ["HIGH switches the buzzer on until LOW switches it off; delay() decides how long. In Blocks these are \"turn buzzer on pin\" blocks."],
+  challenge: "Make a pattern: three short beeps, then a long pause. For real notes, try tone(8, 262) in text code.",
 });
 add({
   tag: "wokwi-servo",
@@ -198,17 +197,25 @@ add({
       ["bar", "C1", "uno", "GND.1"], ["bar", "C2", "uno", "GND.1"], ["bar", "C3", "uno", "GND.1"], ["bar", "C4", "uno", "GND.1"], ["bar", "C5", "uno", "GND.1"]] },
   code: `// First five bars on pins 2-6
 void setup() {
-  for (int p = 2; p <= 6; p++) pinMode(p, OUTPUT);
+  pinMode(2, OUTPUT);
+  pinMode(3, OUTPUT);
+  pinMode(4, OUTPUT);
+  pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT);
 }
 
 void loop() {
   for (int n = 0; n <= 5; n++) {        // light 0, 1, 2 … 5 bars
-    for (int p = 2; p <= 6; p++) digitalWrite(p, p - 2 < n);
+    if (n >= 1) { digitalWrite(2, HIGH); } else { digitalWrite(2, LOW); }
+    if (n >= 2) { digitalWrite(3, HIGH); } else { digitalWrite(3, LOW); }
+    if (n >= 3) { digitalWrite(4, HIGH); } else { digitalWrite(4, LOW); }
+    if (n >= 4) { digitalWrite(5, HIGH); } else { digitalWrite(5, LOW); }
+    if (n >= 5) { digitalWrite(6, HIGH); } else { digitalWrite(6, LOW); }
     delay(250);
   }
 }`,
   test: ["Press Run: the bars fill up one by one, then start again."],
-  how: ["For each level n, bars whose index is below n are on, the rest off."],
+  how: ["For each level n, bar k is on when n is at least k. Each digitalWrite becomes an \"LED bar segment\" block."],
   challenge: "Add a potentiometer on A0 and show its value as a level.",
 });
 add({
@@ -216,26 +223,41 @@ add({
   what: "Seven LED segments (A-G) plus a dot (DP) that draw digits. Segment A is the top, then clockwise B, C, D, E, F, and G is the middle.",
   circuit: { components: [UNO(), ["seg", "wokwi-7segment", 220, 30]],
     wires: [["seg", "A", "uno", "2"], ["seg", "B", "uno", "3"], ["seg", "C", "uno", "4"], ["seg", "D", "uno", "5"], ["seg", "E", "uno", "6"], ["seg", "F", "uno", "7"], ["seg", "G", "uno", "8"], ["seg", "COM.1", "uno", "GND.1"]] },
-  code: `// Segments A-G on pins 2-8. 1 = segment on.
-const byte DIGITS[10][7] = {
-  {1,1,1,1,1,1,0}, {0,1,1,0,0,0,0}, {1,1,0,1,1,0,1}, {1,1,1,1,0,0,1}, {0,1,1,0,0,1,1},
-  {1,0,1,1,0,1,1}, {1,0,1,1,1,1,1}, {1,1,1,0,0,0,0}, {1,1,1,1,1,1,1}, {1,1,1,1,0,1,1}
-};
-
-void show(int d) {
-  for (int s = 0; s < 7; s++) digitalWrite(2 + s, DIGITS[d][s]);
+  code: `// Segments A-G on pins 2-8 (A=2, B=3, C=4, D=5, E=6, F=7, G=8)
+void allOff() {
+  digitalWrite(2, LOW); digitalWrite(3, LOW); digitalWrite(4, LOW); digitalWrite(5, LOW);
+  digitalWrite(6, LOW); digitalWrite(7, LOW); digitalWrite(8, LOW);
 }
 
 void setup() {
-  for (int p = 2; p <= 8; p++) pinMode(p, OUTPUT);
+  pinMode(2, OUTPUT); pinMode(3, OUTPUT); pinMode(4, OUTPUT); pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT); pinMode(7, OUTPUT); pinMode(8, OUTPUT);
 }
 
 void loop() {
-  for (int d = 0; d <= 9; d++) { show(d); delay(600); }
+  // 0 = A B C D E F
+  allOff();
+  digitalWrite(2, HIGH); digitalWrite(3, HIGH); digitalWrite(4, HIGH);
+  digitalWrite(5, HIGH); digitalWrite(6, HIGH); digitalWrite(7, HIGH);
+  delay(600);
+  // 1 = B C
+  allOff();
+  digitalWrite(3, HIGH); digitalWrite(4, HIGH);
+  delay(600);
+  // 2 = A B D E G
+  allOff();
+  digitalWrite(2, HIGH); digitalWrite(3, HIGH); digitalWrite(5, HIGH);
+  digitalWrite(6, HIGH); digitalWrite(8, HIGH);
+  delay(600);
+  // 3 = A B C D G
+  allOff();
+  digitalWrite(2, HIGH); digitalWrite(3, HIGH); digitalWrite(4, HIGH);
+  digitalWrite(5, HIGH); digitalWrite(8, HIGH);
+  delay(600);
 }`,
-  test: ["Press Run: the display counts 0 to 9."],
-  how: ["DIGITS is a table: one row per digit, one column per segment. show(d) copies a row to the pins."],
-  challenge: "Count down from 9 to 0, then flash the dot (DP) when it reaches 0.",
+  test: ["Press Run: the display counts 0, 1, 2, 3 and repeats."],
+  how: ["allOff() clears every segment, then each digit switches on only the segments it needs. Each digitalWrite becomes a \"set 7-segment\" block."],
+  challenge: "Add digits 4 to 9 (4 = B C F G, 5 = A C D F G, 6 = A C D E F G, 7 = A B C, 8 = all, 9 = A B C D F G).",
 });
 add({
   tag: "wokwi-neopixel",
@@ -273,14 +295,14 @@ void setup() {
 
 void loop() {
   for (int i = 0; i < 64; i++) {
-    mx.clear();
-    mx.setPixelColor(i, mx.Color(0, 150, 255));
+    mx.setPixelColor(i, mx.Color(0, 150, 255));   // light pixel i
     mx.show();
     delay(60);
+    mx.setPixelColor(i, mx.Color(0, 0, 0));       // and turn it off again
   }
 }`,
   test: ["Press Run: a blue dot runs across every row of the grid."],
-  how: ["clear() turns everything off, then one pixel is lit and shown, 64 times."],
+  how: ["Each pixel is lit, shown, then set back to black (0, 0, 0) before the next one, 64 times."],
   challenge: "Draw a smiley face by lighting the right pixel numbers.",
 });
 add({
@@ -297,11 +319,12 @@ void setup() {
 
 void loop() {
   for (int i = 0; i < 16; i++) {
-    ring.clear();
     ring.setPixelColor(i, ring.Color(255, 60, 0));
     ring.setPixelColor((i + 8) % 16, ring.Color(0, 80, 255));
     ring.show();
     delay(80);
+    ring.setPixelColor(i, ring.Color(0, 0, 0));          // off again
+    ring.setPixelColor((i + 8) % 16, ring.Color(0, 0, 0));
   }
 }`,
   test: ["Press Run: an orange and a blue dot chase each other round the ring."],
@@ -322,9 +345,12 @@ add({
 }
 
 void loop() {
-  bool pressed = digitalRead(2) == LOW;
-  digitalWrite(13, pressed);
-  if (pressed) Serial.println("Pressed!");
+  if (digitalRead(2) == LOW) {   // pressed
+    digitalWrite(13, HIGH);
+    Serial.println("Pressed!");
+  } else {
+    digitalWrite(13, LOW);
+  }
   delay(50);
 }`,
   test: ["Press Run, then click and hold the button on the canvas: the LED lights and the Serial Monitor prints Pressed!"],
@@ -338,15 +364,19 @@ add({
     wires: [["btn", "1.l", "uno", "2"], ["btn", "2.l", "uno", "GND.1"], ["bz", "2", "uno", "8"], ["bz", "1", "uno", "GND.1"]] },
   code: `void setup() {
   pinMode(2, INPUT_PULLUP);
+  pinMode(8, OUTPUT);
 }
 
 void loop() {
-  if (digitalRead(2) == LOW) tone(8, 660);   // a doorbell
-  else noTone(8);
+  if (digitalRead(2) == LOW) {   // a doorbell
+    digitalWrite(8, HIGH);
+  } else {
+    digitalWrite(8, LOW);
+  }
 }`,
   test: ["Press Run and hold the little button: the buzzer sounds while it's pressed."],
   how: ["Same INPUT_PULLUP idea: LOW = pressed."],
-  challenge: "Make the doorbell play two notes (ding-dong) on each press.",
+  challenge: "Make each press give two short beeps (ding-dong).",
 });
 add({
   tag: "wokwi-slide-switch",
@@ -359,7 +389,11 @@ add({
 }
 
 void loop() {
-  digitalWrite(13, digitalRead(2));   // LED follows the switch
+  if (digitalRead(2) == HIGH) {   // switch on → LED on
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
 }`,
   test: ["Press Run, then click the switch on the canvas to slide it: the LED follows."],
   how: ["The switch's middle leg (2) goes to the pin; the reading is HIGH in one position and LOW in the other."],
@@ -410,19 +444,25 @@ add({
     wires: [["dip", "1a", "uno", "2"], ["dip", "2a", "uno", "3"], ["dip", "3a", "uno", "4"], ["dip", "4a", "uno", "5"]] },
   code: `// Switches 1-4 on pins 2-5 make a number from 0 to 15.
 void setup() {
-  for (int p = 2; p <= 5; p++) pinMode(p, INPUT);
+  pinMode(2, INPUT);
+  pinMode(3, INPUT);
+  pinMode(4, INPUT);
+  pinMode(5, INPUT);
   Serial.begin(9600);
 }
 
 void loop() {
   int n = 0;
-  for (int i = 0; i < 4; i++) if (digitalRead(2 + i)) n += 1 << i;
+  if (digitalRead(2) == HIGH) n += 1;   // switch 1
+  if (digitalRead(3) == HIGH) n += 2;   // switch 2
+  if (digitalRead(4) == HIGH) n += 4;   // switch 3
+  if (digitalRead(5) == HIGH) n += 8;   // switch 4
   Serial.print("Number: ");
   Serial.println(n);
   delay(400);
 }`,
   test: ["Press Run, then click switches 1-4 on the canvas: the number changes (switch 1 = 1, 2 = 2, 3 = 4, 4 = 8)."],
-  how: ["Each switch is a binary digit; 1 << i is 1, 2, 4, 8."],
+  how: ["Each switch is a binary digit worth 1, 2, 4 or 8 — add up the ones that are on."],
   challenge: "Show the number on a 7-segment display.",
 });
 add({
@@ -459,9 +499,13 @@ add({
 }
 
 void loop() {
-  bool tilted = digitalRead(2) == HIGH;
-  digitalWrite(13, tilted);
-  Serial.println(tilted ? "Tilted!" : "Level");
+  if (digitalRead(2) == HIGH) {   // HIGH = tilted
+    digitalWrite(13, HIGH);
+    Serial.println("Tilted!");
+  } else {
+    digitalWrite(13, LOW);
+    Serial.println("Level");
+  }
   delay(300);
 }`,
   test: ["Press Run, select the tilt switch, then use its toolbar toggle to tilt it: the board LED lights and Serial says Tilted!"],
@@ -550,8 +594,9 @@ void loop() {
       if (p == LOW && last == HIGH) pulses++;
       last = p;
     }
+    if (pulses == 10) pulses = 0;           // 0 sends ten pulses
     Serial.print("Dialled: ");
-    Serial.println(pulses == 10 ? 0 : pulses);
+    Serial.println(pulses);
   }
 }`,
   test: ["Press Run, then click a digit on the dial: the Serial Monitor shows it."],
@@ -574,7 +619,11 @@ void loop() {
   int light = analogRead(A0);
   Serial.print("Light: ");
   Serial.println(light);
-  digitalWrite(13, light < 300);   // dark → turn the light on
+  if (light < 300) {          // dark → turn the light on
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
   delay(300);
 }`,
   test: ["Press Run, select the sensor, and drag its Light Level slider: the reading changes, and below 300 the board LED turns on."],
@@ -594,7 +643,7 @@ void loop() {
   int raw = analogRead(A0);
   float celsius = -10 + raw * 60.0 / 1023.0;   // simulator scale: -10 … 50 °C
   Serial.print("Temperature: ");
-  Serial.print(celsius, 1);
+  Serial.print(celsius);
   Serial.println(" C");
   delay(500);
 }`,
@@ -638,9 +687,13 @@ const toggleSensor = (tag, pinName, activeHigh, name, thing, extra) => add({
 }
 
 void loop() {
-  bool detected = digitalRead(2) == ${activeHigh ? "HIGH" : "LOW"};   // ${activeHigh ? "HIGH" : "LOW"} = ${thing}
-  digitalWrite(13, detected);
-  Serial.println(detected ? "${name}: ${thing}!" : "${name}: nothing");
+  if (digitalRead(2) == ${activeHigh ? "HIGH" : "LOW"}) {   // ${activeHigh ? "HIGH" : "LOW"} = ${thing}
+    digitalWrite(13, HIGH);
+    Serial.println("${name}: ${thing}!");
+  } else {
+    digitalWrite(13, LOW);
+    Serial.println("${name}: nothing");
+  }
   delay(300);
 }`,
   test: [`Press Run, select the ${name.toLowerCase()} and click its toolbar toggle (◯ … click to trigger): the board LED lights and Serial says ${thing}!`, "Click the toggle again to clear it."],
@@ -676,19 +729,18 @@ add({
   what: "The ultrasonic sensor measures distance like a bat: TRIG sends a sound pulse, ECHO stays HIGH until the echo returns. Time ÷ 58 = distance in cm.",
   circuit: { components: [UNO(), ["us", "wokwi-hc-sr04", 300, 40]],
     wires: [["us", "TRIG", "uno", "9"], ["us", "ECHO", "uno", "10"], ["us", "VCC", "uno", "5V"], ["us", "GND", "uno", "GND.2"]] },
-  code: `const int TRIG = 9, ECHO = 10;
-
+  code: `// TRIG on pin 9, ECHO on pin 10
 void setup() {
-  pinMode(TRIG, OUTPUT);
-  pinMode(ECHO, INPUT);
+  pinMode(9, OUTPUT);
+  pinMode(10, INPUT);
   Serial.begin(9600);
 }
 
 void loop() {
-  digitalWrite(TRIG, LOW);  delayMicroseconds(2);
-  digitalWrite(TRIG, HIGH); delayMicroseconds(10);
-  digitalWrite(TRIG, LOW);
-  long cm = pulseIn(ECHO, HIGH) / 58;
+  digitalWrite(9, LOW);  delayMicroseconds(2);
+  digitalWrite(9, HIGH); delayMicroseconds(10);   // 10 µs pulse starts a measurement
+  digitalWrite(9, LOW);
+  int cm = pulseIn(10, HIGH) / 58;                 // echo time ÷ 58 = cm
   Serial.print("Distance: ");
   Serial.print(cm);
   Serial.println(" cm");
@@ -793,12 +845,15 @@ void setup() {
 }
 
 void loop() {
-  digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);   // forward
-  analogWrite(ENA, 255);  delay(2000);              // full speed
-  analogWrite(ENA, 120);  delay(2000);              // slower
-  digitalWrite(IN1, LOW);  digitalWrite(IN2, HIGH);  // backward
-  analogWrite(ENA, 200);  delay(2000);
-  analogWrite(ENA, 0);    delay(1000);              // stop
+  // IN1, IN2 = direction, ENA = speed (0-255)
+  digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW); analogWrite(ENA, 255);   // forward, full speed
+  delay(2000);
+  digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW); analogWrite(ENA, 120);   // forward, slower
+  delay(2000);
+  digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH); analogWrite(ENA, 200);   // backward
+  delay(2000);
+  digitalWrite(IN1, LOW); digitalWrite(IN2, LOW); analogWrite(ENA, 0);      // stop
+  delay(1000);
 }`,
   test: ["Press Run: the motor shows its RPM — full speed, slower, backwards (minus RPM), then stop.", "Wire a motor straight to an Arduino pin instead and it stays still with an orange warning — that's what would happen (or worse) on a real board."],
   how: ["IN1/IN2 choose the direction; analogWrite on ENA (a ~PWM pin) sets the speed 0-255."],
@@ -816,24 +871,34 @@ add({
 const int ENA = 5, IN1 = 7, IN2 = 8;
 const int ENB = 6, IN3 = 9, IN4 = 10;
 
-void drive(int left, int right) {     // -255 (back) … 255 (forward)
-  digitalWrite(IN1, left > 0);  digitalWrite(IN2, left < 0);  analogWrite(ENA, abs(left));
-  digitalWrite(IN3, right > 0); digitalWrite(IN4, right < 0); analogWrite(ENB, abs(right));
+void forward(int speed) {
+  digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW); analogWrite(ENA, speed);   // left motor forward
+  digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW); analogWrite(ENB, speed);   // right motor forward
+}
+
+void spinLeft(int speed) {
+  digitalWrite(IN1, LOW); digitalWrite(IN2, HIGH); analogWrite(ENA, speed);   // left motor backward
+  digitalWrite(IN3, HIGH); digitalWrite(IN4, LOW); analogWrite(ENB, speed);   // right motor forward
+}
+
+void stopMotors() {
+  digitalWrite(IN1, LOW); digitalWrite(IN2, LOW); analogWrite(ENA, 0);
+  digitalWrite(IN3, LOW); digitalWrite(IN4, LOW); analogWrite(ENB, 0);
 }
 
 void setup() {
-  int pins[] = {ENA, IN1, IN2, ENB, IN3, IN4};
-  for (int p : pins) pinMode(p, OUTPUT);
+  pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT); pinMode(ENA, OUTPUT);
+  pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT); pinMode(ENB, OUTPUT);
 }
 
 void loop() {
-  drive(200, 200);   delay(1500);   // forward
-  drive(-160, 160);  delay(700);    // spin left
-  drive(200, 200);   delay(1500);   // forward
-  drive(0, 0);       delay(1000);   // stop
+  forward(200);   delay(1500);
+  spinLeft(160);  delay(700);
+  forward(200);   delay(1500);
+  stopMotors();   delay(1000);
 }`,
   test: ["Press Run: both motors show their RPM — forward together, then opposite (spin), then stop.", "3D View → My Model → Example: car drives this exact program."],
-  how: ["drive(left, right) hides the pin details: positive = forward, negative = backward, 0 = stop.", "ENA/ENB must be ~PWM pins (3, 5, 6, 9, 10, 11) for speed control."],
+  how: ["Each motor needs three lines: IN pins HIGH/LOW for forward, LOW/HIGH for backward, LOW/LOW to stop — and analogWrite on its EN pin for the speed.", "forward(), spinLeft() and stopMotors() wrap those lines so loop() reads like instructions.", "ENA/ENB must be ~PWM pins (3, 5, 6, 9, 10, 11) for speed control."],
   challenge: "Add an ultrasonic sensor and stop (or turn) when something is closer than 20 cm.",
 });
 add({
@@ -852,7 +917,7 @@ void setup() {
 void loop() {
   digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW); analogWrite(EN, 255); delay(2000);  // forward
   digitalWrite(IN1, LOW);  digitalWrite(IN2, HIGH); analogWrite(EN, 150); delay(2000); // back, slower
-  analogWrite(EN, 0); delay(1000);                                                     // stop
+  digitalWrite(IN1, LOW);  digitalWrite(IN2, LOW);  analogWrite(EN, 0);   delay(1000); // stop
 }`,
   test: ["Press Run: the motor runs forward, backward slower, then stops."],
   how: ["Unlike the L298N module, the chip has no jumper: EN must be wired (HIGH or PWM) or the motor never turns."],
@@ -890,10 +955,10 @@ add({
 }
 
 void loop() {
-  Serial.print("Touch: ");
-  Serial.print(digitalRead(3) == HIGH ? "yes" : "no");
-  Serial.print("   Obstacle: ");
-  Serial.println(digitalRead(4) == LOW ? "yes" : "no");
+  if (digitalRead(3) == HIGH) Serial.print("Touch: yes");   // touch = HIGH
+  else Serial.print("Touch: no");
+  if (digitalRead(4) == LOW) Serial.println("   Obstacle: yes");   // obstacle = LOW
+  else Serial.println("   Obstacle: no");
   delay(300);
 }`,
   test: ["Press Run, select the touch sensor and click its toggle, then the IR sensor's toggle: both readings change."],
@@ -913,9 +978,13 @@ moduleTutorial({
 }
 
 void loop() {
-  bool obstacle = digitalRead(2) == LOW;   // LOW = something in front
-  digitalWrite(13, obstacle);
-  Serial.println(obstacle ? "Obstacle!" : "Clear");
+  if (digitalRead(2) == LOW) {   // LOW = something in front
+    digitalWrite(13, HIGH);
+    Serial.println("Obstacle!");
+  } else {
+    digitalWrite(13, LOW);
+    Serial.println("Clear");
+  }
   delay(200);
 }`,
   test: ["Press Run, select the sensor and click its toolbar toggle (◯ Obstacle? — click to trigger): Serial says Obstacle! and the board LED lights."],
@@ -933,7 +1002,8 @@ moduleTutorial({
 }
 
 void loop() {
-  Serial.print(digitalRead(2) == HIGH ? "On the line  " : "Off the line ");
+  if (digitalRead(2) == HIGH) Serial.print("On the line  ");   // HIGH = black
+  else Serial.print("Off the line ");
   Serial.print("(AO = ");
   Serial.print(analogRead(A0));
   Serial.println(")");
@@ -948,8 +1018,8 @@ moduleTutorial({
   what: "A touch sensor (TTP223) works like a button you just touch. SIG goes HIGH while a finger is on the pad.",
   circuit: { components: [UNO(), ["t", "custom-touch-sensor", 330, 60]],
     wires: [["t", "SIG", "uno", "2"], ["t", "VCC", "uno", "5V"], ["t", "GND", "uno", "GND.2"]] },
-  code: `bool lampOn = false;
-bool wasTouched = false;
+  code: `int lampOn = 0;     
+int wasTouched = 0;
 
 void setup() {
   pinMode(2, INPUT);
@@ -957,10 +1027,16 @@ void setup() {
 }
 
 void loop() {
-  bool touched = digitalRead(2) == HIGH;
-  if (touched && !wasTouched) lampOn = !lampOn;   // each new touch toggles
+  int touched = digitalRead(2) == HIGH;
+  if (touched == 1 && wasTouched == 0) {   // a new touch toggles the lamp
+    lampOn = 1 - lampOn;
+  }
   wasTouched = touched;
-  digitalWrite(13, lampOn);
+  if (lampOn == 1) {
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
   delay(20);
 }`,
   test: ["Press Run, select the sensor and click its toggle (touch), then again (release): each touch switches the board LED on or off."],
@@ -973,7 +1049,7 @@ moduleTutorial({
   circuit: { components: [UNO(), ["h", "custom-hall-sensor", 330, 60]],
     wires: [["h", "OUT", "uno", "2"], ["h", "VCC", "uno", "5V"], ["h", "GND", "uno", "GND.2"]] },
   code: `int count = 0;
-bool wasNear = false;
+int wasNear = 0;
 
 void setup() {
   pinMode(2, INPUT);
@@ -981,8 +1057,8 @@ void setup() {
 }
 
 void loop() {
-  bool near = digitalRead(2) == LOW;    // LOW = magnet detected
-  if (near && !wasNear) {
+  int near = digitalRead(2) == LOW;    // LOW = magnet detected
+  if (near == 1 && wasNear == 0) {
     count++;
     Serial.print("Magnet passes: ");
     Serial.println(count);
@@ -1005,12 +1081,15 @@ moduleTutorial({
 }
 
 void loop() {
-  int raw = analogRead(A0);
-  int moisture = constrain(map(raw, 1023, 307, 0, 100), 0, 100);   // dry … wet
+  int moisture = constrain(map(analogRead(A0), 1023, 307, 0, 100), 0, 100);   // dry … wet
   Serial.print("Moisture: ");
   Serial.print(moisture);
   Serial.println("%");
-  digitalWrite(13, moisture < 30);   // too dry → turn the pump (LED) on
+  if (moisture < 30) {        // too dry → turn the pump (LED) on
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
   delay(500);
 }`,
   test: ["Press Run, select the probe and drag its Moisture slider: the % follows, and the board LED (the pump) lights below 30%."],
@@ -1050,7 +1129,7 @@ moduleTutorial({
 void loop() {
   float celsius = analogRead(A0) * 500.0 / 1023.0;   // 5V = 500 °C worth of 10 mV steps
   Serial.print("Temperature: ");
-  Serial.print(celsius, 1);
+  Serial.print(celsius);
   Serial.println(" C");
   delay(500);
 }`,
@@ -1071,12 +1150,14 @@ LiquidCrystal lcd(12, 11, 5, 4, 3, 2);   // RS, E, D4, D5, D6, D7
 
 void setup() {
   lcd.begin(${cols}, ${rows});
+  lcd.setCursor(0, 0);          // column 0, first row
   lcd.print("Hello, world!");
 }
 
 void loop() {
   lcd.setCursor(0, 1);          // column 0, second row
   lcd.print("Seconds: ");
+  lcd.setCursor(9, 1);
   lcd.print(millis() / 1000);
   delay(200);
 }`,
@@ -1098,14 +1179,15 @@ LiquidCrystal_I2C lcd(0x27, ${cols}, ${rows});
 void setup() {
   lcd.init();
   lcd.backlight();
+  lcd.setCursor(0, 0);
   lcd.print("I2C LCD ready");
 }
 
 void loop() {
   lcd.setCursor(0, 1);
-  lcd.print("Up: ");
+  lcd.print("Seconds: ");
+  lcd.setCursor(9, 1);
   lcd.print(millis() / 1000);
-  lcd.print(" s");
   delay(200);
 }`,
   test: ["Press Run: the LCD shows a title and counts seconds."],
@@ -1130,19 +1212,16 @@ void setup() {
 
 void loop() {
   oled.clearDisplay();
-  oled.setTextSize(2);
-  oled.setTextColor(SSD1306_WHITE);
-  oled.setCursor(0, 0);
-  oled.println("Hello!");
-  oled.setTextSize(1);
-  oled.print("Time: ");
+  oled.setCursor(0, 0);         // x, y in pixels
+  oled.print("Hello!");
+  oled.setCursor(0, 20);
+  oled.print("Seconds:");
+  oled.setCursor(60, 20);
   oled.print(millis() / 1000);
-  oled.drawRect(0, 40, 128, 20, SSD1306_WHITE);
-  oled.fillRect(2, 42, (millis() / 100) % 124, 16, SSD1306_WHITE);
   oled.display();               // nothing shows until display()
   delay(100);
 }`,
-  test: ["Press Run: the OLED shows Hello!, a timer and a growing bar."],
+  test: ["Press Run: the OLED shows Hello! and counts seconds."],
   how: ["Drawing happens in memory; display() sends it to the screen."],
   challenge: "Draw a bouncing ball with fillCircle().",
 });
@@ -1160,10 +1239,8 @@ void setup() {
 }
 
 void loop() {
-  if (scale.is_ready()) {
-    Serial.print("Raw reading: ");
-    Serial.println(scale.read());
-  }
+  Serial.print("Raw reading: ");
+  Serial.println(scale.read());
   delay(500);
 }`,
   test: ["Press Run: the Serial Monitor prints the load cell's raw reading."],
@@ -1184,14 +1261,13 @@ void setup() {
 }
 
 void loop() {
-  DateTime now = rtc.now();
-  Serial.print(now.hour());   Serial.print(':');
-  Serial.print(now.minute()); Serial.print(':');
-  Serial.println(now.second());
+  Serial.print(rtc.now().hour());   Serial.print(":");
+  Serial.print(rtc.now().minute()); Serial.print(":");
+  Serial.println(rtc.now().second());
   delay(1000);
 }`,
   test: ["Press Run: the current time prints every second."],
-  how: ["rtc.now() returns a DateTime with hour(), minute(), second(), day(), month(), year()."],
+  how: ["rtc.now() reads the clock; .hour(), .minute(), .second(), .day(), .month() and .year() pick one part of it."],
   challenge: "Show the time on an I2C LCD and add leading zeros (09:05:03).",
 });
 add({
@@ -1206,7 +1282,7 @@ Adafruit_MPU6050 mpu;
 
 void setup() {
   Serial.begin(9600);
-  if (!mpu.begin()) Serial.println("MPU6050 not found");
+  mpu.begin();
 }
 
 void loop() {
@@ -1299,17 +1375,17 @@ Adafruit_ILI9341 tft(10, 9);   // CS, D/C
 
 void setup() {
   tft.begin();
-  tft.fillScreen(ILI9341_NAVY);
-  tft.setTextColor(ILI9341_WHITE);
+  tft.fillScreen(ILI9341_BLUE);
   tft.setTextSize(3);
   tft.setCursor(20, 40);
-  tft.println("Hello!");
+  tft.setTextColor(ILI9341_WHITE);
+  tft.print("Hello!");
   tft.fillCircle(120, 200, 50, ILI9341_ORANGE);
 }
 
 void loop() {
 }`,
-  test: ["Press Run: the screen turns navy with Hello! and an orange circle."],
+  test: ["Press Run: the screen turns blue with Hello! and an orange circle."],
   how: ["Same drawing functions as the OLED (Adafruit GFX), but in colour and no display() needed."],
   challenge: "Draw a bar chart of a potentiometer reading.",
 });

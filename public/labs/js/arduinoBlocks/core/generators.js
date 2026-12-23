@@ -313,6 +313,7 @@ cppGenerator.forBlock["text_trim"] = function (block) {
 
 cppGenerator.forBlock["variables_get"] = function (block) {
   const name = cppGenerator.getVariableCName(block.getFieldValue("VAR"));
+  cppGenerator.declareVariable(name); // reading a never-set variable used to be a compile error
   return [name, Order.ATOMIC];
 };
 
@@ -323,7 +324,7 @@ cppGenerator.forBlock["variables_set"] = function (block) {
   // majority of intro-level programs this lab targets. A deliberate
   // simplification, not a bug: this is a teaching tool, not a general
   // type-inferring compiler.
-  cppGenerator.definitions_["var_" + name] = `int ${name};`;
+  cppGenerator.declareVariable(name);
   return `${name} = ${value};\n`;
 };
 
@@ -406,4 +407,108 @@ cppGenerator.forBlock["procedures_ifreturn"] = function (block) {
     return `if (${cond}) {\n  return ${v};\n}\n`;
   }
   return `if (${cond}) {\n  return;\n}\n`;
+};
+
+// ---------------- Text → Blocks support ----------------
+cppGenerator.forBlock["arduino_globals"] = function () {
+  return ""; // walked directly by generateFullSketch()
+};
+cppGenerator.forBlock["arduino_code"] = function (block) {
+  return (block.getFieldValue("CODE") || "") + "\n";
+};
+// A single name, number or call needs no brackets; anything else gets
+// them so an operator inside can't bind to the block around it.
+function isAtomicCode(code) {
+  if (/^[\w.]+$/.test(code) || /^"([^"\\]|\\.)*"$/.test(code) || /^'([^'\\]|\\.)*'$/.test(code)) return true;
+  const m = code.match(/^[A-Za-z_][\w.:]*(?:->\w+)*\(/);
+  if (!m || !code.endsWith(")")) return false;
+  let depth = 0;
+  let quote = null;
+  for (let i = m[0].length - 1; i < code.length; i++) {
+    const c = code[i];
+    if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") { depth--; if (depth === 0) return i === code.length - 1; }
+  }
+  return false;
+}
+cppGenerator.forBlock["arduino_code_expr"] = function (block) {
+  const code = (block.getFieldValue("CODE") || "").trim() || "0";
+  return [isAtomicCode(code) ? code : "(" + code + ")", Order.ATOMIC];
+};
+cppGenerator.forBlock["arduino_code_wrap"] = function (block) {
+  const body = cppGenerator.statementToCode(block, "DO");
+  return `${block.getFieldValue("HEAD") || ""}\n${body}${block.getFieldValue("FOOT") || ""}\n`;
+};
+cppGenerator.forBlock["arduino_millis"] = function () {
+  return ["millis()", Order.ATOMIC];
+};
+cppGenerator.forBlock["arduino_map"] = function (block) {
+  const v = (n) => cppGenerator.valueToCode(block, n, Order.NONE) || "0";
+  return [`map(${v("VALUE")}, ${v("FROM_LOW")}, ${v("FROM_HIGH")}, ${v("TO_LOW")}, ${v("TO_HIGH")})`, Order.ATOMIC];
+};
+
+// Blockly built-ins that had no C++ generator yet.
+cppGenerator.forBlock["math_modulo"] = function (block) {
+  const a = cppGenerator.valueToCode(block, "DIVIDEND", Order.MULTIPLICATIVE) || "0";
+  const b = cppGenerator.valueToCode(block, "DIVISOR", Order.MULTIPLICATIVE) || "1";
+  return [`(${a} % ${b})`, Order.MULTIPLICATIVE];
+};
+cppGenerator.forBlock["math_change"] = function (block) {
+  const name = cppGenerator.getVariableCName(block.getFieldValue("VAR"));
+  const delta = cppGenerator.valueToCode(block, "DELTA", Order.ADDITIVE) || "0";
+  cppGenerator.declareVariable(name);
+  if (delta === "1") return `${name}++;\n`;
+  if (delta === "-1") return `${name}--;\n`;
+  return `${name} += ${delta};\n`;
+};
+cppGenerator.forBlock["controls_flow_statements"] = function (block) {
+  return block.getFieldValue("FLOW") === "CONTINUE" ? "continue;\n" : "break;\n";
+};
+// Blockly's "count with i from A to B by S": inclusive, and counts down
+// when A > B.
+cppGenerator.forBlock["controls_for"] = function (block) {
+  const name = cppGenerator.getVariableCName(block.getFieldValue("VAR"));
+  cppGenerator.declareVariable(name);
+  const from = cppGenerator.valueToCode(block, "FROM", Order.NONE) || "0";
+  const to = cppGenerator.valueToCode(block, "TO", Order.NONE) || "0";
+  const by = cppGenerator.valueToCode(block, "BY", Order.NONE) || "1";
+  const branch = cppGenerator.statementToCode(block, "DO");
+  const num = (s) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null);
+  const [a, b, s] = [num(from), num(to), num(by)];
+  if (a !== null && b !== null && s !== null) {
+    const step = Math.abs(s) || 1;
+    const up = a <= b;
+    const update = step === 1 ? `${name}${up ? "++" : "--"}` : `${name} ${up ? "+=" : "-="} ${step}`;
+    return `for (${name} = ${a}; ${name} ${up ? "<=" : ">="} ${b}; ${update}) {\n${branch}}\n`;
+  }
+  return `for (${name} = ${from}; (${from} <= ${to}) ? ${name} <= ${to} : ${name} >= ${to}; ${name} += (${from} <= ${to}) ? abs(${by}) : -abs(${by})) {\n${branch}}\n`;
+};
+
+// Every blocks variable is a global int — unless the "top of sketch" block
+// already declares it (e.g. `float temperature;` from a converted sketch).
+cppGenerator.rawDeclared_ = new Set();
+cppGenerator.declareVariable = function (name) {
+  if (!cppGenerator.rawDeclared_.has(name)) cppGenerator.definitions_["var_" + name] = `int ${name};`;
+};
+// Names declared by a line like "unsigned long last = 0;" or "float a, b;".
+cppGenerator.declaredNames = function (line) {
+  const l = String(line).replace(/\/\/.*$/, "").trim();
+  if (!l.endsWith(";") || /^[#}]/.test(l)) return [];
+  const m = l.match(/^(?:(?:const|static|volatile|unsigned|signed|long|short)\s+)*[A-Za-z_][\w:<>]*\s*[*&]?\s+(.*);$/s);
+  if (!m) return [];
+  const parts = [];
+  let depth = 0;
+  let cur = "";
+  for (const c of m[1]) {
+    if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+    if (c === "," && depth === 0) { parts.push(cur); cur = ""; } else cur += c;
+  }
+  parts.push(cur);
+  return parts.map((p) => (p.match(/^\s*[*&]?\s*([A-Za-z_]\w*)\s*(?:=|\[|\(|$)/) || [])[1]).filter(Boolean);
+};
+cppGenerator.forBlock["arduino_level"] = function (block) {
+  return [block.getFieldValue("LEVEL") === "LOW" ? "LOW" : "HIGH", Order.ATOMIC];
 };

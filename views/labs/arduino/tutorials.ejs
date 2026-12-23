@@ -47,7 +47,7 @@
       </div>
     <% } %>
 
-    <% list.forEach(t => { const img = imageFor(t); %>
+    <% list.forEach(t => { const img = imageFor(t); const blocksImg = imageFor(t, '-blocks'); %>
       <article class="tut-card" id="<%= t.tag %>" data-search="<%= (t.label + ' ' + t.category + ' ' + t.what).toLowerCase() %>">
         <header class="tut-head">
           <div>
@@ -58,8 +58,10 @@
           <div class="tut-actions">
             <% if (embed) { %>
               <button type="button" class="tut-btn tut-btn--primary" data-load="<%= t.tag %>">⚡ Load into my project</button>
+              <button type="button" class="tut-btn" data-load="<%= t.tag %>" data-blocks="1">🧩 Load as blocks</button>
             <% } else { %>
               <a class="tut-btn tut-btn--primary" href="/labs/arduino?tutorial=<%= encodeURIComponent(t.tag) %>">⚡ Open in Arduino Lab</a>
+              <a class="tut-btn" href="/labs/arduino?tutorial=<%= encodeURIComponent(t.tag) %>&amp;blocks=1">🧩 Open as blocks</a>
             <% } %>
           </div>
         </header>
@@ -84,10 +86,22 @@
         <% } %>
 
         <h3><%= rows.length ? '2.' : '1.' %> Code it</h3>
-        <div class="tut-code">
+        <% if (blocksImg) { %>
+          <div class="tut-tabs" role="tablist">
+            <button type="button" class="tut-tab is-active" data-tab="text" data-for="<%= t.tag %>" role="tab">{ } Text code</button>
+            <button type="button" class="tut-tab" data-tab="blocks" data-for="<%= t.tag %>" role="tab">🧩 Blocks</button>
+          </div>
+        <% } %>
+        <div class="tut-code" data-pane="text" data-for="<%= t.tag %>">
           <button type="button" class="tut-copy" data-copy="<%= t.tag %>">Copy code</button>
           <pre><code id="code-<%= t.tag %>"><%= t.code %></code></pre>
         </div>
+        <% if (blocksImg) { %>
+          <figure class="tut-blocks" data-pane="blocks" data-for="<%= t.tag %>" hidden>
+            <img src="<%= blocksImg %>" alt="<%= t.label %> code as blocks" loading="lazy">
+            <figcaption>The same program as blocks. Grey blocks hold C++ the blocks don't cover (library calls, arrays…), written exactly as in the text code.</figcaption>
+          </figure>
+        <% } %>
 
         <h3><%= rows.length ? '3.' : '2.' %> Test it in the simulator</h3>
         <ol class="tut-list"><% t.test.forEach(s => { %><li><%= s %></li><% }) %></ol>
@@ -110,11 +124,18 @@
         navigator.clipboard.writeText(text).then(() => { copy.textContent = "Copied ✓"; setTimeout(() => (copy.textContent = "Copy code"), 1500); });
         return;
       }
+      const tab = e.target.closest("[data-tab]");
+      if (tab) {
+        const tag = tab.dataset.for;
+        document.querySelectorAll('[data-tab][data-for="' + tag + '"]').forEach((b) => b.classList.toggle("is-active", b === tab));
+        document.querySelectorAll('[data-pane][data-for="' + tag + '"]').forEach((p) => { p.hidden = p.dataset.pane !== tab.dataset.tab; });
+        return;
+      }
       const load = e.target.closest("[data-load]");
       if (load && window.parent && window.parent.ArduinoLabTutorials) {
         const tutorials = window.parent.ArduinoLabTutorials;
         tutorials.close();                // close the popup first so the lab's confirm is visible
-        tutorials.load(load.dataset.load);
+        tutorials.load(load.dataset.load, { blocks: load.dataset.blocks === "1" });
       }
     });
     const search = document.getElementById("tutSearch");

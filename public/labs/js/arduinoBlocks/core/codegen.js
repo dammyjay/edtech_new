@@ -102,6 +102,21 @@ function generateFullSketch(workspace) {
   const topBlocks = workspace.getTopBlocks(true);
   const setupHat = topBlocks.find((b) => b.type === "arduino_setup");
   const loopHat = topBlocks.find((b) => b.type === "arduino_loop");
+  const globalsHat = topBlocks.find((b) => b.type === "arduino_globals");
+
+  // "Top of sketch" block (from Text → Blocks, or placed by hand): its
+  // lines go above setup() exactly as written. Variables it declares keep
+  // their own type instead of the default global int.
+  cppGenerator.rawDeclared_ = new Set();
+  let globalsCode = "";
+  if (globalsHat) {
+    for (let b = globalsHat.getInputTargetBlock("DO"); b; b = b.getNextBlock()) {
+      if (b.type === "arduino_code" && b.isEnabled()) cppGenerator.declaredNames(b.getFieldValue("CODE")).forEach((n) => cppGenerator.rawDeclared_.add(n));
+    }
+    const first = globalsHat.getInputTargetBlock("DO");
+    globalsCode = first ? cppGenerator.blockToCode(first) : "";
+  }
+  const globalLines = new Set(globalsCode.split("\n").map((l) => l.trim()).filter(Boolean));
 
   // Function blocks ("to do something") sit on the workspace on their own;
   // each one adds its C++ function to definitions_ (see generators.js).
@@ -112,28 +127,48 @@ function generateFullSketch(workspace) {
   const setupBody = setupHat ? cppGenerator.statementToCode(setupHat, "DO") : "";
   const loopBody = loopHat ? cppGenerator.statementToCode(loopHat, "DO") : "";
 
+  // A line the top-of-sketch block already has (e.g. "#include <Servo.h>",
+  // "Servo myservo;") is not emitted a second time.
+  const notInGlobals = (code) => !globalLines.has(String(code).trim());
   const includes = Object.keys(cppGenerator.includes_)
     .sort()
-    .map((k) => cppGenerator.includes_[k]);
-  const definitions = Object.keys(cppGenerator.definitions_)
-    .sort()
-    .map((k) => cppGenerator.definitions_[k]);
+    .map((k) => cppGenerator.includes_[k])
+    .filter(notInGlobals);
+  const defKeys = Object.keys(cppGenerator.definitions_).sort();
+  // Hoisted int variables come before the top-of-sketch code, which may
+  // contain functions that use them.
+  const varDefinitions = defKeys.filter((k) => k.startsWith("var_")).map((k) => cppGenerator.definitions_[k]).filter(notInGlobals);
+  const definitions = defKeys.filter((k) => !k.startsWith("var_")).map((k) => cppGenerator.definitions_[k]).filter(notInGlobals);
+  const globalSplit = globalsCode ? globalsCode.replace(/\n$/, "").split("\n") : [];
+  let headLen = 0;
+  while (headLen < globalSplit.length && /^\s*(#|\/\/|$)/.test(globalSplit[headLen])) headLen++;
+  const globalHead = globalSplit.slice(0, headLen);
+  const globalRest = globalSplit.slice(headLen);
+  // A line the setup blocks already write themselves (e.g. a pinMode block
+  // next to a block that also asks for that pinMode) isn't repeated.
+  const setupLines = new Set(setupBody.split("\n").map((l) => l.trim().replace(/\s+/g, "")));
   const setups = Object.keys(cppGenerator.setups_)
     .sort()
-    .map((k) => cppGenerator.setups_[k]);
+    .map((k) => cppGenerator.setups_[k])
+    .filter((s) => !setupLines.has(String(s).trim().replace(/\s+/g, "")));
 
   return [
-    "// Generated from Blocks — edits made in Text mode are discarded when you switch back to Blocks.",
+    "// Generated from Blocks.",
     ...includes,
+    // #include/#define lines of the top-of-sketch block, then the hoisted
+    // variables, then the rest of it.
+    ...globalHead,
+    ...varDefinitions,
+    ...globalRest,
     ...definitions,
     "",
     "void setup() {",
     ...setups.map((s) => "  " + s),
-    indent(setupBody),
+    setupBody.replace(/\n$/, ""),
     "}",
     "",
     "void loop() {",
-    indent(loopBody),
+    loopBody.replace(/\n$/, ""),
     "}",
     "",
   ].join("\n");

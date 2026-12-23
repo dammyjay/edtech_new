@@ -446,8 +446,9 @@ function arduinoTutorialMenu() {
     items: arduinoTutorials.tutorials.filter((t) => t.category === cat).map((t) => ({ tag: t.tag, label: t.label })),
   })).filter((g) => g.items.length);
 }
-const tutorialImage = (t) => {
-  const rel = "/labs/docs-img/tutorials/" + t.tag + ".jpg";
+// suffix "-blocks": the picture of the tutorial code as blocks.
+const tutorialImage = (t, suffix = "") => {
+  const rel = "/labs/docs-img/tutorials/" + t.tag + suffix + ".jpg";
   return fs.existsSync(path.join(__dirname, "..", "public", rel)) ? rel : null;
 };
 

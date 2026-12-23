@@ -1,0 +1,560 @@
+{
+ "wokwi-arduino-uno": {
+  "stats": {
+   "blocks": 12,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n  Serial.println(\"Hello from the Uno!\");\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}\n",
+  "w": 474,
+  "h": 366
+ },
+ "wokwi-arduino-nano": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(300);\n  digitalWrite(13, LOW);\n  delay(300);\n}\n",
+  "w": 295,
+  "h": 302
+ },
+ "custom-breadboard": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(1000);\n  digitalWrite(13, LOW);\n  delay(1000);\n}\n",
+  "w": 295,
+  "h": 302
+ },
+ "wokwi-resistor": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(700);\n  digitalWrite(13, LOW);\n  delay(700);\n}\n",
+  "w": 295,
+  "h": 302
+ },
+ "wokwi-led": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}\n",
+  "w": 322,
+  "h": 305
+ },
+ "wokwi-rgb-led": {
+  "stats": {
+   "blocks": 20,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(11, OUTPUT);\n  pinMode(10, OUTPUT);\n  pinMode(9, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(11, HIGH);\n  digitalWrite(10, LOW);\n  digitalWrite(9, LOW);\n  delay(600);\n  digitalWrite(11, LOW);\n  digitalWrite(10, HIGH);\n  digitalWrite(9, LOW);\n  delay(600);\n  digitalWrite(11, LOW);\n  digitalWrite(10, LOW);\n  digitalWrite(9, HIGH);\n  delay(600);\n  digitalWrite(11, HIGH);\n  digitalWrite(10, HIGH);\n  digitalWrite(9, LOW);\n  delay(600);\n  digitalWrite(11, HIGH);\n  digitalWrite(10, HIGH);\n  digitalWrite(9, HIGH);\n  delay(600);\n}\n",
+  "w": 322,
+  "h": 811
+ },
+ "wokwi-buzzer": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(8, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(8, HIGH);\n  delay(300);\n  digitalWrite(8, LOW);\n  delay(700);\n}\n",
+  "w": 320,
+  "h": 304
+ },
+ "wokwi-servo": {
+  "stats": {
+   "blocks": 20,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <Servo.h>\nint a;\nServo myservo;\n\nvoid setup() {\n  myservo.attach(9);\n\n}\n\nvoid loop() {\n  for (a = 0; a <= 180; a += 5) {\n    myservo.write(a);\n    delay(20);\n  }\n  for (a = 180; a >= 0; a -= 5) {\n    myservo.write(a);\n    delay(20);\n  }\n}\n",
+  "w": 422,
+  "h": 424
+ },
+ "wokwi-led-bar-graph": {
+  "stats": {
+   "blocks": 43,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint n;\n\nvoid setup() {\n  pinMode(2, OUTPUT);\n  pinMode(3, OUTPUT);\n  pinMode(4, OUTPUT);\n  pinMode(5, OUTPUT);\n  pinMode(6, OUTPUT);\n}\n\nvoid loop() {\n  for (n = 0; n <= 5; n++) {\n    if ((n >= 1)) {\n      digitalWrite(2, HIGH);\n    }\n    else {\n      digitalWrite(2, LOW);\n    }\n    if ((n >= 2)) {\n      digitalWrite(3, HIGH);\n    }\n    else {\n      digitalWrite(3, LOW);\n    }\n    if ((n >= 3)) {\n      digitalWrite(4, HIGH);\n    }\n    else {\n      digitalWrite(4, LOW);\n    }\n    if ((n >= 4)) {\n      digitalWrite(5, HIGH);\n    }\n    else {\n      digitalWrite(5, LOW);\n    }\n    if ((n >= 5)) {\n      digitalWrite(6, HIGH);\n    }\n    else {\n      digitalWrite(6, LOW);\n    }\n    delay(250);\n  }\n}\n",
+  "w": 449,
+  "h": 943
+ },
+ "wokwi-7segment": {
+  "stats": {
+   "blocks": 47,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nvoid allOff() {\n  digitalWrite(2, LOW);\n  digitalWrite(3, LOW);\n  digitalWrite(4, LOW);\n  digitalWrite(5, LOW);\n  digitalWrite(6, LOW);\n  digitalWrite(7, LOW);\n  digitalWrite(8, LOW);\n}\n\nvoid setup() {\n  pinMode(2, OUTPUT);\n  pinMode(3, OUTPUT);\n  pinMode(4, OUTPUT);\n  pinMode(5, OUTPUT);\n  pinMode(6, OUTPUT);\n  pinMode(7, OUTPUT);\n  pinMode(8, OUTPUT);\n}\n\nvoid loop() {\n  allOff();\n  digitalWrite(2, HIGH);\n  digitalWrite(3, HIGH);\n  digitalWrite(4, HIGH);\n  digitalWrite(5, HIGH);\n  digitalWrite(6, HIGH);\n  digitalWrite(7, HIGH);\n  delay(600);\n  allOff();\n  digitalWrite(3, HIGH);\n  digitalWrite(4, HIGH);\n  delay(600);\n  allOff();\n  digitalWrite(2, HIGH);\n  digitalWrite(3, HIGH);\n  digitalWrite(5, HIGH);\n  digitalWrite(6, HIGH);\n  digitalWrite(8, HIGH);\n  delay(600);\n  allOff();\n  digitalWrite(2, HIGH);\n  digitalWrite(3, HIGH);\n  digitalWrite(4, HIGH);\n  digitalWrite(5, HIGH);\n  digitalWrite(8, HIGH);\n  delay(600);\n}\n",
+  "w": 693,
+  "h": 1056
+ },
+ "wokwi-neopixel": {
+  "stats": {
+   "blocks": 36,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <Adafruit_NeoPixel.h>\nAdafruit_NeoPixel strip(1, 6, NEO_GRB + NEO_KHZ800);\n\nvoid setup() {\n  strip.begin();\n\n}\n\nvoid loop() {\n  strip.setPixelColor(0, 255, 0, 0);\n  strip.show();\n  delay(500);\n  strip.setPixelColor(0, 0, 255, 0);\n  strip.show();\n  delay(500);\n  strip.setPixelColor(0, 0, 0, 255);\n  strip.show();\n  delay(500);\n  strip.setPixelColor(0, 255, 120, 0);\n  strip.show();\n  delay(500);\n}\n",
+  "w": 456,
+  "h": 576
+ },
+ "wokwi-neopixel-matrix": {
+  "stats": {
+   "blocks": 21,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <Adafruit_NeoPixel.h>\nint i;\nAdafruit_NeoPixel strip(64, 6, NEO_GRB + NEO_KHZ800);\n\nvoid setup() {\n  strip.begin();\n\n}\n\nvoid loop() {\n  for (i = 0; i <= 63; i++) {\n    strip.setPixelColor(i, 0, 150, 255);\n    strip.show();\n    delay(60);\n    strip.setPixelColor(i, 0, 0, 0);\n  }\n}\n",
+  "w": 532,
+  "h": 363
+ },
+ "wokwi-led-ring": {
+  "stats": {
+   "blocks": 39,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <Adafruit_NeoPixel.h>\nint i;\nAdafruit_NeoPixel strip(16, 6, NEO_GRB + NEO_KHZ800);\n\nvoid setup() {\n  strip.begin();\n\n}\n\nvoid loop() {\n  for (i = 0; i <= 15; i++) {\n    strip.setPixelColor(i, 255, 60, 0);\n    strip.setPixelColor((((i + 8)) % 16), 0, 80, 255);\n    strip.show();\n    delay(80);\n    strip.setPixelColor(i, 0, 0, 0);\n    strip.setPixelColor((((i + 8)) % 16), 0, 0, 0);\n  }\n}\n",
+  "w": 802,
+  "h": 481
+ },
+ "wokwi-pushbutton": {
+  "stats": {
+   "blocks": 13,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT_PULLUP);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Pressed!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n  }\n  delay(50);\n}\n",
+  "w": 453,
+  "h": 409
+ },
+ "wokwi-pushbutton-6mm": {
+  "stats": {
+   "blocks": 8,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT_PULLUP);\n  pinMode(8, OUTPUT);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(8, HIGH);\n  }\n  else {\n    digitalWrite(8, LOW);\n  }\n}\n",
+  "w": 361,
+  "h": 308
+ },
+ "wokwi-slide-switch": {
+  "stats": {
+   "blocks": 8,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == HIGH)) {\n    digitalWrite(13, HIGH);\n  }\n  else {\n    digitalWrite(13, LOW);\n  }\n}\n",
+  "w": 353,
+  "h": 308
+ },
+ "wokwi-potentiometer": {
+  "stats": {
+   "blocks": 20,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint percent;\nint value;\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  value = analogRead(A0);\n  percent = map(value, 0, 1023, 0, 100);\n  Serial.print(\"Knob: \");\n  Serial.print(percent);\n  Serial.println(\"%\");\n  delay(200);\n}\n",
+  "w": 670,
+  "h": 388
+ },
+ "wokwi-slide-potentiometer": {
+  "stats": {
+   "blocks": 7,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.println(analogRead(A0));\n  delay(200);\n}\n",
+  "w": 516,
+  "h": 250
+ },
+ "wokwi-dip-switch-8": {
+  "stats": {
+   "blocks": 31,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint n;\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(3, INPUT);\n  pinMode(4, INPUT);\n  pinMode(5, INPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  n = 0;\n  if ((digitalRead(2) == HIGH)) {\n    n++;\n  }\n  if ((digitalRead(3) == HIGH)) {\n    n += 2;\n  }\n  if ((digitalRead(4) == HIGH)) {\n    n += 4;\n  }\n  if ((digitalRead(5) == HIGH)) {\n    n += 8;\n  }\n  Serial.print(\"Number: \");\n  Serial.println(n);\n  delay(400);\n}\n",
+  "w": 428,
+  "h": 686
+ },
+ "wokwi-analog-joystick": {
+  "stats": {
+   "blocks": 24,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint x;\nint y;\n\nvoid setup() {\n  pinMode(2, INPUT_PULLUP);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  x = analogRead(A0);\n  y = analogRead(A1);\n  Serial.print(\"x=\");\n  Serial.print(x);\n  Serial.print(\" y=\");\n  Serial.print(y);\n  if ((digitalRead(2) == LOW)) {\n    Serial.print(\"  CLICK\");\n  }\n  Serial.println(\"\");\n  delay(200);\n}\n",
+  "w": 457,
+  "h": 553
+ },
+ "wokwi-tilt-switch": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == HIGH)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Tilted!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Level\");\n  }\n  delay(300);\n}\n",
+  "w": 435,
+  "h": 445
+ },
+ "wokwi-ky-040": {
+  "stats": {
+   "blocks": 42,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint clk;\nint count;\nint lastClk;\n\nvoid setup() {\n  count = 0;\n  pinMode(2, INPUT);\n  pinMode(3, INPUT);\n  pinMode(4, INPUT_PULLUP);\n  Serial.begin(9600);\n  lastClk = (digitalRead(2) == HIGH);\n}\n\nvoid loop() {\n  clk = (digitalRead(2) == HIGH);\n  if (((clk != lastClk) && (clk == LOW))) {\n    if ((((digitalRead(3) == HIGH)) != clk)) {\n      count++;\n    }\n    else {\n      count--;\n    }\n    Serial.print(\"Count: \");\n    Serial.println(count);\n  }\n  lastClk = clk;\n  if ((digitalRead(4) == LOW)) {\n    count = 0;\n    Serial.println(\"Reset\");\n    delay(200);\n  }\n}\n",
+  "w": 642,
+  "h": 748
+ },
+ "wokwi-membrane-keypad": {
+  "stats": {
+   "blocks": 17,
+   "code": 3
+  },
+  "generated": "// Generated from Blocks.\n#include <Keypad.h>\nchar key;\nconst byte KEYPAD_ROWS = 4;\nconst byte KEYPAD_COLS = 4;\nchar keypadKeys[KEYPAD_ROWS][KEYPAD_COLS] = {\n  {'1','2','3','A'},\n  {'4','5','6','B'},\n  {'7','8','9','C'},\n  {'*','0','#','D'}\n};\nbyte keypadRowPins[KEYPAD_ROWS] = {9, 8, 7, 6};\nbyte keypadColPins[KEYPAD_COLS] = {5, 4, 3, 2};\nKeypad keypad = Keypad(makeKeymap(keypadKeys), keypadRowPins, keypadColPins, KEYPAD_ROWS, KEYPAD_COLS);\n\nvoid setup() {\n  Serial.begin(9600);\n  Serial.println(\"Press a key\");\n}\n\nvoid loop() {\n  key = keypad.getKey();\n  if (key) {\n    Serial.print(\"You pressed: \");\n    Serial.println(key);\n  }\n}\n",
+  "w": 495,
+  "h": 562
+ },
+ "wokwi-rotary-dialer": {
+  "stats": {
+   "blocks": 37,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint last;\nint p;\nint pulses;\n\nvoid setup() {\n  pinMode(2, INPUT_PULLUP);\n  pinMode(3, INPUT_PULLUP);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    pulses = 0;\n    last = HIGH;\n    while ((digitalRead(2) == LOW)) {\n      p = digitalRead(3);\n      if (((p == LOW) && (last == HIGH))) {\n        pulses++;\n      }\n      last = p;\n    }\n    if ((pulses == 10)) {\n      pulses = 0;\n    }\n    Serial.print(\"Dialled: \");\n    Serial.println(pulses);\n  }\n}\n",
+  "w": 705,
+  "h": 650
+ },
+ "wokwi-photoresistor-sensor": {
+  "stats": {
+   "blocks": 18,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint light;\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  light = analogRead(A0);\n  Serial.print(\"Light: \");\n  Serial.println(light);\n  if ((light < 300)) {\n    digitalWrite(13, HIGH);\n  }\n  else {\n    digitalWrite(13, LOW);\n  }\n  delay(300);\n}\n",
+  "w": 407,
+  "h": 455
+ },
+ "wokwi-ntc-temperature-sensor": {
+  "stats": {
+   "blocks": 23,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\nint raw;\nfloat celsius;\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  raw = analogRead(A0);\n  celsius = (-10 + ((((raw * 60)) / 1023)));\n  Serial.print(\"Temperature: \");\n  Serial.print(celsius);\n  Serial.println(\" C\");\n  delay(500);\n}\n",
+  "w": 660,
+  "h": 514
+ },
+ "wokwi-dht22": {
+  "stats": {
+   "blocks": 27,
+   "code": 8
+  },
+  "generated": "// Generated from Blocks.\n#include <DHT.h>\nfloat t;\nfloat h;\nDHT dht(2, DHT22);\n\nvoid setup() {\n  Serial.begin(9600);\n  dht.begin();\n}\n\nvoid loop() {\n  t = dht.readTemperature();\n  h = dht.readHumidity();\n  if (isnan(t)) {\n    Serial.println(\"No reading (not simulated yet)\");\n  }\n  else {\n    Serial.print(t);\n    Serial.print(\" C  \");\n    Serial.print(h);\n    Serial.println(\" %\");\n  }\n  delay(2000);\n}\n",
+  "w": 592,
+  "h": 712
+ },
+ "wokwi-pir-motion-sensor": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == HIGH)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"PIR: motion!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"PIR: nothing\");\n  }\n  delay(300);\n}\n",
+  "w": 476,
+  "h": 445
+ },
+ "wokwi-flame-sensor": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Flame sensor: fire!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Flame sensor: nothing\");\n  }\n  delay(300);\n}\n",
+  "w": 541,
+  "h": 445
+ },
+ "wokwi-gas-sensor": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Gas sensor: gas!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Gas sensor: nothing\");\n  }\n  delay(300);\n}\n",
+  "w": 527,
+  "h": 445
+ },
+ "wokwi-small-sound-sensor": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Sound sensor: sound!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Sound sensor: nothing\");\n  }\n  delay(300);\n}\n",
+  "w": 542,
+  "h": 445
+ },
+ "wokwi-big-sound-sensor": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Sound sensor: sound!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Sound sensor: nothing\");\n  }\n  delay(300);\n}\n",
+  "w": 542,
+  "h": 445
+ },
+ "wokwi-heart-beat-sensor": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == HIGH)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Heart sensor: beat!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Heart sensor: nothing\");\n  }\n  delay(300);\n}\n",
+  "w": 536,
+  "h": 445
+ },
+ "wokwi-hc-sr04": {
+  "stats": {
+   "blocks": 14,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint cm;\nconst int US_TRIG_PIN = 9;\nconst int US_ECHO_PIN = 10;\nfloat readUltrasonicDistance() {\n  digitalWrite(US_TRIG_PIN, LOW);\n  delayMicroseconds(2);\n  digitalWrite(US_TRIG_PIN, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(US_TRIG_PIN, LOW);\n  long duration = pulseIn(US_ECHO_PIN, HIGH);\n  return duration / 58.0;\n}\n\nvoid setup() {\n  pinMode(US_TRIG_PIN, OUTPUT);\n  pinMode(US_ECHO_PIN, INPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  cm = readUltrasonicDistance();\n  Serial.print(\"Distance: \");\n  Serial.print(cm);\n  Serial.println(\" cm\");\n  delay(300);\n}\n",
+  "w": 460,
+  "h": 377
+ },
+ "wokwi-ks2e-m-dc5": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(7, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(7, HIGH);\n  delay(1000);\n  digitalWrite(7, LOW);\n  delay(1000);\n}\n",
+  "w": 319,
+  "h": 304
+ },
+ "wokwi-stepper-motor": {
+  "stats": {
+   "blocks": 14,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <Stepper.h>\nconst int STEPPER_STEPS_PER_REV = 200;\nStepper myStepper(STEPPER_STEPS_PER_REV, 8, 9, 10, 11);\n\nvoid setup() {\n  myStepper.setSpeed(30);\n}\n\nvoid loop() {\n  myStepper.step(50);\n  delay(500);\n  myStepper.step(-50);\n  delay(500);\n}\n",
+  "w": 430,
+  "h": 388
+ },
+ "wokwi-biaxial-stepper": {
+  "stats": {
+   "blocks": 10,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <Stepper.h>\nconst int STEPPER_STEPS_PER_REV = 200;\nStepper myStepper(STEPPER_STEPS_PER_REV, 8, 9, 10, 11);\n\nvoid setup() {\n  myStepper.setSpeed(20);\n}\n\nvoid loop() {\n  myStepper.step(10);\n  delay(200);\n}\n",
+  "w": 398,
+  "h": 313
+ },
+ "custom-relay-module": {
+  "stats": {
+   "blocks": 9,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(7, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(7, HIGH);\n  delay(2000);\n  digitalWrite(7, LOW);\n  delay(2000);\n}\n",
+  "w": 302,
+  "h": 304
+ },
+ "custom-dc-motor": {
+  "stats": {
+   "blocks": 20,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\nconst int ENA = 5, IN1 = 7, IN2 = 8;\nvoid motorRun(int in1, int in2, int en, int dir, int speed) {\n  digitalWrite(in1, dir > 0 ? HIGH : LOW);\n  digitalWrite(in2, dir < 0 ? HIGH : LOW);\n  analogWrite(en, dir == 0 ? 0 : speed);\n}\nconst int MOTOR_A_IN1 = 7;\nconst int MOTOR_A_IN2 = 8;\nconst int MOTOR_A_EN = 5;\n\nvoid setup() {\n  pinMode(MOTOR_A_IN1, OUTPUT);\n  pinMode(MOTOR_A_IN2, OUTPUT);\n  pinMode(MOTOR_A_EN, OUTPUT);\n}\n\nvoid loop() {\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 1, 255);\n  delay(2000);\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 1, 120);\n  delay(2000);\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, -1, 200);\n  delay(2000);\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 0, 0);\n  delay(1000);\n}\n",
+  "w": 482,
+  "h": 567
+ },
+ "custom-l298n": {
+  "stats": {
+   "blocks": 36,
+   "code": 3
+  },
+  "generated": "// Generated from Blocks.\n// Robot car: left motor on A, right motor on B\nint speed;\nconst int ENA = 5, IN1 = 7, IN2 = 8;\nconst int ENB = 6, IN3 = 9, IN4 = 10;\nvoid motorRun(int in1, int in2, int en, int dir, int speed) {\n  digitalWrite(in1, dir > 0 ? HIGH : LOW);\n  digitalWrite(in2, dir < 0 ? HIGH : LOW);\n  analogWrite(en, dir == 0 ? 0 : speed);\n}\nconst int MOTOR_A_IN1 = 7;\nconst int MOTOR_A_IN2 = 8;\nconst int MOTOR_A_EN = 5;\nconst int MOTOR_B_IN1 = 9;\nconst int MOTOR_B_IN2 = 10;\nconst int MOTOR_B_EN = 6;\nvoid forward(int speed) {\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 1, speed);\n  motorRun(MOTOR_B_IN1, MOTOR_B_IN2, MOTOR_B_EN, 1, speed);\n}\nvoid spinLeft(int speed) {\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, -1, speed);\n  motorRun(MOTOR_B_IN1, MOTOR_B_IN2, MOTOR_B_EN, 1, speed);\n}\nvoid stopMotors() {\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 0, 0);\n  motorRun(MOTOR_B_IN1, MOTOR_B_IN2, MOTOR_B_EN, 0, 0);\n}\n\nvoid setup() {\n  pinMode(MOTOR_A_IN1, OUTPUT);\n  pinMode(MOTOR_A_IN2, OUTPUT);\n  pinMode(MOTOR_A_EN, OUTPUT);\n  pinMode(MOTOR_B_IN1, OUTPUT);\n  pinMode(MOTOR_B_IN2, OUTPUT);\n  pinMode(MOTOR_B_EN, OUTPUT);\n}\n\nvoid loop() {\n  forward(200);\n  delay(1500);\n  spinLeft(160);\n  delay(700);\n  forward(200);\n  delay(1500);\n  stopMotors();\n  delay(1000);\n}\n",
+  "w": 978,
+  "h": 689
+ },
+ "custom-l293d": {
+  "stats": {
+   "blocks": 16,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\nconst int EN = 5, IN1 = 7, IN2 = 8;\nvoid motorRun(int in1, int in2, int en, int dir, int speed) {\n  digitalWrite(in1, dir > 0 ? HIGH : LOW);\n  digitalWrite(in2, dir < 0 ? HIGH : LOW);\n  analogWrite(en, dir == 0 ? 0 : speed);\n}\nconst int MOTOR_A_IN1 = 7;\nconst int MOTOR_A_IN2 = 8;\nconst int MOTOR_A_EN = 5;\n\nvoid setup() {\n  pinMode(MOTOR_A_IN1, OUTPUT);\n  pinMode(MOTOR_A_IN2, OUTPUT);\n  pinMode(MOTOR_A_EN, OUTPUT);\n}\n\nvoid loop() {\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 1, 255);\n  delay(2000);\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, -1, 150);\n  delay(2000);\n  motorRun(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_EN, 0, 0);\n  delay(1000);\n}\n",
+  "w": 482,
+  "h": 493
+ },
+ "custom-battery": {
+  "stats": {
+   "blocks": 4,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(7, OUTPUT);\n  digitalWrite(7, HIGH);\n}\n\nvoid loop() {\n\n}\n",
+  "w": 295,
+  "h": 224
+ },
+ "custom-sensor-shield": {
+  "stats": {
+   "blocks": 19,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(3, INPUT);\n  pinMode(4, INPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(3) == HIGH)) {\n    Serial.print(\"Touch: yes\");\n  }\n  else {\n    Serial.print(\"Touch: no\");\n  }\n  if ((digitalRead(4) == LOW)) {\n    Serial.println(\"   Obstacle: yes\");\n  }\n  else {\n    Serial.println(\"   Obstacle: no\");\n  }\n  delay(300);\n}\n",
+  "w": 524,
+  "h": 521
+ },
+ "custom-ir-obstacle": {
+  "stats": {
+   "blocks": 15,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == LOW)) {\n    digitalWrite(13, HIGH);\n    Serial.println(\"Obstacle!\");\n  }\n  else {\n    digitalWrite(13, LOW);\n    Serial.println(\"Clear\");\n  }\n  delay(200);\n}\n",
+  "w": 457,
+  "h": 445
+ },
+ "custom-line-sensor": {
+  "stats": {
+   "blocks": 18,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\n\nvoid setup() {\n  pinMode(2, INPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if ((digitalRead(2) == HIGH)) {\n    Serial.print(\"On the line  \");\n  }\n  else {\n    Serial.print(\"Off the line \");\n  }\n  Serial.print(\"(AO = \");\n  Serial.print(analogRead(A0));\n  Serial.println(\")\");\n  delay(250);\n}\n",
+  "w": 522,
+  "h": 477
+ },
+ "custom-touch-sensor": {
+  "stats": {
+   "blocks": 32,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint lampOn;\nint touched;\nint wasTouched;\n\nvoid setup() {\n  wasTouched = 0;\n  lampOn = 0;\n  pinMode(2, INPUT);\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  touched = (digitalRead(2) == HIGH);\n  if (((touched == 1) && (wasTouched == 0))) {\n    lampOn = (1 - lampOn);\n  }\n  wasTouched = touched;\n  if ((lampOn == 1)) {\n    digitalWrite(13, HIGH);\n  }\n  else {\n    digitalWrite(13, LOW);\n  }\n  delay(20);\n}\n",
+  "w": 646,
+  "h": 556
+ },
+ "custom-hall-sensor": {
+  "stats": {
+   "blocks": 28,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint count;\nint near;\nint wasNear;\n\nvoid setup() {\n  wasNear = 0;\n  count = 0;\n  pinMode(2, INPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  near = (digitalRead(2) == LOW);\n  if (((near == 1) && (wasNear == 0))) {\n    count++;\n    Serial.print(\"Magnet passes: \");\n    Serial.println(count);\n  }\n  wasNear = near;\n  delay(20);\n}\n",
+  "w": 600,
+  "h": 505
+ },
+ "custom-soil-moisture": {
+  "stats": {
+   "blocks": 20,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint moisture;\n\nvoid setup() {\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  moisture = constrain(map(analogRead(A0), 1023, 307, 0, 100), 0, 100);\n  Serial.print(\"Moisture: \");\n  Serial.print(moisture);\n  Serial.println(\"%\");\n  if ((moisture < 30)) {\n    digitalWrite(13, HIGH);\n  }\n  else {\n    digitalWrite(13, LOW);\n  }\n  delay(500);\n}\n",
+  "w": 467,
+  "h": 493
+ },
+ "custom-water-level": {
+  "stats": {
+   "blocks": 19,
+   "code": 0
+  },
+  "generated": "// Generated from Blocks.\nint level;\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  level = constrain(map(analogRead(A0), 0, 696, 0, 100), 0, 100);\n  Serial.print(\"Water level: \");\n  Serial.print(level);\n  Serial.println(\"%\");\n  if ((level > 80)) {\n    Serial.println(\"  Almost full!\");\n  }\n  delay(500);\n}\n",
+  "w": 465,
+  "h": 437
+ },
+ "custom-lm35": {
+  "stats": {
+   "blocks": 15,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\nfloat celsius;\n\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  celsius = (analogRead(A0) * 500.0 / 1023.0);\n  Serial.print(\"Temperature: \");\n  Serial.print(celsius);\n  Serial.println(\" C\");\n  delay(500);\n}\n",
+  "w": 497,
+  "h": 456
+ },
+ "wokwi-lcd1602": {
+  "stats": {
+   "blocks": 20,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <LiquidCrystal.h>\nLiquidCrystal lcd(12, 11, 5, 4, 3, 2);\n\nvoid setup() {\n  lcd.begin(16, 2);\n  lcd.setCursor(0, 0);\n    lcd.print(\"Hello, world!\");\n}\n\nvoid loop() {\n  lcd.setCursor(0, 1);\n    lcd.print(\"Seconds: \");\n  lcd.setCursor(9, 1);\n    lcd.print((millis() / 1000));\n  delay(200);\n}\n",
+  "w": 679,
+  "h": 388
+ },
+ "wokwi-lcd2004": {
+  "stats": {
+   "blocks": 20,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <LiquidCrystal.h>\nLiquidCrystal lcd20x4(12, 11, 5, 4, 3, 2);\n\nvoid setup() {\n  lcd20x4.begin(20, 4);\n  lcd20x4.setCursor(0, 0);\n    lcd20x4.print(\"Hello, world!\");\n}\n\nvoid loop() {\n  lcd20x4.setCursor(0, 1);\n    lcd20x4.print(\"Seconds: \");\n  lcd20x4.setCursor(9, 1);\n    lcd20x4.print((millis() / 1000));\n  delay(200);\n}\n",
+  "w": 712,
+  "h": 388
+ },
+ "wokwi-lcd1602-i2c": {
+  "stats": {
+   "blocks": 21,
+   "code": 2
+  },
+  "generated": "// Generated from Blocks.\n#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcdI2c(0x27, 16, 2);\n\nvoid setup() {\n  lcdI2c.init();\n  lcdI2c.backlight();\n  lcdI2c.setCursor(0, 0);\n    lcdI2c.print(\"I2C LCD ready\");\n}\n\nvoid loop() {\n  lcdI2c.setCursor(0, 1);\n    lcdI2c.print(\"Seconds: \");\n  lcdI2c.setCursor(9, 1);\n    lcdI2c.print((millis() / 1000));\n  delay(200);\n}\n",
+  "w": 749,
+  "h": 335
+ },
+ "wokwi-lcd2004-i2c": {
+  "stats": {
+   "blocks": 21,
+   "code": 2
+  },
+  "generated": "// Generated from Blocks.\n#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcd20x4I2c(0x27, 20, 4);\n\nvoid setup() {\n  lcd20x4I2c.init();\n  lcd20x4I2c.backlight();\n  lcd20x4I2c.setCursor(0, 0);\n    lcd20x4I2c.print(\"I2C LCD ready\");\n}\n\nvoid loop() {\n  lcd20x4I2c.setCursor(0, 1);\n    lcd20x4I2c.print(\"Seconds: \");\n  lcd20x4I2c.setCursor(9, 1);\n    lcd20x4I2c.print((millis() / 1000));\n  delay(200);\n}\n",
+  "w": 749,
+  "h": 335
+ },
+ "wokwi-ssd1306": {
+  "stats": {
+   "blocks": 25,
+   "code": 3
+  },
+  "generated": "// Generated from Blocks.\n#include <Adafruit_SSD1306.h>\n#include <Adafruit_GFX.h>\n#include <Wire.h>\nAdafruit_SSD1306 oled(128, 64, &Wire, -1);\n\nvoid setup() {\n  oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n\n}\n\nvoid loop() {\n  oled.clearDisplay();\n  oled.setCursor(0, 0);\n    oled.print(\"Hello!\");\n  oled.setCursor(0, 20);\n    oled.print(\"Seconds:\");\n  oled.setCursor(60, 20);\n    oled.print((millis() / 1000));\n  oled.display();\n  delay(100);\n}\n",
+  "w": 650,
+  "h": 493
+ },
+ "wokwi-hx711": {
+  "stats": {
+   "blocks": 11,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <HX711.h>\nHX711 scale;\n\nvoid setup() {\n  scale.begin(3, 2);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.print(\"Raw reading: \");\n  Serial.println(scale.read());\n  delay(500);\n}\n",
+  "w": 458,
+  "h": 314
+ },
+ "wokwi-ds1307": {
+  "stats": {
+   "blocks": 17,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <RTClib.h>\nRTC_DS1307 rtc;\n\nvoid setup() {\n  rtc.begin();\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.print(rtc.now().hour());\n  Serial.print(\":\");\n  Serial.print(rtc.now().minute());\n  Serial.print(\":\");\n  Serial.println(rtc.now().second());\n  delay(1000);\n}\n",
+  "w": 428,
+  "h": 424
+ },
+ "wokwi-mpu6050": {
+  "stats": {
+   "blocks": 22,
+   "code": 3
+  },
+  "generated": "// Generated from Blocks.\n#include <Adafruit_MPU6050.h>\n#include <Adafruit_Sensor.h>\n#include <Wire.h>\nAdafruit_MPU6050 mpu;\nfloat mpu6050ReadAccelX() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return a.acceleration.x; }\nfloat mpu6050ReadAccelY() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return a.acceleration.y; }\nfloat mpu6050ReadAccelZ() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return a.acceleration.z; }\nfloat mpu6050ReadGyroX() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return g.gyro.x; }\nfloat mpu6050ReadGyroY() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return g.gyro.y; }\nfloat mpu6050ReadGyroZ() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return g.gyro.z; }\nfloat mpu6050ReadTemp() { sensors_event_t a, g, t; mpu.getEvent(&a, &g, &t); return t.temperature; }\n\nvoid setup() {\n  mpu.begin();\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  Serial.print(\"Accel X/Y/Z: \");\n  Serial.print(mpu6050ReadAccelX());\n  Serial.print(\" \");\n  Serial.print(mpu6050ReadAccelY());\n  Serial.print(\" \");\n  Serial.println(mpu6050ReadAccelZ());\n  delay(500);\n}\n",
+  "w": 464,
+  "h": 566
+ },
+ "wokwi-ir-receiver": {
+  "stats": {
+   "blocks": 14,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <IRremote.hpp>\n\nvoid setup() {\n  IrReceiver.begin(2, DISABLE_LED_FEEDBACK);\n  Serial.begin(9600);\n  Serial.println(\"Waiting for a remote...\");\n}\n\nvoid loop() {\n  if (IrReceiver.decode()) {\n    Serial.print(\"Button code: \");\n    Serial.println(IrReceiver.decodedIRData.command);\n    IrReceiver.resume();\n  }\n}\n",
+  "w": 492,
+  "h": 380
+ },
+ "wokwi-ir-remote": {
+  "stats": {
+   "blocks": 10,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <IRremote.hpp>\n\nvoid setup() {\n  IrReceiver.begin(2, DISABLE_LED_FEEDBACK);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  if (IrReceiver.decode()) {\n    Serial.println(IrReceiver.decodedIRData.command);\n    IrReceiver.resume();\n  }\n}\n",
+  "w": 460,
+  "h": 305
+ },
+ "wokwi-microsd-card": {
+  "stats": {
+   "blocks": 10,
+   "code": 1
+  },
+  "generated": "// Generated from Blocks.\n#include <SD.h>\n\nvoid setup() {\n  Serial.begin(9600);\n  if (SD.begin(10)) {\n    Serial.println(\"SD card ready\");\n  }\n  else {\n    Serial.println(\"No SD card\");\n  }\n}\n\nvoid loop() {\n\n}\n",
+  "w": 489,
+  "h": 324
+ },
+ "wokwi-ili9341": {
+  "stats": {
+   "blocks": 12,
+   "code": 4
+  },
+  "generated": "// Generated from Blocks.\n#include <Adafruit_ILI9341.h>\n#include <Adafruit_GFX.h>\nAdafruit_ILI9341 tft(10, 9);\n\nvoid setup() {\n  tft.begin();\n  tft.fillScreen(ILI9341_BLUE);\n  tft.setTextSize(3);\n  tft.setCursor(20, 40);\n    tft.setTextColor(ILI9341_WHITE);\n    tft.print(\"Hello!\");\n  tft.fillCircle(120, 200, 50, ILI9341_ORANGE);\n}\n\nvoid loop() {\n\n}\n",
+  "w": 519,
+  "h": 313
+ }
+}

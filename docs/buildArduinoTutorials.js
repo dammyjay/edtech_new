@@ -50,6 +50,22 @@ function picture(t) {
   ];
 }
 
+// The tutorial code as blocks (Text → Blocks), captured by
+// captureLabScreenshots.js "tutorialblocks". Tall pictures are scaled to fit a page.
+function blocksPicture(t) {
+  const file = path.join(IMG_DIR, t.tag + "-blocks.jpg");
+  if (!fs.existsSync(file)) return [];
+  const data = fs.readFileSync(file);
+  const { w, h } = jpegSize(data);
+  const k = Math.min(560 / w, 760 / h, 0.6);
+  return [
+    new Paragraph({ spacing: { before: 160, after: 60 }, keepNext: true, children: [run("The same code as blocks", { bold: true, color: BRAND })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 40 }, keepNext: true,
+      children: [new ImageRun({ type: "jpg", data, transformation: { width: Math.round(w * k), height: Math.round(h * k) }, altText: { title: t.label + " blocks", description: t.label + " code as blocks", name: t.tag + "-blocks" } })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [run("In the lab: 🧩 Load as blocks. Grey blocks hold C++ that has no block (library calls, arrays…), written exactly as in the text code.", { italics: true, color: MUTED, size: 18 })] }),
+  ];
+}
+
 function cell(children, { width, fill, header } = {}) {
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
@@ -119,6 +135,7 @@ function tutorial(t) {
     ...wiringTable(t),
     new Paragraph({ heading: HeadingLevel.HEADING_3, children: [run(`${n + 1}. Code it`)] }),
     codeBlock(t.code),
+    ...blocksPicture(t),
     new Paragraph({ heading: HeadingLevel.HEADING_3, children: [run(`${n + 2}. Test it in the simulator`)] }),
     ...list(t.test, true),
     new Paragraph({ heading: HeadingLevel.HEADING_3, children: [run("How the code works")] }),

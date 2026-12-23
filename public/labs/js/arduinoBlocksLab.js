@@ -30,11 +30,13 @@ const CORE_TOOLBOX_CATEGORIES = [
         inputs: { VALUE: { shadow: { type: "math_number", fields: { NUM: 128 } } } },
       },
       { kind: "block", type: "analog_read" },
+      { kind: "block", type: "arduino_level" },
       {
         kind: "block",
         type: "arduino_delay",
         inputs: { MS: { shadow: { type: "math_number", fields: { NUM: 1000 } } } },
       },
+      { kind: "block", type: "arduino_millis" },
     ],
   },
   {
@@ -73,6 +75,16 @@ const CORE_TOOLBOX_CATEGORIES = [
         inputs: { TIMES: { shadow: { type: "math_number", fields: { NUM: 10 } } } },
       },
       { kind: "block", type: "controls_whileUntil" },
+      {
+        kind: "block",
+        type: "controls_for",
+        inputs: {
+          FROM: { shadow: { type: "math_number", fields: { NUM: 1 } } },
+          TO: { shadow: { type: "math_number", fields: { NUM: 10 } } },
+          BY: { shadow: { type: "math_number", fields: { NUM: 1 } } },
+        },
+      },
+      { kind: "block", type: "controls_flow_statements" },
     ],
   },
   {
@@ -82,6 +94,17 @@ const CORE_TOOLBOX_CATEGORIES = [
     contents: [
       { kind: "block", type: "math_arithmetic" },
       { kind: "block", type: "math_number" },
+      { kind: "block", type: "math_modulo" },
+      {
+        kind: "block",
+        type: "arduino_map",
+        inputs: {
+          FROM_LOW: { shadow: { type: "math_number", fields: { NUM: 0 } } },
+          FROM_HIGH: { shadow: { type: "math_number", fields: { NUM: 1023 } } },
+          TO_LOW: { shadow: { type: "math_number", fields: { NUM: 0 } } },
+          TO_HIGH: { shadow: { type: "math_number", fields: { NUM: 255 } } },
+        },
+      },
     ],
   },
   {
@@ -143,6 +166,19 @@ const CORE_TOOLBOX_CATEGORIES = [
   // "to do something … return" (int function), plus a call block for every
   // function defined. Generated as real C++ functions (generators.js).
   { kind: "category", name: "Functions", colour: "#9A5CA6", custom: "PROCEDURE" },
+  // Plain C++ for anything the blocks don't cover — also what Text → Blocks
+  // uses for library calls, arrays, switch… (textToBlocks.js).
+  {
+    kind: "category",
+    name: "Code",
+    colour: "#78909C",
+    contents: [
+      { kind: "block", type: "arduino_globals" },
+      { kind: "block", type: "arduino_code" },
+      { kind: "block", type: "arduino_code_expr" },
+      { kind: "block", type: "arduino_code_wrap" },
+    ],
+  },
 ];
 
 let blocksWorkspace = null;
@@ -200,7 +236,7 @@ function initBlocksWorkspace() {
     toolbox: buildToolbox(),
     trashcan: true,
     // A sketch has exactly one setup() and one loop().
-    maxInstances: { arduino_setup: 1, arduino_loop: 1 },
+    maxInstances: { arduino_setup: 1, arduino_loop: 1, arduino_globals: 1 },
     grid: { spacing: 20, length: 3, colour: "#e0e0e0", snap: true },
     // pinch defaults to true whenever wheel or controls is already on,
     // but set explicitly rather than relying on that default holding
@@ -298,19 +334,98 @@ async function switchToTextMode() {
 async function switchToBlocksMode() {
   const textNow = typeof codeEditor !== "undefined" && codeEditor ? codeEditor.getValue() : "";
   const textWasEdited = currentMode === "text" && textNow !== lastGeneratedCode;
-  if (textWasEdited) {
+  if (textWasEdited && textNow.trim()) {
     const ok = window.showConfirm
       ? await window.showConfirm(
-          "Switching to Blocks mode will replace your code with what the blocks produce. (If you come straight back to Text without changing any blocks, your text code comes back.) Continue?",
-          { confirmText: "Switch to Blocks", cancelText: "Stay in Text" }
+          "Turn your text code into blocks? Anything without a matching block becomes a grey code block, so your sketch still works the same. (Come straight back to Text without changing a block and your exact text, with its comments, comes back.)",
+          { confirmText: "Convert to blocks", cancelText: "Stay in Text" }
         )
-      : confirm("Switching to Blocks mode will overwrite your manual text edits. Continue?");
+      : confirm("Turn your text code into blocks?");
     if (!ok) return;
+    let result;
+    try {
+      result = await convertTextToBlocks(textNow);
+    } catch (err) {
+      console.error("Text → Blocks failed:", err);
+      const where = err && err.line ? ` (line ${err.line})` : "";
+      if (typeof showToast === "function") showToast(`Couldn't turn this code into blocks${where}: ${err && err.message ? err.message : err}`);
+      return;
+    }
     textStash = { code: textNow, blocksChanged: false };
+    currentMode = "blocks";
+    setModeButtonsActive();
+    regenerateCodeFromBlocks();
+    if (typeof showToast === "function") {
+      const { blocks, code } = result.stats;
+      showToast(code ? `Converted to blocks — ${code} of ${blocks} blocks are grey code blocks (C++ the blocks don't cover)` : "Converted to blocks");
+    }
+    return;
   }
   currentMode = "blocks";
   setModeButtonsActive();
   regenerateCodeFromBlocks();
+}
+
+// Text → Blocks (textToBlocks.js): replaces the workspace with blocks built
+// from a sketch. The circuit on the canvas tells the converter which part
+// sits on which pin, so e.g. digitalRead(2) == LOW on a push button becomes
+// the Push Button extension's "button is pressed" block. Every extension the
+// result uses is switched on (script loaded) before the load — Blockly can't
+// load blocks whose type isn't registered. Throws when the code can't be read.
+async function convertTextToBlocks(code) {
+  if (!window.ArduinoTextToBlocks || !blocksWorkspace) throw new Error("Blocks aren't ready yet");
+  let pinParts = {};
+  try { pinParts = typeof window.ArduinoLabCircuitPins === "function" ? window.ArduinoLabCircuitPins() : {}; } catch (e) { console.warn("Circuit pin map failed:", e); }
+  const result = window.ArduinoTextToBlocks.convert(code, { pinParts });
+  await ensureExtensionsFor(result.types || []);
+  Blockly.Events.disable();
+  try {
+    blocksWorkspace.clear();
+    Blockly.serialization.workspaces.load(result.workspace, blocksWorkspace);
+    layoutTopBlocks(blocksWorkspace);
+  } finally {
+    Blockly.Events.enable();
+  }
+  blocksWorkspace.scrollCenter();
+  return result;
+}
+
+// Switches on an extension for every block type the converter used that
+// belongs to one — preferring the extension whose part is on the canvas
+// (several, e.g. NeoPixel strip / ring / matrix, share block types).
+async function ensureExtensionsFor(types) {
+  const exts = Object.values(window.ARDUINO_BLOCK_EXTENSIONS || {});
+  let onCanvas = new Set();
+  try { onCanvas = new Set([...placedComponents.values()].map((c) => c.tag)); } catch (e) { /* no circuit */ }
+  for (const type of types) {
+    const owners = exts.filter((x) => (x.blockTypes || []).includes(type));
+    if (!owners.length || owners.some((x) => activeExtensionIds.includes(x.id))) continue;
+    const pick = owners.find((x) => onCanvas.has(x.componentTag)) || owners[0];
+    await addExtension(pick.id);
+  }
+}
+
+// Stacks "top of sketch", setup and loop down the left, functions in a
+// second column — using each block's real rendered size so none overlap.
+function layoutTopBlocks(ws) {
+  const top = ws.getTopBlocks(false);
+  const order = ["arduino_globals", "arduino_setup", "arduino_loop"];
+  const left = order.map((t) => top.find((b) => b.type === t)).filter(Boolean);
+  const right = top.filter((b) => !order.includes(b.type));
+  const place = (list, x) => {
+    let y = 20;
+    let width = 0;
+    for (const b of list) {
+      const xy = b.getRelativeToSurfaceXY();
+      b.moveBy(x - xy.x, y - xy.y);
+      const r = b.getHeightWidth();
+      y += r.height + 40;
+      width = Math.max(width, r.width);
+    }
+    return width;
+  };
+  const w = place(left, 20);
+  place(right, 20 + w + 60);
 }
 
 // ---------- Add Extension ----------
@@ -460,6 +575,16 @@ window.ArduinoBlocksLab = {
   // For code put in the editor by something other than the blocks
   // (example sketches): show it as text so no save overwrites it.
   useTextMode: () => { if (currentMode !== "text") switchToTextMode(); },
+  // Shows a sketch as blocks (tutorials' "Load as blocks"). Returns the
+  // conversion stats; throws if the code can't be read.
+  showCodeAsBlocks: async (code) => {
+    const result = await convertTextToBlocks(code);
+    textStash = null;
+    currentMode = "blocks";
+    setModeButtonsActive();
+    regenerateCodeFromBlocks();
+    return result.stats;
+  },
   getActiveExtensionIds: () => activeExtensionIds.slice(),
   getWorkspaceJson: () => (blocksWorkspace ? Blockly.serialization.workspaces.save(blocksWorkspace) : null),
   // regenerateCodeFromBlocks() normally only runs 300ms after the last

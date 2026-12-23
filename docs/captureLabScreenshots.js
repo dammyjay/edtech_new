@@ -49,7 +49,7 @@ const pages = {
   "/blockly": () => render("labs/blockly/editor", { ...base, spriteCategories: SPRITE_CATS, backgroundCategories: BG_CATS, defaultSpriteCostumes: [], defaultSpriteSounds: [] }),
   "/arduino": () => render("labs/arduino/editor", { ...base, componentCategories: CATS, uncategorizedComponents: [], streak: 0, tutorialMenu: TUT_MENU }),
   "/tutorials": () => render("labs/arduino/tutorials", { ...base, title: "Tutorials", list: TUT.tutorials, single: false, embed: false, menu: TUT_MENU, wiringRows: TUT.wiringRows,
-    imageFor: (t) => (fs.existsSync(path.join(outDir, "tutorials", t.tag + ".jpg")) ? "/labs/docs-img/tutorials/" + t.tag + ".jpg" : null) }),
+    imageFor: (t, sfx = "") => (fs.existsSync(path.join(outDir, "tutorials", t.tag + sfx + ".jpg")) ? "/labs/docs-img/tutorials/" + t.tag + sfx + ".jpg" : null) }),
 };
 
 // ------------------------------------------------------------ sample projects
@@ -237,7 +237,7 @@ const server = http.createServer((req, res) => {
   tm = url.match(/^\/labs\/arduino\/tutorials\/([^/]+)$/);
   if (tm && TUT.byTag[decodeURIComponent(tm[1])]) { const t = TUT.byTag[decodeURIComponent(tm[1])]; res.setHeader("Content-Type", "text/html");
     return res.end(render("labs/arduino/tutorials", { ...base, title: t.label, list: [t], single: true, embed: /embed=1/.test(req.url), menu: TUT_MENU, wiringRows: TUT.wiringRows,
-      imageFor: (x) => (fs.existsSync(path.join(outDir, "tutorials", x.tag + ".jpg")) ? "/labs/docs-img/tutorials/" + x.tag + ".jpg" : null) })); }
+      imageFor: (x, sfx = "") => (fs.existsSync(path.join(outDir, "tutorials", x.tag + sfx + ".jpg")) ? "/labs/docs-img/tutorials/" + x.tag + sfx + ".jpg" : null) })); }
   if (url === "/labs/arduino/compile") return body(async (b) => json(compileSketch ? await compileSketch(b.code) : { success: false, error: "No compiler" }));
   if (/^\/labs\/project\//.test(url)) return json({ success: true });
   if (url === "/labs/arduino/models") return json({ success: true, models: [
@@ -791,10 +791,60 @@ async function tutorialsGroup() {
   await p.close();
 }
 
+// Each tutorial's code turned into blocks (Text → Blocks, textToBlocks.js):
+// a picture of the blocks for the tutorial page / Word guide, plus the C++
+// the blocks generate (docs-img/tutorials/_blocks.json) so it can be
+// compiled to prove the conversion keeps the sketch working.
+async function tutorialBlocksGroup() {
+  const p = await open("/arduino?d=ardempty", 1600, 1000, 1.5); await arduinoReady(p);
+  await p.waitForFunction(() => window.ArduinoTextToBlocks && window.ArduinoBlocksLab, { timeout: 60000 });
+  const only2 = process.env.TUT ? process.env.TUT.split(",") : null;
+  const out = {};
+  for (const t of TUT.tutorials) {
+    if (only2 && !only2.includes(t.tag)) continue;
+    const r = await p.evaluate(async (tag, code) => {
+      try {
+        // The tutorial's own circuit first, so parts map to extension blocks.
+        document.getElementById("__blocksShot")?.remove();
+        if (!(await window.ArduinoLabTutorials.load(tag, { confirm: false, blocks: true }))) throw new Error("load failed");
+        const stats = window.ArduinoTextToBlocks.convert(code, { pinParts: window.ArduinoLabCircuitPins() }).stats;
+        const generated = window.ArduinoBlocksLab.getCurrentMode() === "blocks" ? codeEditor.getValue() : "";
+        if (!generated) throw new Error("not converted to blocks");
+        const json = window.ArduinoBlocksLab.getWorkspaceJson();
+        // Clean picture: a separate read-only workspace sized to its blocks.
+        let host = document.getElementById("__blocksShot");
+        if (host) host.remove();
+        host = document.createElement("div");
+        host.id = "__blocksShot";
+        host.style.cssText = "position:fixed;left:0;top:0;width:2400px;height:3000px;background:#fff;z-index:2147483647;";
+        document.body.appendChild(host);
+        const ws = Blockly.inject(host, { readOnly: true, renderer: "geras", zoom: { startScale: 1 }, move: { scrollbars: false } });
+        Blockly.serialization.workspaces.load(json, ws);
+        layoutTopBlocks(ws);
+        const box = ws.getBlocksBoundingBox();
+        ws.scroll(-box.left + 16, -box.top + 16);
+        return { stats, generated, w: Math.ceil(box.right - box.left + 32), h: Math.ceil(box.bottom - box.top + 32) };
+      } catch (e) {
+        return { error: String(e && e.message || e) };
+      }
+    }, t.tag, t.code);
+    if (r.error) { console.log("  ✗", t.tag, r.error); out[t.tag] = { error: r.error }; continue; }
+    await sleep(300);
+    await shot(p, "tutorials/" + t.tag + "-blocks", { x: 0, y: 0, width: Math.min(r.w, 2400), height: Math.min(r.h, 3000) });
+    out[t.tag] = { stats: r.stats, generated: r.generated, w: r.w, h: r.h };
+  }
+  await p.evaluate(() => document.getElementById("__blocksShot")?.remove());
+  const resFile = path.join(outDir, "tutorials", "_blocks.json");
+  const prev = fs.existsSync(resFile) ? JSON.parse(fs.readFileSync(resFile, "utf8")) : {};
+  fs.writeFileSync(resFile, JSON.stringify({ ...prev, ...out }, null, 1));
+  console.log("tutorial blocks:", Object.values(out).filter((v) => !v.error).length, "of", Object.keys(out).length);
+  await p.close();
+}
+
 server.listen(0, async () => {
   origin = `http://localhost:${server.address().port}`;
   browser = await puppeteer.launch({ headless: "new", protocolTimeout: 900000 }) /* slow first compile blocks the mock server */;
-  const groups = { general, web: webGroup, python: pythonGroup, blockly: blocklyGroup, blocklycats: blocklyCats, arduino: arduinoGroup, arduino3d: arduino3dGroup, parts: partsGroup, motors: motorsGroup, tutorials: tutorialsGroup };
+  const groups = { general, web: webGroup, python: pythonGroup, blockly: blocklyGroup, blocklycats: blocklyCats, arduino: arduinoGroup, arduino3d: arduino3dGroup, parts: partsGroup, motors: motorsGroup, tutorials: tutorialsGroup, tutorialblocks: tutorialBlocksGroup };
   for (const [k, fn] of Object.entries(groups)) {
     if (!want(k)) continue;
     console.log("==", k);

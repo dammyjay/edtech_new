@@ -593,6 +593,7 @@ module.exports = {
               ["Functions", "Make your own: “to do something” becomes a void function, “to do something … return” a function that returns a number. Click ⚙ on it to add inputs, rename it, then use its call block (it appears in Functions) inside setup, loop or another function."],
               ["+ Add Extension", "Adds a component's own blocks to the palette, for example Servo, LCD, NeoPixel, Ultrasonic Sensor, Keypad, OLED and more (see the list below)."],
               ["{ } Text mode", "Write real Arduino C++ in a full code editor. Switching to Text keeps the code; switching back to Blocks rebuilds code from your blocks."],
+              ["Text → Blocks", "Typed or edited code in Text? Press 🧩 Blocks and choose Convert to blocks: your sketch becomes blocks. Build the circuit first: the parts on each pin decide which extension block is used (a button on pin 2 gives “button is pressed”, an L298N gives “run motor”), and those extensions switch on by themselves. Anything with no matching block becomes a grey code block that keeps working."],
               ["Serial Monitor", "Shows Serial.print output at 9600 baud. Start with Serial.begin(9600) in setup()."],
               ["Compile errors", "If the code does not compile, the error is shown with the line; fix it and Run again."],
             ] },
