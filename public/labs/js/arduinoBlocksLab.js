@@ -246,6 +246,7 @@ function onWorkspaceChanged(event) {
   // Only Blocks mode derives the code from the blocks; in Text mode the
   // typed sketch is the source of truth and must never be overwritten.
   if (currentMode !== "blocks") return;
+  if (textStash && blocksWorkspace && !blocksWorkspace.isDragging()) textStash.blocksChanged = true;
   clearTimeout(regenTimer);
   regenTimer = setTimeout(() => { if (currentMode === "blocks") regenerateCodeFromBlocks(); }, 300);
 }
@@ -276,9 +277,22 @@ function setModeButtonsActive() {
   }
 }
 
+// Text typed (or an example loaded) before switching to Blocks. If the
+// student comes straight back to Text without changing any block, their
+// text comes back instead of the empty sketch the blocks produce.
+let textStash = null;
+
 async function switchToTextMode() {
+  const stash = textStash;
+  textStash = null;
   currentMode = "text";
   setModeButtonsActive();
+  if (stash && !stash.blocksChanged && typeof codeEditor !== "undefined" && codeEditor) {
+    clearTimeout(regenTimer);
+    codeEditor.setValue(stash.code);
+    if (typeof showToast === "function") showToast("Your text code is back");
+    if (typeof scheduleAutoSave === "function") scheduleAutoSave();
+  }
 }
 
 async function switchToBlocksMode() {
@@ -287,11 +301,12 @@ async function switchToBlocksMode() {
   if (textWasEdited) {
     const ok = window.showConfirm
       ? await window.showConfirm(
-          "Switching to Blocks mode will replace your code with what the blocks produce — any manual text edits you made will be lost. Continue?",
+          "Switching to Blocks mode will replace your code with what the blocks produce. (If you come straight back to Text without changing any blocks, your text code comes back.) Continue?",
           { confirmText: "Switch to Blocks", cancelText: "Stay in Text" }
         )
       : confirm("Switching to Blocks mode will overwrite your manual text edits. Continue?");
     if (!ok) return;
+    textStash = { code: textNow, blocksChanged: false };
   }
   currentMode = "blocks";
   setModeButtonsActive();

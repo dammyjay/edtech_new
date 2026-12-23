@@ -32,6 +32,10 @@ router.get("/python", labController.getPythonLab);
 router.get("/arduino", labController.getArduinoLab);
 router.post("/arduino/compile", labController.compileArduinoSketch);
 // 3D builder Toolbox — saved/shared 3D models (controllers/arduino3dModelController.js).
+// Component tutorials (docs/arduinoTutorials.js).
+router.get("/arduino/tutorials", labController.getArduinoTutorialsPage);
+router.get("/arduino/tutorials/:tag/data", labController.getArduinoTutorialData);
+router.get("/arduino/tutorials/:tag", labController.getArduinoTutorialsPage);
 router.get("/arduino/models", arduino3dModelController.listModels);
 router.get("/arduino/models/:id", arduino3dModelController.getModel);
 router.post("/arduino/models", express.json({ limit: "1mb" }), arduino3dModelController.saveModel);

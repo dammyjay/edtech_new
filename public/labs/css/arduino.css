@@ -802,6 +802,7 @@ button {
 .placed-component {
     z-index: 1;
     touch-action: none; /* dragging a part shouldn't also pan the page underneath it */
+    user-select: none; -webkit-user-select: none; /* replaces pointerdown preventDefault, which blocked button/keypad presses */
 }
 
 .placed-component:hover {
@@ -1750,3 +1751,53 @@ body.lab-rec .canvas-wrap.v3d-only .v3d-status { display: none !important; }
    orange; its tooltip says why. */
 .cp-warn { outline: 2px dashed #f76707; outline-offset: 3px; border-radius: 6px; animation: cpWarn 1.2s ease-in-out infinite; }
 @keyframes cpWarn { 50% { outline-color: rgba(247, 103, 7, .25); } }
+
+/* 📘 Tutorial button on each palette part: shows on hover (always on touch). */
+.component { position: relative; }
+.component-tut-btn {
+    margin-left: auto;
+    flex: 0 0 auto;
+    border: 1px solid #d9c27a;
+    background: #fff8e1;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1;
+    padding: 5px 7px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .15s, transform .15s;
+}
+.component:hover .component-tut-btn,
+.component-tut-btn:focus-visible { opacity: 1; }
+.component-tut-btn:hover { transform: scale(1.1); background: #ffecb3; }
+@media (hover: none) { .component-tut-btn { opacity: 1; } }
+.palette-drag-ghost .component-tut-btn { display: none; }
+
+.tut-modal {
+    position: fixed; inset: 0; z-index: 3000;
+    background: rgba(15, 23, 42, .55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+}
+.tut-modal[hidden] { display: none; }
+.tut-modal-box {
+    width: min(980px, 100%); height: min(88vh, 900px);
+    background: #fff; border-radius: 14px; overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+}
+.tut-modal-bar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 14px; background: #b8860b; color: #fff;
+}
+.tut-modal-bar a { color: #fff; font-size: 13px; margin-left: auto; }
+.tut-modal-bar button { background: rgba(255,255,255,.2); border: 0; color: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 15px; }
+.tut-modal-box iframe { flex: 1; border: 0; width: 100%; }
+
+/* Flipping a custom part (motor, driver, relay …) mirrors its drawing so
+   its pins swap sides — but keeps its labels readable. */
+.placed-component[style*="scaleX(-1)"] > svg text {
+    transform: scaleX(-1);
+    transform-box: fill-box;
+    transform-origin: center;
+}

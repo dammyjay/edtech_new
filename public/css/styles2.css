@@ -1004,7 +1004,10 @@
     border-left: 5px solid teal;
 }
 
-canvas {
+/* Not inside the Monaco code editor (labs): its overview-ruler canvas is a
+   thin strip on the right that this rule stretched across the whole editor,
+   leaving a white band over the code that swallowed clicks. */
+canvas:not(.monaco-editor canvas) {
     width: 100% !important;
     height: auto !important;
     margin-top: 20px;

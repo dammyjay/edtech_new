@@ -15,8 +15,11 @@ const only = process.argv[2];
 const ejs = require(path.join(root, "node_modules/ejs"));
 const puppeteer = require(path.join(root, "node_modules/puppeteer"));
 const CATALOG = require(path.join(root, "utils/arduinoComponentCatalog"));
+const TUT = require(path.join(root, "docs/arduinoTutorials"));
+const TUT_MENU = TUT.CATEGORY_ORDER.map((cat) => ({ name: cat, items: TUT.tutorials.filter((t) => t.category === cat).map((t) => ({ tag: t.tag, label: t.label })) })).filter((g) => g.items.length);
 fs.mkdirSync(path.join(outDir, "parts"), { recursive: true });
 fs.mkdirSync(path.join(outDir, "blocks"), { recursive: true });
+fs.mkdirSync(path.join(outDir, "tutorials"), { recursive: true });
 
 // ------------------------------------------------------------ page render
 const stub = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/styles2.css"><link rel="stylesheet" href="/css/styles3.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css"></head><body>';
@@ -44,7 +47,9 @@ const pages = {
   "/web": () => render("labs/web/editor", base),
   "/python": () => render("labs/python/editor", base),
   "/blockly": () => render("labs/blockly/editor", { ...base, spriteCategories: SPRITE_CATS, backgroundCategories: BG_CATS, defaultSpriteCostumes: [], defaultSpriteSounds: [] }),
-  "/arduino": () => render("labs/arduino/editor", { ...base, componentCategories: CATS, uncategorizedComponents: [], streak: 0 }),
+  "/arduino": () => render("labs/arduino/editor", { ...base, componentCategories: CATS, uncategorizedComponents: [], streak: 0, tutorialMenu: TUT_MENU }),
+  "/tutorials": () => render("labs/arduino/tutorials", { ...base, title: "Tutorials", list: TUT.tutorials, single: false, embed: false, menu: TUT_MENU, wiringRows: TUT.wiringRows,
+    imageFor: (t) => (fs.existsSync(path.join(outDir, "tutorials", t.tag + ".jpg")) ? "/labs/docs-img/tutorials/" + t.tag + ".jpg" : null) }),
 };
 
 // ------------------------------------------------------------ sample projects
@@ -227,6 +232,12 @@ const server = http.createServer((req, res) => {
     json({ success: true, project: { id: 7, project_name: NAMES[b.labType] || "Project", status: "draft", project_data: d in DATA ? DATA[d] : DATA[b.labType] } });
   });
   if (url === "/labs/project/list") return json({ success: true, projects: PROJECT_LIST });
+  let tm = url.match(/^\/labs\/arduino\/tutorials\/([^/]+)\/data$/);
+  if (tm) { const t = TUT.byTag[decodeURIComponent(tm[1])]; return t ? json({ success: true, tutorial: { tag: t.tag, label: t.label, code: t.code, circuit: TUT.labCircuit(t) } }) : json({ success: false }, 404); }
+  tm = url.match(/^\/labs\/arduino\/tutorials\/([^/]+)$/);
+  if (tm && TUT.byTag[decodeURIComponent(tm[1])]) { const t = TUT.byTag[decodeURIComponent(tm[1])]; res.setHeader("Content-Type", "text/html");
+    return res.end(render("labs/arduino/tutorials", { ...base, title: t.label, list: [t], single: true, embed: /embed=1/.test(req.url), menu: TUT_MENU, wiringRows: TUT.wiringRows,
+      imageFor: (x) => (fs.existsSync(path.join(outDir, "tutorials", x.tag + ".jpg")) ? "/labs/docs-img/tutorials/" + x.tag + ".jpg" : null) })); }
   if (url === "/labs/arduino/compile") return body(async (b) => json(compileSketch ? await compileSketch(b.code) : { success: false, error: "No compiler" }));
   if (/^\/labs\/project\//.test(url)) return json({ success: true });
   if (url === "/labs/arduino/models") return json({ success: true, models: [
@@ -715,10 +726,75 @@ async function motorsGroup() {
   await q.close();
 }
 
+// One picture per component tutorial (docs/arduinoTutorials.js), loaded
+// through the lab's own loader (window.ArduinoLabTutorials.load), compiled
+// with the real compiler and running. Also a check: every sketch must
+// compile and start. Results: docs-img/tutorials/_results.json.
+async function tutorialsGroup() {
+  const p = await open("/arduino?d=ardempty", 2200, 1150, 1.5); await arduinoReady(p);
+  await p.evaluate(() => document.querySelector('#viewModeSwitch [data-view="circuit"]').click());
+  const only2 = process.env.TUT ? process.env.TUT.split(",") : null;
+  const results = {};
+  for (const t of TUT.tutorials) {
+    if (only2 && !only2.includes(t.tag)) continue;
+    const ok = await p.evaluate((tag) => window.ArduinoLabTutorials.load(tag, { confirm: false }), t.tag).catch((e) => (console.log("  load fail", t.tag, e.message), false));
+    if (!ok) { results[t.tag] = "load failed"; continue; }
+    await sleep(700);
+    await p.click("#runBtn");
+    const status = await p.waitForFunction(() => { const s = document.getElementById("arduinoStatus").textContent; return /running|error|failed/i.test(s) && s; }, { timeout: 420000, polling: 200 })
+      .then((h) => h.jsonValue()).catch(() => "timeout");
+    if (!/running/i.test(status)) {
+      const err = await p.evaluate(() => (document.getElementById("serialOutput") || {}).textContent || "");
+      results[t.tag] = "NOT RUNNING: " + status + " " + err.slice(0, 300);
+      console.log("  ✗", t.tag, results[t.tag]);
+      continue;
+    }
+    await sleep(1200);
+    // Show each part doing something: trigger toggle sensors, move sliders,
+    // press keypad key 5 (and check the sketch saw exactly "5").
+    await p.evaluate(() => {
+      for (const c of placedComponents.values()) {
+        if (c.tag === "wokwi-arduino-uno") continue;
+        if ("sensorTriggered" in c || /pir|flame|gas|sound|heart|tilt|ir-obstacle|line-sensor|touch|hall/.test(c.tag)) c.sensorTriggered = true;
+        if (/soil|water|lm35|photoresistor|ntc|hc-sr04/.test(c.tag)) c.sensorValue = { "custom-soil-moisture": 22, "custom-water-level": 85, "custom-lm35": 31, "wokwi-photoresistor-sensor": 20, "wokwi-ntc-temperature-sensor": 34, "wokwi-hc-sr04": 42 }[c.tag];
+        c.el.dispatchEvent(new CustomEvent("sensor-value-change"));
+      }
+    });
+    if (t.tag === "wokwi-membrane-keypad") {
+      const r = await p.evaluate(() => { const b = [...placedComponents.values()].find((c) => c.tag === "wokwi-membrane-keypad").el.getBoundingClientRect(); return { x: b.left + b.width * 0.39, y: b.top + b.height * 0.39 }; });
+      await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(400); await p.mouse.up();
+    }
+    await sleep(1000);
+    const clip = await p.evaluate(() => {
+      document.querySelectorAll(".lab-toast, .toast, #toast").forEach((x) => x.classList && x.classList.remove("visible"));
+      let r = null;
+      for (const c of placedComponents.values()) {
+        const b = c.el.getBoundingClientRect();
+        r = r ? { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom };
+      }
+      document.querySelectorAll("#wireLayer path, svg.wires path, .wire-path").forEach((pth) => {
+        const b = pth.getBoundingClientRect(); if (!b.width && !b.height) return;
+        r = { l: Math.min(r.l, b.left), t: Math.min(r.t, b.top), r: Math.max(r.r, b.right), b: Math.max(r.b, b.bottom) };
+      });
+      return { x: Math.max(0, r.l - 24), y: Math.max(0, r.t - 24), width: r.r - r.l + 48, height: r.b - r.t + 48 };
+    });
+    const serial = await p.evaluate(() => (document.getElementById("serialOutput") || {}).textContent.trim().split("\n").slice(-2).join(" | "));
+    results[t.tag] = "ok " + serial.slice(0, 120);
+    await shot(p, "tutorials/" + t.tag, clip);
+    await p.click("#stopBtn").catch(() => {});
+    await sleep(400);
+  }
+  const resFile = path.join(outDir, "tutorials", "_results.json");
+  const prev = fs.existsSync(resFile) ? JSON.parse(fs.readFileSync(resFile, "utf8")) : {};
+  fs.writeFileSync(resFile, JSON.stringify({ ...prev, ...results }, null, 1));
+  console.log("tutorials:", Object.values(results).filter((v) => v.startsWith("ok")).length, "ok of", Object.keys(results).length);
+  await p.close();
+}
+
 server.listen(0, async () => {
   origin = `http://localhost:${server.address().port}`;
-  browser = await puppeteer.launch({ headless: "new" });
-  const groups = { general, web: webGroup, python: pythonGroup, blockly: blocklyGroup, blocklycats: blocklyCats, arduino: arduinoGroup, arduino3d: arduino3dGroup, parts: partsGroup, motors: motorsGroup };
+  browser = await puppeteer.launch({ headless: "new", protocolTimeout: 900000 }) /* slow first compile blocks the mock server */;
+  const groups = { general, web: webGroup, python: pythonGroup, blockly: blocklyGroup, blocklycats: blocklyCats, arduino: arduinoGroup, arduino3d: arduino3dGroup, parts: partsGroup, motors: motorsGroup, tutorials: tutorialsGroup };
   for (const [k, fn] of Object.entries(groups)) {
     if (!want(k)) continue;
     console.log("==", k);

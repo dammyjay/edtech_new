@@ -740,6 +740,7 @@ module.exports = {
           title: "Component reference",
           blocks: [
             { p: "Every part your admin can enable in the Components panel. Simulated parts drive or react to your running sketch; Visual only parts can be placed and wired but don't respond yet. Your school's panel may show only some of them." },
+            { tip: "Every part has a full step-by-step tutorial — wiring (with wire colours), code, how to test it in the simulator, and a challenge. In the lab, hover a part in the Components list and click 📘, then Load into my project to build it for you. All tutorials: Arduino Lab → File → Load an example… → 📘 All component tutorials (or /labs/arduino/tutorials), and in the Word document docs/jkthub-arduino-component-tutorials.docx." },
             ...arduinoComponentTables(),
           ],
         },

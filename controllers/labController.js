@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const pool = require("../models/db");
 const { notifyUser } = require("../utils/notify");
 const { getLevelForXp } = require("../utils/xpLevels");
@@ -429,7 +431,50 @@ exports.getArduinoLab = async (req, res) => {
     lessonLab,
     labNewProjectCoinCost,
     viewProject,
+    tutorialMenu: arduinoTutorialMenu(),
   });
+};
+
+// ---------------------------------------------------------------------
+// Arduino component tutorials (content: docs/arduinoTutorials.js — also
+// builds docs/jkthub-arduino-component-tutorials.docx). Each one is a
+// working circuit + sketch + how to test it in the simulator.
+const arduinoTutorials = require("../docs/arduinoTutorials");
+function arduinoTutorialMenu() {
+  return arduinoTutorials.CATEGORY_ORDER.map((cat) => ({
+    name: cat,
+    items: arduinoTutorials.tutorials.filter((t) => t.category === cat).map((t) => ({ tag: t.tag, label: t.label })),
+  })).filter((g) => g.items.length);
+}
+const tutorialImage = (t) => {
+  const rel = "/labs/docs-img/tutorials/" + t.tag + ".jpg";
+  return fs.existsSync(path.join(__dirname, "..", "public", rel)) ? rel : null;
+};
+
+// GET /labs/arduino/tutorials[/:tag] — all tutorials, or just one.
+// ?embed=1 renders it without the site header, for the lab's in-page popup.
+exports.getArduinoTutorialsPage = (req, res) => {
+  const tag = req.params.tag;
+  if (tag && !arduinoTutorials.byTag[tag]) return res.status(404).send("Tutorial not found");
+  const list = tag ? [arduinoTutorials.byTag[tag]] : arduinoTutorials.tutorials;
+  res.render("labs/arduino/tutorials", {
+    title: tag ? arduinoTutorials.byTag[tag].label + " tutorial" : "Arduino component tutorials",
+    users: req.session.user,
+    list,
+    single: !!tag,
+    embed: req.query.embed === "1",
+    menu: arduinoTutorialMenu(),
+    wiringRows: arduinoTutorials.wiringRows,
+    imageFor: tutorialImage,
+  });
+};
+
+// GET /labs/arduino/tutorials/:tag/data — the circuit + sketch, for
+// "Load into my project" and the lab's example menu.
+exports.getArduinoTutorialData = (req, res) => {
+  const t = arduinoTutorials.byTag[req.params.tag];
+  if (!t) return res.status(404).json({ success: false, message: "Tutorial not found" });
+  res.json({ success: true, tutorial: { tag: t.tag, label: t.label, code: t.code, circuit: arduinoTutorials.labCircuit(t) } });
 };
 
 // Compiles a student's sketch server-side (services/arduinoCompileService.js

@@ -1,0 +1,131 @@
+<%#
+  Arduino component tutorials. Content: docs/arduinoTutorials.js (also the
+  Word document docs/jkthub-arduino-component-tutorials.docx). Everything is
+  output escaped. embed = inside the lab's 📘 popup (no site header; the
+  button loads the example straight into the open project).
+%>
+<% if (embed) { %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %></title>
+</head>
+<body class="tut-embed">
+<% } else { %>
+<%- include('../../partials/header', { title }) %>
+<% } %>
+<link rel="stylesheet" href="/labs/css/tutorials.css">
+
+<div class="tut<%= embed ? ' tut--embed' : '' %><%= single ? ' tut--single' : '' %>">
+  <% if (!embed) { %>
+  <aside class="tut-side">
+    <a href="/labs/docs" class="tut-back">← Lab Docs</a>
+    <a href="/labs/arduino" class="tut-back">← Arduino Lab</a>
+    <div class="tut-brand">📘 Component tutorials</div>
+    <input type="search" id="tutSearch" class="tut-search" placeholder="Find a part…" autocomplete="off" aria-label="Find a part">
+    <nav class="tut-nav">
+      <% menu.forEach(g => { %>
+        <div class="tut-nav-group">
+          <div class="tut-nav-cat"><%= g.name %></div>
+          <% g.items.forEach(i => { %>
+            <a href="<%= single ? '/labs/arduino/tutorials/' + i.tag : '#' + i.tag %>" data-tag="<%= i.tag %>"><%= i.label %></a>
+          <% }) %>
+        </div>
+      <% }) %>
+    </nav>
+  </aside>
+  <% } %>
+
+  <main class="tut-main">
+    <% if (!single) { %>
+      <div class="tut-hero">
+        <h1>📘 Arduino component tutorials</h1>
+        <p>Every part in the Arduino Lab, with a ready-to-run circuit and code. For each one: what it is, how to wire it (wire colours follow the usual convention: <span class="tut-dot" style="background:#111827"></span> black = GND, <span class="tut-dot" style="background:#e5352b"></span> red = power, other colours = signals), the code, how to test it in the simulator, how the code works, and something to try next.</p>
+        <p class="tut-tip">In the lab, hover any part in the Components list and click <strong>📘</strong> to open its tutorial — then <strong>Load into my project</strong> builds the circuit and code for you.</p>
+      </div>
+    <% } %>
+
+    <% list.forEach(t => { const img = imageFor(t); %>
+      <article class="tut-card" id="<%= t.tag %>" data-search="<%= (t.label + ' ' + t.category + ' ' + t.what).toLowerCase() %>">
+        <header class="tut-head">
+          <div>
+            <span class="tut-cat"><%= t.category %></span>
+            <span class="tut-sim <%= t.simulated ? 'is-sim' : 'is-vis' %>"><%= t.simulated ? 'Simulated' : 'Visual only' %></span>
+            <h2><%= t.label %></h2>
+          </div>
+          <div class="tut-actions">
+            <% if (embed) { %>
+              <button type="button" class="tut-btn tut-btn--primary" data-load="<%= t.tag %>">⚡ Load into my project</button>
+            <% } else { %>
+              <a class="tut-btn tut-btn--primary" href="/labs/arduino?tutorial=<%= encodeURIComponent(t.tag) %>">⚡ Open in Arduino Lab</a>
+            <% } %>
+          </div>
+        </header>
+
+        <p class="tut-what"><%= t.what %></p>
+        <% if (t.note && !t.simulated) { %><p class="tut-warn">⚠ <%= t.note %></p><% } %>
+
+        <% if (img) { %>
+          <figure class="tut-fig"><img src="<%= img %>" alt="<%= t.label %> wired to an Arduino" loading="lazy"><figcaption>The finished circuit, running in the Arduino Lab.</figcaption></figure>
+        <% } %>
+
+        <% const rows = wiringRows(t); if (rows.length) { %>
+          <h3>1. Wire it</h3>
+          <table class="tut-wiring">
+            <thead><tr><th>Wire</th><th>From</th><th>To</th></tr></thead>
+            <tbody>
+              <% rows.forEach(r => { %>
+                <tr><td><span class="tut-wire" style="background:<%= r.color %>"></span> <%= r.colorName %></td><td><%= r.from %></td><td><%= r.to %></td></tr>
+              <% }) %>
+            </tbody>
+          </table>
+        <% } %>
+
+        <h3><%= rows.length ? '2.' : '1.' %> Code it</h3>
+        <div class="tut-code">
+          <button type="button" class="tut-copy" data-copy="<%= t.tag %>">Copy code</button>
+          <pre><code id="code-<%= t.tag %>"><%= t.code %></code></pre>
+        </div>
+
+        <h3><%= rows.length ? '3.' : '2.' %> Test it in the simulator</h3>
+        <ol class="tut-list"><% t.test.forEach(s => { %><li><%= s %></li><% }) %></ol>
+
+        <h3>How the code works</h3>
+        <ul class="tut-list"><% t.how.forEach(s => { %><li><%= s %></li><% }) %></ul>
+
+        <div class="tut-challenge"><strong>🚀 Try this:</strong> <%= t.challenge %></div>
+      </article>
+    <% }) %>
+  </main>
+</div>
+
+<script>
+  (function () {
+    document.addEventListener("click", function (e) {
+      const copy = e.target.closest("[data-copy]");
+      if (copy) {
+        const text = document.getElementById("code-" + copy.dataset.copy).textContent;
+        navigator.clipboard.writeText(text).then(() => { copy.textContent = "Copied ✓"; setTimeout(() => (copy.textContent = "Copy code"), 1500); });
+        return;
+      }
+      const load = e.target.closest("[data-load]");
+      if (load && window.parent && window.parent.ArduinoLabTutorials) {
+        const tutorials = window.parent.ArduinoLabTutorials;
+        tutorials.close();                // close the popup first so the lab's confirm is visible
+        tutorials.load(load.dataset.load);
+      }
+    });
+    const search = document.getElementById("tutSearch");
+    if (search) search.addEventListener("input", function () {
+      const q = search.value.trim().toLowerCase();
+      document.querySelectorAll(".tut-nav a").forEach((a) => { a.hidden = q && !a.textContent.toLowerCase().includes(q); });
+      document.querySelectorAll(".tut-card").forEach((c) => { c.hidden = q && !c.dataset.search.includes(q); });
+    });
+  })();
+</script>
+<% if (embed) { %>
+</body>
+</html>
+<% } %>

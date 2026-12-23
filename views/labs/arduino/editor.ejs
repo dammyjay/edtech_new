@@ -87,14 +87,12 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                 <select id="exampleSelect" class="lab-file-menu-select">
                   <option value="">Load an example…</option>
-                  <option value="blink">Blink an LED</option>
-                  <option value="buttonLed">Push Button controls an LED</option>
-                  <option value="servoSweep">Servo Sweep</option>
-                  <option value="rgbCycle">RGB LED Color Cycle</option>
-                  <option value="buzzerBeep">Buzzer Beep Pattern</option>
-                  <option value="switchLed">Slide Switch controls an LED</option>
-                  <option value="potRead">Potentiometer Reading (Serial)</option>
-                  <option value="lightRead">Light Sensor Reading (Serial)</option>
+                  <% (typeof tutorialMenu !== 'undefined' ? tutorialMenu : []).forEach(g => { %>
+                    <optgroup label="<%= g.name %>">
+                      <% g.items.forEach(i => { %><option value="<%= i.tag %>"><%= i.label %></option><% }) %>
+                    </optgroup>
+                  <% }) %>
+                  <option value="__all">📘 All component tutorials…</option>
                 </select>
               </label>
               <button id="exportInoBtn" class="lab-file-menu-item" title="Export code as sketch.ino">
@@ -252,6 +250,7 @@
         // is the one non-@wokwi/elements tag (see "Breadboard" in
         // arduinoLab.js) and keeps its hand-drawn SVG preview here.
       %>
+      <% const tutorialTags = new Set((typeof tutorialMenu !== 'undefined' ? tutorialMenu : []).flatMap(g => g.items.map(i => i.tag))); %>
       <% componentCategories.forEach(cat => { %>
         <div class="component-category"><%= cat.name %></div>
         <% cat.components.forEach(c => { %>
@@ -273,6 +272,9 @@
               <% } %>
             </div>
             <%= c.name %>
+            <% if (tutorialTags.has(c.asset_url)) { %>
+              <button type="button" class="component-tut-btn" data-tutorial="<%= c.asset_url %>" title="Tutorial: how to wire and code it" aria-label="Tutorial for <%= c.name %>">📘</button>
+            <% } %>
           </div>
         <% }) %>
       <% }) %>
@@ -291,6 +293,9 @@
               <% } %>
             </div>
             <%= c.name %>
+            <% if (tutorialTags.has(c.asset_url)) { %>
+              <button type="button" class="component-tut-btn" data-tutorial="<%= c.asset_url %>" title="Tutorial: how to wire and code it" aria-label="Tutorial for <%= c.name %>">📘</button>
+            <% } %>
           </div>
         <% }) %>
       <% } %>
@@ -508,3 +513,37 @@
 <script src="/labs/js/arduinoBlocksLab.js"></script>
 <script src="/labs/js/arduinoFlash.js"></script>
 <script src="/labs/js/labProjectBar.js"></script>
+
+<!-- 📘 Component tutorial popup (palette hover button) — the tutorial page in
+     embed mode; its "Load into my project" calls window.ArduinoLabTutorials. -->
+<div class="tut-modal" id="tutModal" hidden>
+  <div class="tut-modal-box" role="dialog" aria-modal="true" aria-label="Component tutorial">
+    <div class="tut-modal-bar">
+      <strong>📘 Component tutorial</strong>
+      <a id="tutModalOpen" href="/labs/arduino/tutorials" target="_blank" rel="noopener">Open in a new tab ↗</a>
+      <button type="button" id="tutModalClose" aria-label="Close">✕</button>
+    </div>
+    <iframe id="tutModalFrame" title="Component tutorial"></iframe>
+  </div>
+</div>
+<script>
+  (function () {
+    const modal = document.getElementById("tutModal");
+    const frame = document.getElementById("tutModalFrame");
+    const close = () => { modal.hidden = true; frame.src = "about:blank"; };
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest(".component-tut-btn");
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      const tag = btn.dataset.tutorial;
+      frame.src = "/labs/arduino/tutorials/" + encodeURIComponent(tag) + "?embed=1";
+      document.getElementById("tutModalOpen").href = "/labs/arduino/tutorials/" + encodeURIComponent(tag);
+      modal.hidden = false;
+    });
+    document.getElementById("tutModalClose").addEventListener("click", close);
+    modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
+    // Called from inside the popup.
+    window.ArduinoLabTutorials = Object.assign(window.ArduinoLabTutorials || {}, { close });
+  })();
+</script>

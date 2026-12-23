@@ -103,6 +103,7 @@ let paletteDragState = null; // { tag, ghost }
 document.querySelectorAll(".component[data-type]").forEach((card) => {
   card.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0) return; // left mouse button only; every touch/pen contact reports button 0
+    if (e.target.closest(".component-tut-btn")) return; // the 📘 Tutorial button, not a drag
     const tag = card.dataset.type;
     if (!tag) return;
     e.preventDefault();
@@ -552,12 +553,16 @@ function onPinHoverLeave() {
 const DRAG_THRESHOLD_PX = 4; // below this, a mousedown+mouseup is a click (select), not a drag (move)
 
 function attachComponentDrag(el, id) {
+  el.addEventListener("dragstart", (e) => e.preventDefault()); // no native image/SVG ghost-drag
   el.addEventListener("pointerdown", (e) => {
     // Pin circles live in the separate SVG overlay, not inside `el` — a
     // pointerdown reaching here is always on the component's own body.
     // Stopped from bubbling so the canvas's own pan-drag (below) doesn't
     // also kick in for what's really a component drag.
-    e.preventDefault();
+    // NOT preventDefault()-ed: that suppresses the compatibility mousedown/
+    // mouseup the wokwi pushbutton/keypad/switch listen for, so their keys
+    // could never be pressed. Text selection and native drag are blocked by
+    // CSS (user-select:none) and the dragstart handler below instead.
     e.stopPropagation();
     const startClientX = e.clientX;
     const startClientY = e.clientY;
@@ -1220,7 +1225,7 @@ function tryAddWire(fromComponentId, fromPin, toComponentId, toPin) {
     id: "wire-" + ++wireCounter,
     from: { componentId: fromComponentId, pin: fromPin },
     to: { componentId: toComponentId, pin: toPin },
-    color: DEFAULT_WIRE_COLOR,
+    color: autoWireColor(fromPin, toPin, fromComponentId, toComponentId),
     waypoints: [], // user-added bend points for manual routing — see "Wire waypoints" below
   });
   redrawWires();
@@ -1238,6 +1243,32 @@ function removeWire(wireId) {
 // ---------------------------------------------------------------------
 
 const DEFAULT_WIRE_COLOR = "#e5352b";
+// Wiring convention, like real kits: black = ground, red = power, and the
+// other colours for signals (yellow for motor outputs / switched lines,
+// green for analog and I2C, blue for digital pins). Students can still
+// recolour any wire from its toolbar.
+const WIRE_BLACK = "#111827", WIRE_RED = "#e5352b", WIRE_YELLOW = "#f1c40f", WIRE_GREEN = "#2ecc71", WIRE_BLUE = "#3498db";
+function pinRole(pin, tag) {
+  const p = String(pin || "");
+  // VSS is ground on LCDs and NeoPixels but +5V logic supply on the L293D;
+  // K is an LCD backlight's cathode.
+  if (p === "VSS") return tag === "custom-l293d" ? "power" : "gnd";
+  if (p === "K" && /lcd/.test(tag || "")) return "gnd";
+  if (/^GND|^-$|\.G$|^G$/i.test(p)) return "gnd";
+  if (/^(5V|3\.3V|3V3|VIN|VCC|VDD|V\+|\+|\+5V|\+12V|\+VS|VS|IOREF)$|\.V$/i.test(p)) return "power";
+  if (/^(OUT\d|M\+|M-|NO|NC|COM|COIL\d?)$/i.test(p)) return "load";
+  if (/^A\d$|SDA|SCL|\.S$|^AO$/i.test(p)) return "analog";
+  return "signal";
+}
+function autoWireColor(fromPin, toPin, fromId, toId) {
+  const tagOf = (id) => (id && placedComponents.get(id) ? placedComponents.get(id).tag : "");
+  const roles = [pinRole(fromPin, tagOf(fromId)), pinRole(toPin, tagOf(toId))];
+  if (roles.includes("gnd")) return WIRE_BLACK;
+  if (roles.includes("power")) return WIRE_RED;
+  if (roles.includes("load")) return WIRE_YELLOW;
+  if (roles.includes("analog")) return WIRE_GREEN;
+  return WIRE_BLUE;
+}
 let selectedWireId = null;
 // "curved" (the original S-curve, still the default), "straight" (a
 // direct line), or "orthogonal" (right-angle, like a schematic) — one
@@ -2822,28 +2853,30 @@ function bindComponentsToSimulation(cpu, ports, PinState, adc, i2cDevices, spiDe
         else if (colMatch) colLocs[Number(colMatch[1]) - 1] = loc;
       }
       if (Object.keys(rowLocs).length && Object.keys(colLocs).length) {
+        // Works in BOTH scan directions: the standard Keypad library drives
+        // each COLUMN low and reads the ROWS (pulled up), while some
+        // hand-written sketches drive rows and read columns. A pin reads LOW
+        // only when a pressed key connects it to a line the sketch is
+        // currently driving LOW; otherwise it idles HIGH (pull-up). Before
+        // this, only rows→columns was modelled, so the library read every
+        // row as LOW and saw all 16 keys pressed at once.
+        const isDrivenLow = (loc) => ports[loc.port].pinState(loc.bit) === PinState.Low;
         const recompute = () => {
-          for (const [colIndexStr, colLoc] of Object.entries(colLocs)) {
-            const colIndex = Number(colIndexStr);
-            const colPort = ports[colLoc.port];
-            let shouldBeLow = false;
-            for (const key of comp.el.pressedKeys) {
-              const { row, column } = comp.el.keyIndex(key);
-              if (column !== colIndex) continue;
-              const rowLoc = rowLocs[row];
-              if (!rowLoc) continue;
-              if (ports[rowLoc.port].pinState(rowLoc.bit) === PinState.Low) {
-                shouldBeLow = true;
-                break;
-              }
-            }
-            // Idle HIGH (pulled up), LOW only when a pressed key bridges
-            // a row the sketch is actively scanning low right now.
-            colPort.setPin(colLoc.bit, !shouldBeLow);
+          const pressed = [...comp.el.pressedKeys].map((key) => comp.el.keyIndex(key));
+          for (const [rStr, rowLoc] of Object.entries(rowLocs)) {
+            const r = Number(rStr);
+            const low = pressed.some(({ row, column }) => row === r && colLocs[column] && isDrivenLow(colLocs[column]));
+            ports[rowLoc.port].setPin(rowLoc.bit, !low);
+          }
+          for (const [cStr, colLoc] of Object.entries(colLocs)) {
+            const c = Number(cStr);
+            const low = pressed.some(({ row, column }) => column === c && rowLocs[row] && isDrivenLow(rowLocs[row]));
+            ports[colLoc.port].setPin(colLoc.bit, !low);
           }
         };
         recompute();
-        for (const rowLoc of Object.values(rowLocs)) ports[rowLoc.port].addListener(recompute);
+        const portsToWatch = new Set([...Object.values(rowLocs), ...Object.values(colLocs)].map((loc) => ports[loc.port]));
+        for (const port of portsToWatch) port.addListener(recompute);
         comp.el.addEventListener("button-press", recompute);
         comp.el.addEventListener("button-release", recompute);
         eventListeners.push({ el: comp.el, type: "button-press", handler: recompute });
@@ -3992,7 +4025,7 @@ async function restoreCircuit(snapshot) {
           id: w.id || "wire-" + ++wireCounter,
           from: w.from,
           to: w.to,
-          color: w.color || DEFAULT_WIRE_COLOR,
+          color: w.color || autoWireColor(w.from && w.from.pin, w.to && w.to.pin, w.from && w.from.componentId, w.to && w.to.componentId),
           // Cloned, not referenced — the live wire otherwise ends up
           // sharing its waypoints array with whatever snapshot this
           // restore came from (a saved project's data, or an undo/redo
@@ -4991,204 +5024,58 @@ require.config({
   },
 });
 
-// Starter sketches for the "Load Example" dropdown — each one only uses
-// behavior this simulator actually implements (see bindComponentsToSimulation):
-// LED/buzzer/RGB-LED channels are plain digital on/off (no analogWrite()
-// brightness/PWM yet, so no example here claims dimming works), pushbutton/
-// slide-switch/potentiometer readings are real, and the photoresistor
-// currently always reads a fixed simulated light level (no draggable "light
-// level" control the way the potentiometer has one) — noted honestly in
-// its own example rather than implying it's adjustable. DHT22 has no
-// simulation logic bound at all yet (visual/wireable only), so it
-// deliberately has no example here.
-const ARDUINO_EXAMPLES = {
-  blink: {
-    label: "Blink an LED",
-    code: `// Wire an LED's anode (long leg) to pin 13 and its cathode to GND.
-
-void setup() {
-  pinMode(13, OUTPUT);
-  Serial.begin(9600);
-}
-
-void loop() {
-  digitalWrite(13, HIGH);
-  Serial.println("LED ON");
-  delay(500);
-  digitalWrite(13, LOW);
-  Serial.println("LED OFF");
-  delay(500);
-}
-`,
-  },
-  buttonLed: {
-    label: "Push Button controls an LED",
-    code: `// Wire a push button between pin 2 and GND, and an LED (with its
-// cathode to GND) to pin 13.
-// INPUT_PULLUP means the pin reads HIGH when the button is NOT pressed,
-// and LOW the moment it is — pressing it completes the circuit to GND.
-
-const int buttonPin = 2;
-const int ledPin = 13;
-
-void setup() {
-  pinMode(buttonPin, INPUT_PULLUP);
-  pinMode(ledPin, OUTPUT);
-  Serial.begin(9600);
-}
-
-void loop() {
-  bool pressed = digitalRead(buttonPin) == LOW;
-  digitalWrite(ledPin, pressed ? HIGH : LOW);
-  if (pressed) Serial.println("Button pressed — LED on");
-  delay(50);
-}
-`,
-  },
-  servoSweep: {
-    label: "Servo Sweep",
-    code: `// Wire a servo's signal wire to pin 9 (and power/ground to 5V/GND).
-
-#include <Servo.h>
-
-Servo myServo;
-
-void setup() {
-  myServo.attach(9);
-}
-
-void loop() {
-  for (int angle = 0; angle <= 180; angle += 5) {
-    myServo.write(angle);
-    delay(30);
+// Component tutorials (docs/arduinoTutorials.js, served by
+// /labs/arduino/tutorials/:tag/data) — a working circuit AND its sketch.
+// Used by the "Load an example…" menu, the palette's 📘 Tutorial popup and
+// /labs/arduino?tutorial=<tag> links. The circuit goes through the normal
+// restoreCircuit path (one undo step brings the old circuit back).
+async function loadTutorial(tag, opts = {}) {
+  let t;
+  try {
+    const res = await fetch(`/labs/arduino/tutorials/${encodeURIComponent(tag)}/data`);
+    const data = await res.json();
+    if (!data.success) throw new Error(data.message || "Tutorial not found");
+    t = data.tutorial;
+  } catch (err) {
+    showToast("Couldn't load that tutorial: " + err.message);
+    return false;
   }
-  for (int angle = 180; angle >= 0; angle -= 5) {
-    myServo.write(angle);
-    delay(30);
+  if (opts.confirm !== false) {
+    const msg = `Load the "${t.label}" example? Its circuit and code replace yours (Undo brings your circuit back).`;
+    const ok = window.showConfirm ? await window.showConfirm(msg, { confirmText: "Load it" }) : confirm(msg);
+    if (!ok) return false;
   }
+  if (simState) stopSimulation();
+  recordHistory();
+  await restoreCircuit({ ...t.circuit, model3d });
+  applyTutorialSnaps(t.circuit.snaps || []);
+  // Example sketches are text — leave Blocks mode first, or the next save
+  // would regenerate the code from the blocks and wipe the example.
+  window.ArduinoBlocksLab?.useTextMode?.();
+  codeEditor.setValue(t.code);
+  showToast(`Loaded "${t.label}" — press Run ▶`);
+  scheduleAutoSave();
+  return true;
 }
-`,
-  },
-  rgbCycle: {
-    label: "RGB LED Color Cycle",
-    code: `// Wire an RGB LED's R/G/B legs to pins 9, 10, 11 (and COM to GND for a
-// common-cathode module). Each channel is a plain on/off here, so this
-// cycles through the 8 colors that combination can make — not a smooth
-// fade (that needs analogWrite() PWM brightness, not simulated yet).
+window.ArduinoLabTutorials = { load: loadTutorial };
 
-const int redPin = 9;
-const int greenPin = 10;
-const int bluePin = 11;
-
-void setColor(bool r, bool g, bool b) {
-  digitalWrite(redPin, r);
-  digitalWrite(greenPin, g);
-  digitalWrite(bluePin, b);
+// Drops a part's leg into a named breadboard hole (as if dragged there),
+// then lets the normal snapping record every leg's hole.
+function applyTutorialSnaps(snaps) {
+  for (const [compId, pin, boardId, hole] of snaps) {
+    const comp = placedComponents.get(compId);
+    const board = placedComponents.get(boardId);
+    if (!comp || !board) continue;
+    const target = breadboardHolePositions(board).find((h) => h.hole.name === hole);
+    const at = getPinCanvasPos(compId, pin);
+    if (!target || !at) continue;
+    comp.el.style.left = parseFloat(comp.el.style.left) + (target.x - at.x) / viewZoom + "px";
+    comp.el.style.top = parseFloat(comp.el.style.top) + (target.y - at.y) / viewZoom + "px";
+    renderPins(compId);
+    trySnapToBreadboard(compId);
+  }
+  if (snaps.length) { updateHoleOccupancyVisuals(); redrawWires(); }
 }
-
-void setup() {
-  pinMode(redPin, OUTPUT);
-  pinMode(greenPin, OUTPUT);
-  pinMode(bluePin, OUTPUT);
-}
-
-void loop() {
-  setColor(true, false, false);  // red
-  delay(400);
-  setColor(false, true, false);  // green
-  delay(400);
-  setColor(false, false, true);  // blue
-  delay(400);
-  setColor(true, true, false);   // yellow
-  delay(400);
-  setColor(false, true, true);   // cyan
-  delay(400);
-  setColor(true, false, true);   // magenta
-  delay(400);
-  setColor(true, true, true);    // white
-  delay(400);
-}
-`,
-  },
-  buzzerBeep: {
-    label: "Buzzer Beep Pattern",
-    code: `// Wire a buzzer's signal leg to pin 8 (and its other leg to GND).
-
-const int buzzerPin = 8;
-
-void setup() {
-  pinMode(buzzerPin, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(buzzerPin, HIGH);
-  delay(150);
-  digitalWrite(buzzerPin, LOW);
-  delay(150);
-  digitalWrite(buzzerPin, HIGH);
-  delay(150);
-  digitalWrite(buzzerPin, LOW);
-  delay(700);
-}
-`,
-  },
-  switchLed: {
-    label: "Slide Switch controls an LED",
-    code: `// Wire a slide switch's signal leg to pin 7, and an LED (cathode to
-// GND) to pin 13.
-
-const int switchPin = 7;
-const int ledPin = 13;
-
-void setup() {
-  pinMode(switchPin, INPUT);
-  pinMode(ledPin, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(ledPin, digitalRead(switchPin));
-  delay(50);
-}
-`,
-  },
-  potRead: {
-    label: "Potentiometer Reading (Serial)",
-    code: `// Wire a potentiometer's signal (wiper) leg to A0, and its outer legs
-// to 5V and GND. Drag its knob while the sketch is running to see the
-// reading actually change.
-
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  int reading = analogRead(A0); // 0-1023
-  Serial.print("Potentiometer: ");
-  Serial.println(reading);
-  delay(200);
-}
-`,
-  },
-  lightRead: {
-    label: "Light Sensor Reading (Serial)",
-    code: `// Wire a photoresistor's AO leg to A0 (and its other legs to 5V/GND).
-// This simulated sensor currently always reports a fixed mid-range
-// light level (no draggable "brightness" control yet) — the reading
-// itself is real, just not adjustable in the simulator today.
-
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  int reading = analogRead(A0); // 0-1023
-  Serial.print("Light level: ");
-  Serial.println(reading);
-  delay(200);
-}
-`,
-  },
-};
 
 const STARTER_SKETCH = `// An LED is already wired to pin 13 (and GND) on the canvas.
 // Run it and watch the LED actually blink — drag more parts on and wire
@@ -5237,23 +5124,18 @@ require(["vs/editor/editor.main"], function () {
   document.getElementById("stopBtn").addEventListener("click", stopSimulation);
   document.getElementById("saveBtn")?.addEventListener("click", () => saveProject(true));
   document.getElementById("exampleSelect")?.addEventListener("change", (e) => {
-    const key = e.target.value;
+    const tag = e.target.value;
     e.target.value = ""; // reset to the placeholder — this is a one-shot action, not a persistent selection
-    const example = ARDUINO_EXAMPLES[key];
-    if (!example) return;
-    // setValue() replaces the whole model (not an edit operation), which
-    // also clears Monaco's own undo history — same reason Web Lab's
-    // template picker confirms before doing this.
-    if (!confirm(`Load "${example.label}"? This replaces your current code (can't be undone).`)) return;
-    // Example sketches are text — leave Blocks mode first, or the next save
-    // would regenerate the code from the blocks and wipe the example.
-    window.ArduinoBlocksLab?.useTextMode?.();
-    codeEditor.setValue(example.code);
-    showToast(`Loaded "${example.label}"`);
-    scheduleAutoSave();
+    if (tag === "__all") { window.open("/labs/arduino/tutorials", "_blank", "noopener"); return; }
+    if (tag) loadTutorial(tag);
   });
   clearSerialOutput();
-  initArduinoProject();
+  // /labs/arduino?tutorial=<tag> (the tutorial page's "Open in Arduino Lab"):
+  // once the project has loaded, offer to load that tutorial into it.
+  initArduinoProject().then(() => {
+    const tag = new URLSearchParams(location.search).get("tutorial");
+    if (tag && !VIEW_PROJECT_ID) loadTutorial(tag);
+  });
 
   // Any keystroke autosaves too, same as Web Lab's code editors — not
   // just circuit edits. codeEditor.setValue() calls (initial load, undo/
