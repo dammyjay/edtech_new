@@ -1744,3 +1744,9 @@ body.lab-rec .canvas-wrap.v3d-only .v3d-status { display: none !important; }
    second row instead of pushing buttons out of reach. */
 .v3d-header { flex-wrap: wrap; row-gap: 5px; }
 .v3d-header select { max-width: 100%; min-width: 0; }
+
+/* New parts (arduinoCustomParts.js): a part that can't work as wired
+   (motor straight off an Arduino pin, driver without motor power) pulses
+   orange; its tooltip says why. */
+.cp-warn { outline: 2px dashed #f76707; outline-offset: 3px; border-radius: 6px; animation: cpWarn 1.2s ease-in-out infinite; }
+@keyframes cpWarn { 50% { outline-color: rgba(247, 103, 7, .25); } }

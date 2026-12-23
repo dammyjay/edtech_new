@@ -31,6 +31,8 @@ const TAG_NAMES = {
   "wokwi-neopixel": "NeoPixel",
   "wokwi-stepper-motor": "Stepper motor",
   "wokwi-ks2e-m-dc5": "Relay",
+  "custom-relay-module": "Relay module",
+  "custom-dc-motor": "DC motor",
 };
 
 // ---------------------------------------------------------------------

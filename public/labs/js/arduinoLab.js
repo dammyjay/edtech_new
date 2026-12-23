@@ -86,6 +86,7 @@ window.ArduinoLabBridge = {
   },
   // The 3D model is part of the circuit snapshot, so the lab's own
   // undo/redo covers every 3D edit too.
+  isRunning: () => !!simState,
   undo: () => undoCircuit(),
   redo: () => redoCircuit(),
 };
@@ -708,7 +709,10 @@ function renderSelectionToolbar() {
       const triggered = !!soleComp.sensorTriggered;
       sensorRow.classList.toggle("sensor-row--triggered", triggered);
       if (btn) {
-        btn.textContent = triggered ? "⚡ Triggered — click to reset" : "◯ Idle — click to trigger";
+        const customLabel = CUSTOM_PARTS.sensors[soleComp.tag] && CUSTOM_PARTS.sensors[soleComp.tag].label;
+        btn.textContent = customLabel
+          ? (triggered ? `⚡ ${customLabel} — click to clear` : `◯ ${customLabel}? — click to trigger`)
+          : (triggered ? "⚡ Triggered — click to reset" : "◯ Idle — click to trigger");
         btn.title = "This part has no built-in way to change its reading — toggle it here to test your code against both states.";
       }
     } else if (isIrSend) {
@@ -2041,6 +2045,15 @@ const SLIDER_SENSOR_TAGS = {
 // is the only way a student can test an IR-receiver sketch at all.
 const IR_SEND_TAGS = ["wokwi-ir-receiver"];
 
+// Sensor modules defined in arduinoCustomParts.js (IR obstacle, line
+// tracker, touch, hall, soil moisture, water level, LM35) join the same
+// toolbar controls: on/off ones get the trigger toggle, readings get a slider.
+const CUSTOM_PARTS = window.ArduinoCustomParts || { tags: [], sensors: {}, drivers: {}, motors: [], relays: [], batteries: [], boardLinks: () => null, selfLinks: () => null };
+for (const [tag, cfg] of Object.entries(CUSTOM_PARTS.sensors)) {
+  if (cfg.kind === "slider") SLIDER_SENSOR_TAGS[tag] = { label: cfg.label, unit: cfg.unit, min: cfg.min, max: cfg.max, default: cfg.default };
+  else NO_UI_SENSOR_TAGS.push(tag);
+}
+
 // Both boards are the same ATmega328P chip with identical Arduino
 // silkscreen pin names ("0"-"13", "A0"-"A5") — confirmed directly against
 // @wokwi/elements' ArduinoNanoElement pinInfo, not assumed — so every
@@ -2102,6 +2115,15 @@ function buildConnectivity() {
   }
   for (const [pointKey, holeKey] of breadboardPlacements.entries()) {
     union(pointKey, holeKey);
+  }
+  // A Sensor Shield's S/V/G pins ARE the Arduino's pins / 5V / GND, and a
+  // chip's several GND pins are one point (arduinoCustomParts.js).
+  const board = findArduinoComponent();
+  for (const comp of placedComponents.values()) {
+    const boardLinks = board && CUSTOM_PARTS.boardLinks(comp.tag);
+    if (boardLinks) for (const [own, bp] of boardLinks) union(comp.id + "::" + own, board.id + "::" + bp);
+    const selfLinks = CUSTOM_PARTS.selfLinks(comp.tag);
+    if (selfLinks) for (const [a, b] of selfLinks) union(comp.id + "::" + a, comp.id + "::" + b);
   }
 
   return { find };
@@ -2249,6 +2271,161 @@ function bindWS2812Strip(cpu, ports, PinState, connections, applyPixel) {
 // onWrite, onRead} device object into — see the AVRTWI eventHandler set
 // up in runSketch, which dispatches real Wire.h traffic to whichever
 // entry here matches the address the sketch actually addressed.
+// Motors, motor drivers (L298N / L293D), relay modules and batteries
+// (arduinoCustomParts.js). Unlike a sensor or an LED, a motor is usually NOT
+// wired to the Arduino at all: it hangs off a driver's OUT pins, or off a
+// relay's NO/COM contacts, and the driver/relay is what the Arduino drives.
+// So this works out the voltage on any wire ("net") by walking back to
+// whatever drives it:
+//   Arduino pin        -> its level; with analogWrite() the PWM duty (0..1),
+//                         measured from the real pin edges avr8js produces
+//   Arduino 5V/VIN     -> 1, GND -> 0, battery + -> 1, battery - -> 0
+//   driver OUTx        -> INx level x enable level, if the driver has motor
+//                         power on +12V/VS (unwired L298N ENA/ENB = jumper on)
+//   relay NO/NC/COM    -> connected through to COM/NO/NC by the coil state
+// Re-evaluated ~30 times a second while the sketch runs. A motor's speed is
+// the difference between its two terminals (-1..1, sign = direction).
+// An Arduino I/O pin can't really power a motor (about 20 mA), so a motor
+// driven straight from one doesn't turn and says why.
+const POWER_SUPPLY_PINS = { "5V": 1, VIN: 1, IOREF: 1, "3.3V": 0.66 };
+function bindPoweredParts(cpu, ports, PinState, find, board) {
+  const comps = [...placedComponents.values()];
+  const isMotor = (c) => CUSTOM_PARTS.motors.includes(c.tag);
+  const isRelay = (c) => CUSTOM_PARTS.relays.includes(c.tag);
+  const isBattery = (c) => CUSTOM_PARTS.batteries.includes(c.tag);
+  const driverOf = (c) => CUSTOM_PARTS.drivers[c.tag];
+  if (!comps.some((c) => isMotor(c) || isRelay(c) || driverOf(c))) return () => {};
+
+  const netOf = (comp, pin) => find(comp.id + "::" + pin);
+  const members = new Map(); // net -> [{comp, pin}]
+  for (const comp of comps) {
+    for (const p of comp.el.pinInfo || []) {
+      const n = netOf(comp, p.name);
+      if (!members.has(n)) members.set(n, []);
+      members.get(n).push({ comp, pin: p.name });
+    }
+  }
+
+  // PWM-aware level of one Arduino pin: share of time it was HIGH since the
+  // last evaluation (so analogWrite(pin, 128) reads ~0.5).
+  const trackers = new Map();
+  function tracker(pin) {
+    let t = trackers.get(pin);
+    if (t) return t;
+    const loc = PIN_TO_PORT[pin];
+    const port = ports[loc.port];
+    const high = () => port.pinState(loc.bit) === PinState.High;
+    t = { state: high(), lastEdge: cpu.cycles, highAcc: 0, winStart: cpu.cycles };
+    t.value = t.state ? 1 : 0;
+    port.addListener(() => {
+      const st = high();
+      if (st === t.state) return;
+      if (t.state) t.highAcc += cpu.cycles - t.lastEdge;
+      t.state = st;
+      t.lastEdge = cpu.cycles;
+    });
+    t.sample = () => {
+      const now = cpu.cycles, win = now - t.winStart;
+      const highCycles = t.highAcc + (t.state ? now - t.lastEdge : 0);
+      t.value = win > 4000 ? highCycles / win : t.state ? 1 : 0;
+      t.highAcc = 0; t.lastEdge = now; t.winStart = now;
+    };
+    trackers.set(pin, t);
+    return t;
+  }
+
+  // {v: 0..1, weak} or null when nothing drives the net (floating).
+  let cache = new Map();
+  function level(net, seen = new Set()) {
+    if (cache.has(net)) return cache.get(net);
+    if (seen.has(net)) return null;
+    seen.add(net);
+    let out = null;
+    for (const { comp, pin } of members.get(net) || []) {
+      if (comp === board) out = boardLevel(pin);
+      else if (isBattery(comp)) out = pin === "+" ? { v: 1 } : pin === "-" ? { v: 0 } : null;
+      else if (driverOf(comp)) out = driverPin(comp, pin, seen);
+      else if (isRelay(comp)) out = relayPin(comp, pin, seen);
+      if (out) break;
+    }
+    seen.delete(net);
+    cache.set(net, out);
+    return out;
+  }
+  function boardLevel(pin) {
+    if (/^GND/.test(pin)) return { v: 0 };
+    if (pin in POWER_SUPPLY_PINS) return { v: POWER_SUPPLY_PINS[pin] };
+    const loc = PIN_TO_PORT[pin];
+    if (!loc || !ports[loc.port]) return null;
+    const st = ports[loc.port].pinState(loc.bit);
+    if (st === PinState.Input || st === PinState.InputPullup) return null; // not an output
+    return { v: tracker(pin).value, weak: true };
+  }
+  const on = (lv) => !!lv && lv.v > 0.5;
+  function driverPowered(comp, seen) {
+    const d = driverOf(comp);
+    return on(level(netOf(comp, d.supply), seen));
+  }
+  function driverPin(comp, pin, seen) {
+    const d = driverOf(comp);
+    if (pin === d.regulator) return driverPowered(comp, seen) ? { v: 1 } : null; // L298N's 5V regulator output
+    const o = d.outputs[pin];
+    if (!o || !driverPowered(comp, seen)) return null;
+    const en = level(netOf(comp, o.en), seen);
+    const enV = en ? en.v : d.enDefault;
+    if (enV <= 0.01) return null; // disabled: outputs off, the motor coasts
+    const inp = level(netOf(comp, o.in), seen);
+    return { v: Math.min(1, (inp ? inp.v : 0) * Math.min(1, enV)) };
+  }
+  function relayEnergized(comp, seen) {
+    return on(level(netOf(comp, "VCC"), seen)) && on(level(netOf(comp, "SIG"), seen));
+  }
+  function relayPin(comp, pin, seen) {
+    if (!["NO", "NC", "COM"].includes(pin)) return null;
+    const energized = relayEnergized(comp, seen);
+    if (pin === "COM") return level(netOf(comp, energized ? "NO" : "NC"), seen);
+    if ((pin === "NO") === energized) {
+      const lv = level(netOf(comp, "COM"), seen);
+      return lv ? { v: lv.v, weak: lv.weak } : null;
+    }
+    return null;
+  }
+
+  function evaluate() {
+    cache = new Map();
+    for (const t of trackers.values()) t.sample();
+    for (const comp of comps) {
+      if (isRelay(comp)) comp.el.energized = relayEnergized(comp, new Set());
+      else if (driverOf(comp)) {
+        const powered = driverPowered(comp, new Set());
+        comp.el.powered = powered;
+        comp.el.warning = powered ? "" : `No motor power: connect a battery (or 5V) to ${driverOf(comp).supply} and GND`;
+      } else if (isMotor(comp)) {
+        const a = level(netOf(comp, "M+"));
+        const b = level(netOf(comp, "M-"));
+        let speed = a && b ? a.v - b.v : 0;
+        let warning = "";
+        if (speed && ((a && a.weak) || (b && b.weak))) {
+          warning = "An Arduino pin can't power a motor — use a motor driver (L298N / L293D) or a relay";
+          speed = 0;
+        }
+        comp.el.speed = speed;
+        comp.el.warning = warning;
+      }
+    }
+  }
+  evaluate();
+  const timer = setInterval(evaluate, 30);
+  return function unbindPowered() {
+    clearInterval(timer);
+    for (const comp of comps) {
+      if (isMotor(comp)) { comp.el.speed = 0; comp.el.warning = ""; }
+      if (isRelay(comp)) comp.el.energized = false;
+      if (driverOf(comp)) { comp.el.powered = false; comp.el.warning = ""; }
+    }
+  };
+}
+
 function bindComponentsToSimulation(cpu, ports, PinState, adc, i2cDevices, spiDevices) {
   const uno = findArduinoComponent();
   const boundVisuals = []; // {el, prop, resetValue} — restored on stop
@@ -2256,11 +2433,38 @@ function bindComponentsToSimulation(cpu, ports, PinState, adc, i2cDevices, spiDe
 
   if (!uno) return () => {}; // nothing to bind without a board on the canvas
   const { find } = buildConnectivity();
+  const unbindPowered = bindPoweredParts(cpu, ports, PinState, find, uno);
 
   for (const comp of placedComponents.values()) {
     if (comp.id === uno.id || comp.tag === "custom-breadboard") continue;
     const connections = findArduinoConnections(comp, uno, find);
     if (!connections.length) continue;
+
+    const customSensor = CUSTOM_PARTS.sensors[comp.tag];
+    if (customSensor) {
+      // Sensor modules from arduinoCustomParts.js: each output pin is a
+      // voltage. Wired to an analog pin it's an analogRead() value; wired to
+      // a digital pin it reads HIGH above 2.5V.
+      const apply = () => {
+        const state = { triggered: !!comp.sensorTriggered, value: comp.sensorValue ?? customSensor.default };
+        const volts = customSensor.outputs(state);
+        for (const { ownPin, arduinoPin } of connections) {
+          if (!(ownPin in volts)) continue;
+          const v = volts[ownPin];
+          const channel = ANALOG_CHANNEL[arduinoPin];
+          if (adc && channel !== undefined) adc.channelValues[channel] = v;
+          const loc = PIN_TO_PORT[arduinoPin];
+          if (loc && ports[loc.port]) ports[loc.port].setPin(loc.bit, v > 2.5);
+        }
+        if (customSensor.detecting) comp.el.detecting = customSensor.detecting(state);
+        if (customSensor.level) comp.el.level = customSensor.level(state);
+      };
+      apply();
+      comp.el.addEventListener("sensor-value-change", apply);
+      eventListeners.push({ el: comp.el, type: "sensor-value-change", handler: apply });
+      boundVisuals.push({ el: comp.el, prop: "detecting", resetValue: false });
+      continue;
+    }
 
     if (comp.tag === "wokwi-led" || comp.tag === "wokwi-buzzer") {
       const prop = comp.tag === "wokwi-led" ? "value" : "hasSignal";
@@ -3634,6 +3838,7 @@ function bindComponentsToSimulation(cpu, ports, PinState, adc, i2cDevices, spiDe
   }
 
   return function unbind() {
+    unbindPowered();
     for (const { el, prop, resetValue } of boundVisuals) el[prop] = resetValue;
     for (const { el, type, handler } of eventListeners) el.removeEventListener(type, handler);
   };

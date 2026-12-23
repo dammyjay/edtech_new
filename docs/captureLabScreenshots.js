@@ -95,6 +95,92 @@ const BLINK_BLOCKS = { blocks: { languageVersion: 0, blocks: [
     next: { block: { type: "arduino_delay", inputs: { MS: num(500) }, next: { block: { type: "digital_write", fields: { PIN: "13", STATE: "LOW" },
       next: { block: { type: "arduino_delay", inputs: { MS: num(500) } } } } } } } } } } },
 ] } };
+
+const MOTOR_CODE = `// Robot car: L298N drives two gear motors; a relay switches a fan motor
+const int ENA = 5, IN1 = 7, IN2 = 8, ENB = 6, IN3 = 9, IN4 = 10;
+void motors(int a, int b) {           // -255..255 each
+  digitalWrite(IN1, a > 0); digitalWrite(IN2, a < 0); analogWrite(ENA, abs(a));
+  digitalWrite(IN3, b > 0); digitalWrite(IN4, b < 0); analogWrite(ENB, abs(b));
+}
+void setup() {
+  Serial.begin(9600);
+  int outs[] = {ENA, IN1, IN2, ENB, IN3, IN4, 4, 12};
+  for (int p : outs) pinMode(p, OUTPUT);
+  pinMode(2, INPUT); pinMode(3, INPUT);
+}
+void loop() {
+  int phase = (millis() / 2000) % 4;
+  if (phase == 0) motors(255, 255);        // forward
+  if (phase == 1) motors(110, 255);        // curve left
+  if (phase == 2) motors(-200, -200);      // backward
+  if (phase == 3) motors(0, 0);            // stop
+  digitalWrite(4, phase < 2);              // relay: fan on for phases 0-1
+  digitalWrite(12, HIGH);                  // (wrong on purpose) motor straight on a pin
+  Serial.print("PHASE "); Serial.print(phase);
+  Serial.print(" IR="); Serial.print(digitalRead(2));
+  Serial.print(" TOUCH="); Serial.print(digitalRead(3));
+  Serial.print(" LM35="); Serial.println(analogRead(A0) * 500.0 / 1023.0);
+  delay(200);
+}
+`;
+const MOTOR_CIRCUIT = { components: [
+  { id: "uno", tag: "wokwi-arduino-uno", x: 40, y: 200 },
+  { id: "drv", tag: "custom-l298n", x: 430, y: 40 },
+  { id: "m1", tag: "custom-dc-motor", x: 150, y: 20 },
+  { id: "m2", tag: "custom-dc-motor", x: 720, y: 40 },
+  { id: "bat", tag: "custom-battery", x: 720, y: 220 },
+  { id: "rly", tag: "custom-relay-module", x: 430, y: 330 },
+  { id: "fan", tag: "custom-dc-motor", x: 720, y: 400 },
+  { id: "bad", tag: "custom-dc-motor", x: 40, y: 520 },
+  { id: "ir", tag: "custom-ir-obstacle", x: 340, y: 470 },
+  { id: "sh", tag: "custom-sensor-shield", x: 960, y: 200 },
+  { id: "tch", tag: "custom-touch-sensor", x: 960, y: 40 },
+  { id: "lm", tag: "custom-lm35", x: 560, y: 520 },
+], wires: [
+  W("a1", "bat", "+", "drv", "+12V"), W("a2", "bat", "-", "drv", "GND"), W("a3", "drv", "GND", "uno", "GND.1"),
+  W("b1", "uno", "5", "drv", "ENA"), W("b2", "uno", "7", "drv", "IN1"), W("b3", "uno", "8", "drv", "IN2"),
+  W("b4", "uno", "6", "drv", "ENB"), W("b5", "uno", "9", "drv", "IN3"), W("b6", "uno", "10", "drv", "IN4"),
+  W("c1", "m1", "M+", "drv", "OUT1"), W("c2", "m1", "M-", "drv", "OUT2"), W("c3", "m2", "M+", "drv", "OUT3"), W("c4", "m2", "M-", "drv", "OUT4"),
+  W("d1", "rly", "VCC", "uno", "5V"), W("d2", "rly", "GND", "uno", "GND.2"), W("d3", "rly", "SIG", "uno", "4"),
+  W("d4", "bat", "+", "rly", "COM"), W("d5", "fan", "M+", "rly", "NO"), W("d6", "fan", "M-", "bat", "-"),
+  W("e1", "bad", "M+", "uno", "12"), W("e2", "bad", "M-", "uno", "GND.3"),
+  W("f1", "ir", "OUT", "uno", "2"), W("f2", "ir", "VCC", "uno", "5V"), W("f3", "ir", "GND", "uno", "GND.2"),
+  W("g1", "tch", "SIG", "sh", "D3.S"), W("g2", "tch", "VCC", "sh", "D3.V"), W("g3", "tch", "GND", "sh", "D3.G"),
+  W("h1", "lm", "OUT", "uno", "A0"), W("h2", "lm", "+VS", "uno", "5V"), W("h3", "lm", "GND", "uno", "GND.3"),
+], breadboardPlacements: [], model3d: null };
+const CAR_CODE = `// Robot car: an L298N drives the left and right gear motors
+const int ENA = 5, IN1 = 7, IN2 = 8;   // left motor
+const int ENB = 6, IN3 = 9, IN4 = 10;  // right motor
+
+void drive(int left, int right) {      // -255 (back) .. 255 (forward)
+  digitalWrite(IN1, left > 0);  digitalWrite(IN2, left < 0);  analogWrite(ENA, abs(left));
+  digitalWrite(IN3, right > 0); digitalWrite(IN4, right < 0); analogWrite(ENB, abs(right));
+}
+
+void setup() {
+  int pins[] = {ENA, IN1, IN2, ENB, IN3, IN4};
+  for (int p : pins) pinMode(p, OUTPUT);
+}
+
+void loop() {
+  drive(200, 200);  delay(1500);   // forward
+  drive(-160, 160); delay(700);    // spin left
+  drive(200, 200);  delay(1500);   // forward
+  drive(0, 0);      delay(1000);   // stop
+}
+`;
+const CAR_CIRCUIT = { components: [
+  { id: "uno", tag: "wokwi-arduino-uno", x: 30, y: 330 },
+  { id: "drv", tag: "custom-l298n", x: 270, y: 70 },
+  { id: "m1", tag: "custom-dc-motor", x: 20, y: 40 },
+  { id: "m2", tag: "custom-dc-motor", x: 540, y: 200 },
+  { id: "bat", tag: "custom-battery", x: 540, y: 340 },
+], wires: [
+  W("a1", "bat", "+", "drv", "+12V"), W("a2", "bat", "-", "drv", "GND"), W("a3", "drv", "GND", "uno", "GND.1"),
+  W("b1", "uno", "5", "drv", "ENA"), W("b2", "uno", "7", "drv", "IN1"), W("b3", "uno", "8", "drv", "IN2"),
+  W("b4", "uno", "6", "drv", "ENB"), W("b5", "uno", "9", "drv", "IN3"), W("b6", "uno", "10", "drv", "IN4"),
+  W("c1", "m1", "M+", "drv", "OUT1"), W("c2", "m1", "M-", "drv", "OUT2"), W("c3", "m2", "M+", "drv", "OUT3"), W("c4", "m2", "M-", "drv", "OUT4"),
+], breadboardPlacements: [], model3d: null };
 const DATA = {
   web: web(),
   webcons: web({ js: WEB_JS + `\nconsole.log("Page loaded");\nconsole.log("Visitors today:", 12);\nshowBanner(); // oops: this function doesn't exist` }),
@@ -116,9 +202,11 @@ const DATA = {
   ardsensor: { code: `void setup() { Serial.begin(9600); pinMode(9, OUTPUT); pinMode(10, INPUT); }\nvoid loop() {\n  digitalWrite(9, LOW); delayMicroseconds(2);\n  digitalWrite(9, HIGH); delayMicroseconds(10); digitalWrite(9, LOW);\n  long cm = pulseIn(10, HIGH) / 58;\n  Serial.print("Distance: "); Serial.print(cm); Serial.println(" cm");\n  delay(300);\n}\n`, mode: "text", circuit: { components: [
     { id: "uno", tag: "wokwi-arduino-uno", x: 40, y: 140 }, { id: "us1", tag: "wokwi-hc-sr04", x: 420, y: 20 }, { id: "pir1", tag: "wokwi-pir-motion-sensor", x: 640, y: 260 },
   ], wires: [W("w1", "us1", "VCC", "uno", "5V"), W("w2", "us1", "TRIG", "uno", "9"), W("w3", "us1", "ECHO", "uno", "10"), W("w4", "us1", "GND", "uno", "GND.2")], breadboardPlacements: [], model3d: null } },
+  ardcar: { code: CAR_CODE, mode: "text", circuit: CAR_CIRCUIT },
+  ardmotor: { code: MOTOR_CODE, mode: "text", circuit: MOTOR_CIRCUIT },
   arderr: { code: BLINK.replace("delay(500);\n  digitalWrite(13, LOW);", "delay(500)\n  digitalWrite(13, LOW);"), mode: "text", circuit: LED_CIRCUIT },
 };
-const NAMES = { web: "Green Club Site", python: "Times Table Quiz", arduino: "Blink + Servo", blockly: "My First Game" };
+const NAMES = { web: "Green Club Site", python: "Times Table Quiz", arduino: "Blink + Servo", blockly: "My First Game"  };
 const PROJECT_LIST = [
   { id: 7, project_name: "Green Club Site", status: "draft", updated_at: new Date().toISOString() },
   { id: 8, project_name: "Calculator", status: "submitted", updated_at: new Date(Date.now() - 86400000).toISOString() },
@@ -562,10 +650,75 @@ async function partsGroup() {
   await p.close();
 }
 
+// Motors, drivers, relay, sensor modules + the 3D robot car. Also a check:
+// prints each part's simulated state so a broken power chain is obvious.
+async function motorsGroup() {
+  const p = await open("/arduino?d=ardmotor"); await arduinoReady(p);
+  await p.evaluate(() => document.querySelector('#viewModeSwitch [data-view="circuit"]').click());
+  await sleep(800);
+  const state = () => p.evaluate(() => {
+    const g = (id) => { const c = placedComponents.get(id); return c && c.el; };
+    const ser = document.getElementById("serialOutput").textContent.trim().split("\n").pop();
+    const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    return { serial: ser.slice(-70), m1: r2(g("m1").speed), m2: r2(g("m2").speed), fan: r2(g("fan").speed), bad: r2(g("bad").speed), badWarn: !!g("bad").warning,
+      relay: !!g("rly").energized, drv: !!g("drv").powered, ir: !!g("ir").detecting };
+  });
+  await runSim(p, 600);
+  for (const ph of [0, 1, 2, 3]) {
+    await p.waitForFunction((ph) => new RegExp("PHASE " + ph + " ").test(document.getElementById("serialOutput").textContent.trim().split("\n").pop()), { timeout: 30000, polling: 50 }, ph).catch(() => console.log("  no phase", ph));
+    await sleep(500);
+    console.log("  phase", ph, JSON.stringify(await state()));
+  }
+  // sensors: toggle IR obstacle and touch, slide LM35
+  await p.evaluate(() => { for (const id of ["ir", "tch"]) { const c = placedComponents.get(id); c.sensorTriggered = true; c.el.dispatchEvent(new CustomEvent("sensor-value-change")); }
+    const l = placedComponents.get("lm"); l.sensorValue = 37; l.el.dispatchEvent(new CustomEvent("sensor-value-change")); });
+  await sleep(1200);
+  console.log("  sensors", JSON.stringify(await state()));
+  await p.evaluate(() => selectComponent("ir")); await sleep(600);
+  await shot(p, "arduino-sensor-module", ["#componentToolbar", "custom-ir-obstacle.placed-component"]);
+  // 3D car
+  await p.evaluate(() => document.querySelector('#viewModeSwitch [data-view="3d"]').click());
+  await p.waitForFunction(() => document.querySelector("#view3dCanvasWrap canvas"), { timeout: 60000 }).catch(() => console.log("  no 3d canvas"));
+  await sleep(2500);
+  await p.evaluate(() => { const s = document.getElementById("view3dScene"); const o = [...s.options].find((x) => /my-model/.test(x.value)); if (o) { s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true })); } });
+  await sleep(2500);
+  await p.evaluate(() => document.querySelector("[data-example-car]").click());
+  await sleep(500);
+  await p.evaluate(() => document.querySelector('[data-cam="home"]') && document.querySelector('[data-cam="home"]').click());
+  const carPos = () => p.evaluate(() => { const v = document.querySelector("#view3dCanvasWrap canvas")._v3b; return v ? { x: Math.round(v.car.x), z: Math.round(v.car.z), yaw: Math.round(v.car.yaw * 57.3) } : null; });
+  for (let i = 0; i < 6; i++) { await sleep(700); console.log("  car", JSON.stringify(await carPos()), (await state()).serial.slice(0, 8)); }
+  await p.click("#stopBtn").catch(() => {});
+  await p.close();
+
+  // Tidy car project for the docs
+  const q = await open("/arduino?d=ardcar"); await arduinoReady(q);
+  await q.evaluate(() => document.querySelector('#viewModeSwitch [data-view="circuit"]').click());
+  await sleep(800);
+  await runSim(q, 1200);
+  await mark(q, [{ sel: "custom-l298n.placed-component", n: 1, label: "L298N: IN pins = direction, EN = speed", pad: 6 },
+    { sel: "custom-battery.placed-component", n: 2, label: "Battery powers the motors", below: true, pad: 6 }]);
+  await shot(q, "arduino-motors"); await unmark(q);
+  await q.evaluate(() => document.querySelector('#viewModeSwitch [data-view="3d"]').click());
+  await q.waitForFunction(() => document.querySelector("#view3dCanvasWrap canvas"), { timeout: 60000 }).catch(() => {});
+  await sleep(2500);
+  await q.evaluate(() => { const s = document.getElementById("view3dScene"); const o = [...s.options].find((x) => /my-model/.test(x.value)); if (o) { s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true })); } });
+  await sleep(2000);
+  await q.click("#stopBtn").catch(() => {}); await sleep(500);
+  await q.evaluate(() => document.querySelector("[data-example-car]").click());
+  await sleep(800);
+  await sleep(400);
+  await mark(q, [{ sel: "[data-example-car]", n: 1, pad: 3 }]);
+  await shot(q, "arduino-3d-car-build"); await unmark(q);
+  await runSim(q, 1100);
+  await shot(q, "arduino-3d-car");
+  await q.click("#stopBtn").catch(() => {});
+  await q.close();
+}
+
 server.listen(0, async () => {
   origin = `http://localhost:${server.address().port}`;
   browser = await puppeteer.launch({ headless: "new" });
-  const groups = { general, web: webGroup, python: pythonGroup, blockly: blocklyGroup, blocklycats: blocklyCats, arduino: arduinoGroup, arduino3d: arduino3dGroup, parts: partsGroup };
+  const groups = { general, web: webGroup, python: pythonGroup, blockly: blocklyGroup, blocklycats: blocklyCats, arduino: arduinoGroup, arduino3d: arduino3dGroup, parts: partsGroup, motors: motorsGroup };
   for (const [k, fn] of Object.entries(groups)) {
     if (!want(k)) continue;
     console.log("==", k);

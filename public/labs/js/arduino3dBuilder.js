@@ -64,6 +64,8 @@ const MODES_BY_TAG = {
   "wokwi-neopixel": ["light"],
   "wokwi-buzzer": ["buzzer"],
   "wokwi-ks2e-m-dc5": ["relay"],
+  "custom-relay-module": ["relay"],
+  "custom-dc-motor": ["wheel", "motor"],
   "wokwi-hc-sr04": ["target", "sensor"],
   "wokwi-pir-motion-sensor": ["target", "sensor"],
 };
@@ -73,6 +75,8 @@ const MODE_LABELS = {
   light: "lights up with it",
   buzzer: "pulses while it beeps",
   relay: "lights up when energized",
+  wheel: "is a wheel it drives (rolls the model)",
+  motor: "spins with the motor (no rolling)",
   target: "is the object it detects (drag in Test)",
   sensor: "is the sensor itself",
 };
@@ -126,6 +130,32 @@ function smartBinExample(comps) {
   };
 }
 
+// A 2-wheel robot car: body, two wheels on the first two DC motors, a
+// caster ball, and (if there's an HC-SR04) a sensor on the nose plus an
+// obstacle ahead of it. Wheels are cylinders turned on their side; positive
+// motor speed rolls the car forward (+Z, "front").
+function carExample(comps) {
+  const all = (tag) => comps.filter((c) => c.tag === tag).map((c) => c.id);
+  const motors = all("custom-dc-motor");
+  const left = motors[0] || null, right = motors[1] || motors[0] || null;
+  const sensor = all("wokwi-hc-sr04")[0] || null;
+  const sh = (o) => ({ id: newId(), rot: [0, 0, 0], pivot: "center", link: null, hole: false, seeThrough: false, ...o });
+  const wheel = (x, comp) => sh({ type: "cylinder", color: "#222222", pos: [x, 3.3, -5], size: [6.6, 2.6, 6.6], rot: [0, 0, 90],
+    link: comp ? { comp, mode: "wheel", axis: "y", reverse: true } : null });
+  const shapes = [
+    sh({ type: "box", color: "#f59f00", pos: [0, 5.5, 0], size: [15, 4, 22] }),
+    sh({ type: "box", color: "#2b8a3e", pos: [0, 8.2, -2], size: [6, 1.4, 8] }),
+    wheel(9.2, left), // facing +Z, the left side is +X
+    wheel(-9.2, right),
+    sh({ type: "sphere", color: "#adb5bd", pos: [0, 1.75, 7.5], size: [3.5, 3.5, 3.5] }),
+  ];
+  if (sensor) {
+    shapes.push(sh({ type: "box", color: "#1b5fa8", pos: [0, 6, 11.5], size: [8, 3, 1], link: { comp: sensor, mode: "sensor", axis: "y", reverse: false } }));
+    shapes.push(sh({ type: "box", color: "#e0ac69", pos: [0, 8, 70], size: [30, 16, 4], link: { comp: sensor, mode: "target", axis: "y", reverse: false } }));
+  }
+  return { version: 1, shapes };
+}
+
 export function mountBuilder(ctx) {
   const { THREE, scene, camera, canvas, panel, statusEl, hudEl, bridge, labelComponents, requestRender, orbit, zoom, pan } = ctx;
   const components = () => bridge.getComponents();
@@ -149,6 +179,19 @@ export function mountBuilder(ctx) {
   scene.add(plane);
   const grid = new THREE.GridHelper(200, 20, 0x74b0d8, 0xb9d9ee); grid.position.y = 0.02; scene.add(grid);
   const fine = new THREE.GridHelper(200, 200, 0xd6e9f5, 0xd6e9f5); fine.position.y = 0.01; scene.add(fine);
+
+  // Everything the student built sits on a "rig" that drives like one
+  // vehicle when wheels linked to DC motors turn (see driveCar). The object
+  // a sensor detects stays on the ground, so a car can drive up to it.
+  const rig = new THREE.Group();
+  scene.add(rig);
+  const car = { x: 0, z: 0, yaw: 0, last: 0, wasRunning: false, edge: false };
+  const carMoved = () => car.x !== 0 || car.z !== 0 || car.yaw !== 0;
+  function resetCar() {
+    car.x = car.z = car.yaw = 0; car.edge = false;
+    rig.position.set(0, 0, 0); rig.quaternion.identity();
+    requestRender();
+  }
 
   // ---------------- geometry ----------------
   const geos = {
@@ -225,7 +268,7 @@ export function mountBuilder(ctx) {
     mesh.userData.shapeId = s.id;
     const group = new THREE.Group();
     group.add(mesh);
-    scene.add(group);
+    (s.link && s.link.mode === "target" ? scene : rig).add(group);
     const node = { group, mesh, mat, ownGeo, parts: [] };
     if (s.type === "group") {
       // The group's own (unscaled) space, mirroring the welded mesh; each
@@ -252,7 +295,8 @@ export function mountBuilder(ctx) {
   function removeNode(id) {
     const n = nodes.get(id);
     if (!n) return;
-    scene.remove(n.group); n.mat.dispose(); if (n.ownGeo) n.ownGeo.dispose();
+    if (n.group.parent) n.group.parent.remove(n.group);
+    n.mat.dispose(); if (n.ownGeo) n.ownGeo.dispose();
     n.parts.forEach((p) => { p.mat.dispose(); p.geo.dispose(); });
     nodes.delete(id);
   }
@@ -309,7 +353,7 @@ export function mountBuilder(ctx) {
   const selectOnly = (id) => { selected.clear(); if (id) selected.add(id); partIdx = null; };
 
   // Undo point BEFORE a change (call once per edit), then save after it.
-  const before = () => bridge.setModel(model, true);
+  const before = () => { if (carMoved()) resetCar(); bridge.setModel(model, true); };
   const after = () => { bridge.setModel(model, false); requestRender(); };
 
   // World-space bounding box of shapes at their RESTING pose (no servo
@@ -478,7 +522,8 @@ export function mountBuilder(ctx) {
   const gizmoLocal = new THREE.Group();  // follows the shape's own rotation: scale boxes
   const gizmoWorld = new THREE.Group();  // world-aligned at the shape: move arrows, rotation rings
   const outlines = new THREE.Group();    // at the origin: selection boxes, the edited part's outline
-  scene.add(gizmoLocal, gizmoWorld, outlines);
+  rig.add(gizmoLocal, gizmoWorld); // positioned in model space, so they ride with a driving car
+  scene.add(outlines);
   const handles = []; // meshes with userData.handle
   const sharedMats = new Set();
   const axisMat = (axis) => {
@@ -635,6 +680,7 @@ export function mountBuilder(ctx) {
       const n = (v) => Math.max(0, Math.min(255, Math.round((Number(v) || 0) <= 1 ? (Number(v) || 0) * 255 : Number(v))));
       return (n(comp.el.r) << 16) | (n(comp.el.g) << 8) | n(comp.el.b);
     }
+    if (comp.tag === "custom-relay-module") return comp.el.energized ? 0xff3030 : 0;
     if (comp.tag === "wokwi-ks2e-m-dc5") return comp.el.classList.contains("relay-energized-1") || comp.el.classList.contains("relay-energized-2") ? 0xff3030 : 0;
     return 0;
   }
@@ -645,6 +691,13 @@ export function mountBuilder(ctx) {
     let animating = false;
     let key = "";
     hud.length = 0;
+    const now = performance.now();
+    const dt = car.last ? Math.min(0.05, (now - car.last) / 1000) : 0;
+    car.last = now;
+    const running = !!(bridge.isRunning && bridge.isRunning());
+    if (running && !car.wasRunning) resetCar(); // each run starts from where the car was built
+    car.wasRunning = running;
+    const wheels = [];
     // What a link does this frame. `st` keeps the smoothed servo angle.
     const drive = (link, st, id) => {
       const r = { animQuat: null, extraScale: 1, glow: 0 };
@@ -657,7 +710,16 @@ export function mountBuilder(ctx) {
         const axis = new THREE.Vector3(link.axis === "x" ? 1 : 0, link.axis === "y" ? 1 : 0, link.axis === "z" ? 1 : 0);
         r.animQuat = new THREE.Quaternion().setFromAxisAngle(axis, deg(st.anim));
         key += id + ":" + r1(st.anim) + ";";
-      } else if (link.mode === "light" || link.mode === "relay") {
+      } else if (link.mode === "wheel" || link.mode === "motor") {
+        // DC gear motor: speed is -1..1 of its no-load RPM (TT motor ≈ 200).
+        const rpm = (Number(comp.el.speed) || 0) * (Number(comp.el.maxRpm) || 200) * (link.reverse ? -1 : 1);
+        const degPerS = rpm * 6;
+        st.anim = ((st.anim || 0) + degPerS * dt) % 360;
+        if (degPerS) animating = true;
+        const axis = new THREE.Vector3(link.axis === "x" ? 1 : 0, link.axis === "y" ? 1 : 0, link.axis === "z" ? 1 : 0);
+        r.animQuat = new THREE.Quaternion().setFromAxisAngle(axis, deg(st.anim));
+        r.degPerS = degPerS;
+        key += id + ":" + r1(st.anim) + ";";
         r.glow = lightColor(comp);
         key += id + ":" + r.glow + ";";
       } else if (link.mode === "buzzer") {
@@ -675,20 +737,77 @@ export function mountBuilder(ctx) {
       if (!node) continue;
       const editing = drag && drag.shape === s && mode === "edit";
       const r = editing ? still : drive(s.link, node, s.id);
+      if (s.link && s.link.mode === "wheel" && getComp(s.link.comp)) wheels.push(wheelInfo(s, null, r.degPerS || 0));
       if (!editing && s.link && s.link.mode === "target") { const comp = getComp(s.link.comp); if (comp) feedTarget(s, comp); }
       applyShape(s, r.animQuat, r.extraScale);
       paint(node.mat, s, r.glow);
       for (const p of node.parts) {
         const c = s.children[p.idx];
         const pr = editing ? still : drive(c.link, p, s.id + "." + p.idx);
+        if (c.link && c.link.mode === "wheel" && getComp(c.link.comp)) wheels.push(wheelInfo(s, c, pr.degPerS || 0));
         if (pr.animQuat || pr.extraScale !== 1) posePart(s, p, pr.animQuat, pr.extraScale);
         paint(p.mat, c, pr.glow);
       }
     }
+    if (running && wheels.length && driveCar(wheels, dt)) { animating = true; key += "car"; }
     if (key !== lastKey) { lastKey = key; requestRender(); }
     positionGizmo();
     renderHud();
     return animating;
+  }
+
+  // A wheel at rest in model space: centre, world turn axis, radius, spin.
+  function wheelInfo(s, c, degPerS) {
+    const local = (c || s).link.axis;
+    const ax = new THREE.Vector3(local === "x" ? 1 : 0, local === "y" ? 1 : 0, local === "z" ? 1 : 0);
+    const ai = AXIS.indexOf(local);
+    let center, q, radius;
+    if (!c) {
+      center = new THREE.Vector3(...s.pos); q = quatOf(s);
+      radius = Math.max(...s.size.filter((_, i) => i !== ai)) / 2;
+    } else {
+      center = new THREE.Vector3(...c.pos).applyMatrix4(localMatrix(s)); q = quatOf(s).multiply(quatOf(c));
+      const sc = scaleOf(s);
+      radius = (Math.max(...c.size.filter((_, i) => i !== ai)) / 2) * ((sc.x + sc.y + sc.z) / 3);
+    }
+    return { center, axis: ax.applyQuaternion(q), radius, omega: deg(degPerS) };
+  }
+
+  // Rolling without slipping: a wheel turning ω about axis a moves its
+  // centre at ωR(a × up). The body's motion is the best rigid fit to every
+  // wheel's push — straight ahead when they match, turning when they differ
+  // (differential drive, like a real robot car).
+  function driveCar(wheels, dt) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const pts = wheels.map((w) => ({ p: w.center, v: w.axis.clone().cross(up).multiplyScalar(w.omega * w.radius) }));
+    const c = pts.reduce((a, w) => a.add(w.p), new THREE.Vector3()).divideScalar(pts.length);
+    const V = pts.reduce((a, w) => a.add(w.v), new THREE.Vector3()).divideScalar(pts.length);
+    let num = 0, den = 0;
+    for (const w of pts) {
+      const x = w.p.x - c.x, z = w.p.z - c.z; // up × (x,0,z) = (z,0,-x)
+      num += (w.v.x - V.x) * z + (w.v.z - V.z) * -x;
+      den += x * x + z * z;
+    }
+    const omega = den > 1e-6 ? num / den : 0;
+    const speed = Math.hypot(V.x, V.z);
+    if (speed < 1e-3 && Math.abs(omega) < 1e-4) { hud.push("Car: stopped"); return false; }
+    // Move the wheel-centre point in the world, then turn about it.
+    const cos = Math.cos(car.yaw), sin = Math.sin(car.yaw);
+    const rot = (x, z) => [x * cos + z * sin, -x * sin + z * cos]; // rotation about +Y by yaw
+    const [cwx, cwz] = rot(c.x, c.z);
+    const [vwx, vwz] = rot(V.x, V.z);
+    let nx = car.x + cwx + vwx * dt, nz = car.z + cwz + vwz * dt;
+    const LIMIT = 95;
+    car.edge = Math.abs(nx) > LIMIT || Math.abs(nz) > LIMIT;
+    nx = Math.max(-LIMIT, Math.min(LIMIT, nx)); nz = Math.max(-LIMIT, Math.min(LIMIT, nz));
+    car.yaw += omega * dt;
+    const c2 = Math.cos(car.yaw), s2 = Math.sin(car.yaw);
+    car.x = nx - (c.x * c2 + c.z * s2);
+    car.z = nz - (-c.x * s2 + c.z * c2);
+    rig.position.set(car.x, 0, car.z);
+    rig.quaternion.setFromAxisAngle(up, car.yaw);
+    hud.push(car.edge ? "Car: reached the edge of the workplane" : `Car: ${Math.round(speed)} cm/s${Math.abs(omega) > 0.05 ? (omega > 0 ? ", turning left" : ", turning right") : ""}`);
+    return true;
   }
 
   // The mesh standing in for a sensor: a shape, or a part inside a group.
@@ -844,6 +963,7 @@ export function mountBuilder(ctx) {
 
   const down = (e) => {
     canvas.focus({ preventScroll: true });
+    if (carMoved() && mode === "edit" && e.button === 0 && !e.altKey) resetCar(); // edit the model where it was built
     pointers.set(e.pointerId, e);
     canvas.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
@@ -1249,7 +1369,7 @@ export function mountBuilder(ctx) {
             : comp ? `<em>${MODE_LABELS[modes[0]] || ""}</em>` : ""}
         </div>
         ${idleTarget ? `<p class="v3b-tip">“The object it detects” is dragged in Test mode, which works on a whole shape only — this link is kept, and works again after Ungroup. Pick “is the sensor itself” to use this part as the sensor.</p>` : ""}
-        ${comp && (link.mode === "servo" || link.mode === "stepper") ? `
+        ${comp && /^(servo|stepper|wheel|motor)$/.test(link.mode) ? `
         <div class="v3b-row"><span>Turns around</span>
           <select ${a("link-axis")}>${AXIS.map((x) => `<option value="${x}"${x === link.axis ? " selected" : ""}>${x.toUpperCase()} axis</option>`).join("")}</select>
           <label><input type="checkbox" ${a("link-rev")} ${link.reverse ? "checked" : ""}> reverse</label></div>` : ""}`;
@@ -1311,6 +1431,7 @@ export function mountBuilder(ctx) {
           <option value="stl">STL (.stl) — 3D printing</option>
         </select>
         <button type="button" class="v3d-btn" data-example title="Replace the model with a smart-bin example">Example: bin</button>
+        <button type="button" class="v3d-btn" data-example-car title="Replace the model with a robot car whose wheels are driven by your DC motors">Example: car</button>
         <button type="button" class="v3d-btn" data-clear title="Remove every shape">Clear</button>
       </div>`;
     if (mode === "edit") {
@@ -1429,6 +1550,12 @@ export function mountBuilder(ctx) {
     if ("toolbox" in d) return openToolbox("public");
     if ("toolboxSave" in d) return openToolbox("save");
     if ("import" in d) return fileInput.click();
+    if ("exampleCar" in d) {
+      if (model.shapes.length && !confirm("Replace your current 3D model with the robot-car example?")) return;
+      before(); model = carExample(components()); selectOnly(null); after(); rebuildAll();
+      ctx.frame(new THREE.Vector3(0, 4, 18), 75); // room to watch it drive off
+      return;
+    }
     if ("example" in d) {
       if (model.shapes.length && !confirm("Replace your current 3D model with the smart-bin example?")) return;
       before(); model = smartBinExample(components()); selectOnly(null); after(); rebuildAll(); return;
@@ -1552,7 +1679,7 @@ export function mountBuilder(ctx) {
 
   rebuildAll();
   // Read-only handles for automated UI tests (projecting handles to screen).
-  canvas._v3b = { camera, handles, nodes, selected, get partIdx() { return partIdx; }, exportItems, insertShapes };
+  canvas._v3b = { camera, handles, nodes, selected, get partIdx() { return partIdx; }, exportItems, insertShapes, car, rig };
 
   return {
     tick,

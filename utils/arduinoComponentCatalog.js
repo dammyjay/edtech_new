@@ -116,6 +116,51 @@ module.exports = [
   },
   { tag: "wokwi-stepper-motor", label: "Stepper Motor", category: "Actuators", simulated: true },
   { tag: "wokwi-biaxial-stepper", label: "Biaxial Stepper Motor", category: "Actuators", simulated: true },
+  {
+    tag: "custom-relay-module",
+    label: "Relay Module (1-channel, SRD-05VDC)",
+    category: "Actuators",
+    simulated: true,
+    note: "Real switching: wire VCC to 5V, GND to GND and SIG to a pin — digitalWrite(pin, HIGH) clicks the relay (red indicator LED lights) and joins COM to NO (otherwise COM–NC). A motor or battery wired through COM/NO really turns on and off.",
+  },
+  {
+    tag: "custom-dc-motor",
+    label: "DC Gear Motor (TT, yellow)",
+    category: "Actuators",
+    simulated: true,
+    note: "Spins at a speed and direction set by the voltage across M+ / M- (shown in RPM). Drive it through an L298N / L293D driver or a relay — an Arduino pin alone can't power a motor, so wiring it straight to a pin shows a warning. In the 3D view, link a wheel to it and the wheel turns; two wheels make a car that drives.",
+  },
+  {
+    tag: "custom-l298n",
+    label: "L298N Motor Driver Module",
+    category: "Actuators",
+    simulated: true,
+    note: "Two H-bridges: IN1/IN2 set motor A's direction, IN3/IN4 motor B's; ENA/ENB take analogWrite() for speed (left unwired = jumper on = full speed). Power +12V from a battery and join its GND to the Arduino GND.",
+  },
+  {
+    tag: "custom-l293d",
+    label: "L293D Motor Driver IC",
+    category: "Actuators",
+    simulated: true,
+    note: "Same idea as the L298N in a 16-pin chip: EN1,2 / EN3,4 must be HIGH (or PWM for speed), IN1-IN4 set direction, VS is motor power, VSS is 5V logic, the four GND pins are joined inside.",
+  },
+  { tag: "custom-battery", label: "Battery (9V)", category: "Actuators", simulated: true, note: "Motor power for drivers and relays: + to the driver's +12V / VS (or relay COM), - to GND." },
+
+  // --- Sensor modules (custom, with toolbar controls) ---------------------
+  {
+    tag: "custom-sensor-shield",
+    label: "Arduino Sensor Shield V5",
+    category: "Modules",
+    simulated: true,
+    note: "Sits on the Uno: every D/A pin gets its own G-V-S header (S is the Arduino pin, V is 5V, G is GND), so a 3-wire sensor plugs into one header with no breadboard. Add it to a circuit with an Uno — its headers are joined to the Uno's pins automatically, no wires needed between the two.",
+  },
+  { tag: "custom-ir-obstacle", label: "IR Obstacle Sensor", category: "Sensors", simulated: true, note: "Select it and use the toolbar toggle to put an obstacle in front: OUT goes LOW when something is detected (like the real module)." },
+  { tag: "custom-line-sensor", label: "Line Tracking Sensor (TCRT5000)", category: "Sensors", simulated: true, note: "Toolbar toggle chooses black line / white floor: DO goes HIGH on black, AO reads high on black and low on white." },
+  { tag: "custom-touch-sensor", label: "Touch Sensor (TTP223)", category: "Sensors", simulated: true, note: "Toolbar toggle = finger on the pad: SIG goes HIGH while touched." },
+  { tag: "custom-hall-sensor", label: "Hall Magnetic Sensor", category: "Sensors", simulated: true, note: "Toolbar toggle = magnet near: OUT goes LOW when a magnet is detected." },
+  { tag: "custom-soil-moisture", label: "Soil Moisture Sensor", category: "Sensors", simulated: true, note: "Toolbar slider sets moisture 0-100%: AO reads lower as the soil gets wetter (like the real probe); DO goes LOW when wet." },
+  { tag: "custom-water-level", label: "Water Level Sensor", category: "Sensors", simulated: true, note: "Toolbar slider sets the water level 0-100%: S reads higher the deeper the water." },
+  { tag: "custom-lm35", label: "LM35 Temperature Sensor", category: "Sensors", simulated: true, note: "Toolbar slider sets the temperature: OUT = 10 mV per °C, so °C = analogRead(pin) × 500 / 1023." },
 
   // --- Modules (I2C/SPI displays, storage, RF) ---------------------------
   {
