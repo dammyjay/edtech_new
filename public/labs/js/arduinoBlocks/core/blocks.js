@@ -18,8 +18,9 @@ Blockly.Blocks["arduino_setup"] = {
   init: function () {
     this.appendDummyInput().appendField("⚙️ setup");
     this.appendStatementInput("DO");
+    // Deletable no (a sketch always has one), but movable: students drag
+    // setup/loop anywhere, and a growing setup never buries loop.
     this.setDeletable(false);
-    this.setMovable(false);
     this.setColour("#5C6BC0");
     this.setTooltip("Code here runs once when the board powers on.");
   },
@@ -29,8 +30,9 @@ Blockly.Blocks["arduino_loop"] = {
   init: function () {
     this.appendDummyInput().appendField("🔁 loop");
     this.appendStatementInput("DO");
+    // Deletable no (a sketch always has one), but movable: students drag
+    // setup/loop anywhere, and a growing setup never buries loop.
     this.setDeletable(false);
-    this.setMovable(false);
     this.setColour("#5C6BC0");
     this.setTooltip("Code here runs forever, over and over.");
   },

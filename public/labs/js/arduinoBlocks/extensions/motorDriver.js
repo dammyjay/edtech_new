@@ -17,6 +17,14 @@ Blockly.Blocks["motor_driver_setup"] = {
     this.setColour("#E65100");
     this.setTooltip("Tell the program which pins drive motor A or B on an L298N / L293D. Pick a ~PWM pin (3, 5, 6, 9, 10, 11) for EN to control speed.");
   },
+  // analogWrite on a non-PWM pin just writes HIGH (value ≥ 128) or LOW —
+  // so a speed under 128 leaves that motor switched OFF. Warn on the block.
+  onchange: function () {
+    if (!this.workspace || this.isInFlyout) return;
+    const en = this.getFieldValue("EN");
+    this.setWarningText(["3", "5", "6", "9", "10", "11"].includes(en) ? null
+      : "Pin " + en + " can't do speed (PWM). Use 3, 5, 6, 9, 10 or 11 for EN — otherwise any speed below 128 turns this motor OFF.");
+  },
 };
 
 cppGenerator.forBlock["motor_driver_setup"] = function (block) {

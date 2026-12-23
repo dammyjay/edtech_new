@@ -336,9 +336,13 @@ cppGenerator.getVariableCName = function (varIdOrName) {
   if (cppGenerator.variableNameCache_[varIdOrName]) {
     return cppGenerator.variableNameCache_[varIdOrName];
   }
-  const variable = cppGenerator.workspace_ && cppGenerator.workspace_.getVariableById
-    ? cppGenerator.workspace_.getVariableById(varIdOrName)
-    : null;
+  // Blockly ≥ 12 keeps variables in the workspace's variable map.
+  const ws = cppGenerator.workspace_;
+  let variable = null;
+  try {
+    variable = (ws && ws.getVariableMap && ws.getVariableMap().getVariableById(varIdOrName))
+      || (ws && ws.getVariableById && ws.getVariableById(varIdOrName)) || null;
+  } catch (_) {}
   const rawName = variable ? variable.name : varIdOrName;
   let safe = String(rawName).replace(/[^a-zA-Z0-9_]/g, "_");
   if (!/^[a-zA-Z_]/.test(safe)) safe = "v_" + safe;
@@ -351,4 +355,55 @@ cppGenerator.getVariableCName = function (varIdOrName) {
   }
   cppGenerator.variableNameCache_[varIdOrName] = unique;
   return unique;
+};
+
+// ---------------- Functions (Blockly procedures) ----------------
+// "to do something" → void doSomething(int a, …) { … }
+// "to do something … return" → int doSomething(…) { …; return …; }
+// Parameters are ints, like every variable here. Keyed "zz_fn_" so the
+// functions come after the global variables they may use; the Arduino
+// builder adds prototypes itself, so functions can call each other in any order.
+cppGenerator.functionCName = function (name) {
+  let safe = String(name).trim().replace(/[^a-zA-Z0-9_]+/g, "_");
+  if (!/^[a-zA-Z_]/.test(safe)) safe = "fn_" + safe;
+  return safe;
+};
+
+function procedureDefinition(block) {
+  const name = cppGenerator.functionCName(block.getFieldValue("NAME"));
+  // By variable ID, so a parameter gets the same C name as the
+  // variable blocks that use it inside the body.
+  const models = block.getVarModels ? block.getVarModels() : [];
+  const params = models.map((m) => "int " + cppGenerator.getVariableCName(m.getId ? m.getId() : m.id));
+  const body = cppGenerator.statementToCode(block, "STACK");
+  const hasReturn = block.type === "procedures_defreturn";
+  const ret = hasReturn ? cppGenerator.valueToCode(block, "RETURN", Order.NONE) || "0" : "";
+  const lines = [`${hasReturn ? "int" : "void"} ${name}(${params.join(", ")}) {`];
+  if (body) lines.push(body.replace(/\n$/, ""));
+  if (hasReturn) lines.push(`  return ${ret};`);
+  lines.push("}");
+  cppGenerator.definitions_["zz_fn_" + name] = lines.join("\n");
+  return null;
+}
+cppGenerator.forBlock["procedures_defnoreturn"] = procedureDefinition;
+cppGenerator.forBlock["procedures_defreturn"] = procedureDefinition;
+
+function procedureArgs(block) {
+  const args = [];
+  for (let i = 0; block.getInput("ARG" + i); i++) args.push(cppGenerator.valueToCode(block, "ARG" + i, Order.NONE) || "0");
+  return args.join(", ");
+}
+cppGenerator.forBlock["procedures_callnoreturn"] = function (block) {
+  return `${cppGenerator.functionCName(block.getFieldValue("NAME"))}(${procedureArgs(block)});\n`;
+};
+cppGenerator.forBlock["procedures_callreturn"] = function (block) {
+  return [`${cppGenerator.functionCName(block.getFieldValue("NAME"))}(${procedureArgs(block)})`, Order.ATOMIC];
+};
+cppGenerator.forBlock["procedures_ifreturn"] = function (block) {
+  const cond = cppGenerator.valueToCode(block, "CONDITION", Order.NONE) || "false";
+  if (block.hasReturnValue_) {
+    const v = cppGenerator.valueToCode(block, "VALUE", Order.NONE) || "0";
+    return `if (${cond}) {\n  return ${v};\n}\n`;
+  }
+  return `if (${cond}) {\n  return;\n}\n`;
 };

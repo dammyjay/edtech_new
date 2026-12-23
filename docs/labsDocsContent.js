@@ -589,13 +589,15 @@ module.exports = {
             { img: "arduino-blocks.jpg", caption: "Blocks mode: setup and loop blocks on the right, categories beside them, + Add Extension at the top." },
             { list: [
               ["🧩 Blocks mode", "Drag Arduino blocks (pins, timing, logic, Serial, variables…). The C++ code is generated for you."],
+              ["setup and loop", "Drag them anywhere by their top bar. When setup grows, loop moves down by itself so they never overlap. A sketch has exactly one of each."],
+              ["Functions", "Make your own: “to do something” becomes a void function, “to do something … return” a function that returns a number. Click ⚙ on it to add inputs, rename it, then use its call block (it appears in Functions) inside setup, loop or another function."],
               ["+ Add Extension", "Adds a component's own blocks to the palette, for example Servo, LCD, NeoPixel, Ultrasonic Sensor, Keypad, OLED and more (see the list below)."],
               ["{ } Text mode", "Write real Arduino C++ in a full code editor. Switching to Text keeps the code; switching back to Blocks rebuilds code from your blocks."],
               ["Serial Monitor", "Shows Serial.print output at 9600 baud. Start with Serial.begin(9600) in setup()."],
               ["Compile errors", "If the code does not compile, the error is shown with the line; fix it and Run again."],
             ] },
             { img: "arduino-extensions.jpg", caption: "+ Add Extension: pick a component to add its own blocks to the palette." },
-            { p: "Extensions available: LED, Push Button, Potentiometer, Buzzer, RGB LED, Servo Motor, Ultrasonic Sensor (HC-SR04), LCD 16x2 (parallel and I2C), LCD 20x4 (parallel and I2C), LED Bar Graph, 7-Segment Display, Relay Module, Slide Switch, Slide Potentiometer, DIP Switch, Analog Joystick, Tilt Switch, PIR Motion Sensor, Heart Rate, Flame, Gas, Sound (small/large) and Light sensors, Temperature Sensor (NTC), Rotary Encoder, Rotary Dialer, Stepper and Biaxial Stepper Motors, NeoPixel LED / Matrix / Ring, Membrane Keypad, OLED (SSD1306), Load Cell (HX711), Real-Time Clock (DS1307), MPU6050, IR Receiver, MicroSD Card and TFT Display (ILI9341)." },
+            { p: "Extensions available: LED, Push Button, Potentiometer, Buzzer, RGB LED, Servo Motor, Ultrasonic Sensor (HC-SR04), LCD 16x2 (parallel and I2C), LCD 20x4 (parallel and I2C), LED Bar Graph, 7-Segment Display, Relay Module, Slide Switch, Slide Potentiometer, DIP Switch, Analog Joystick, Tilt Switch, PIR Motion Sensor, Heart Rate, Flame, Gas, Sound (small/large) and Light sensors, Temperature Sensor (NTC), Rotary Encoder, Rotary Dialer, Stepper and Biaxial Stepper Motors, Motor Driver (L298N / L293D), Sensor Modules (IR, line, touch, hall, soil, water, LM35), NeoPixel LED / Matrix / Ring, Membrane Keypad, OLED (SSD1306), Load Cell (HX711), Real-Time Clock (DS1307), MPU6050, IR Receiver, MicroSD Card and TFT Display (ILI9341)." },
           ],
         },
         {

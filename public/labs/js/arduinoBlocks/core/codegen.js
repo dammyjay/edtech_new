@@ -103,6 +103,12 @@ function generateFullSketch(workspace) {
   const setupHat = topBlocks.find((b) => b.type === "arduino_setup");
   const loopHat = topBlocks.find((b) => b.type === "arduino_loop");
 
+  // Function blocks ("to do something") sit on the workspace on their own;
+  // each one adds its C++ function to definitions_ (see generators.js).
+  topBlocks
+    .filter((b) => /^procedures_def/.test(b.type) && b.isEnabled())
+    .forEach((b) => cppGenerator.blockToCode(b));
+
   const setupBody = setupHat ? cppGenerator.statementToCode(setupHat, "DO") : "";
   const loopBody = loopHat ? cppGenerator.statementToCode(loopHat, "DO") : "";
 

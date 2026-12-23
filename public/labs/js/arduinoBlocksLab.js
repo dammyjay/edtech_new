@@ -139,6 +139,10 @@ const CORE_TOOLBOX_CATEGORIES = [
     ],
   },
   { kind: "category", name: "Variables", colour: "#A65C81", custom: "VARIABLE" },
+  // Blockly's own dynamic category: "to do something" (void function),
+  // "to do something … return" (int function), plus a call block for every
+  // function defined. Generated as real C++ functions (generators.js).
+  { kind: "category", name: "Functions", colour: "#9A5CA6", custom: "PROCEDURE" },
 ];
 
 let blocksWorkspace = null;
@@ -195,6 +199,8 @@ function initBlocksWorkspace() {
   blocksWorkspace = Blockly.inject(container, {
     toolbox: buildToolbox(),
     trashcan: true,
+    // A sketch has exactly one setup() and one loop().
+    maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     grid: { spacing: 20, length: 3, colour: "#e0e0e0", snap: true },
     // pinch defaults to true whenever wheel or controls is already on,
     // but set explicitly rather than relying on that default holding
@@ -219,8 +225,24 @@ function initBlocksWorkspace() {
   }
 }
 
+// setup grows downward as blocks are added; if it now reaches the loop
+// block underneath, push loop down so the two never overlap.
+function bumpLoopBelowSetup(ws) {
+  const setup = ws.getTopBlocks(false).find((b) => b.type === "arduino_setup");
+  const loop = ws.getTopBlocks(false).find((b) => b.type === "arduino_loop");
+  if (!setup || !loop || setup.isDragging?.() || loop.isDragging?.()) return;
+  const a = setup.getBoundingRectangle(), b = loop.getBoundingRectangle();
+  const overlapX = a.left < b.right && b.left < a.right;
+  const gap = 30;
+  if (overlapX && b.top < a.bottom + gap && b.bottom > a.top) loop.moveBy(0, a.bottom + gap - b.top);
+}
+
 function onWorkspaceChanged(event) {
   if (event.isUiEvent) return;
+  if (blocksWorkspace && !blocksWorkspace.isDragging()) {
+    Blockly.Events.disable();
+    try { bumpLoopBelowSetup(blocksWorkspace); } finally { Blockly.Events.enable(); }
+  }
   // Only Blocks mode derives the code from the blocks; in Text mode the
   // typed sketch is the source of truth and must never be overwritten.
   if (currentMode !== "blocks") return;
