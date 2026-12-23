@@ -25,5 +25,8 @@ Blockly.Blocks["led_on_off"] = {
 cppGenerator.forBlock["led_on_off"] = function (block) {
   const pin = normalizePin(block.getFieldValue("PIN"));
   const state = block.getFieldValue("STATE");
+  // Like the real board: a pin must be an OUTPUT before it can drive anything
+  // (digitalWrite on an input only switches its weak pull-up on).
+  cppGenerator.setups_["pin_output_" + pin] = `pinMode(${pin}, OUTPUT);`;
   return `digitalWrite(${pin}, ${state});\n`;
 };
