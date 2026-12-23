@@ -65,6 +65,15 @@
                   <a href="/labs/docs-img/<%= b.img %>" target="_blank" rel="noopener" title="Open full size"><img src="/labs/docs-img/<%= b.img %>" alt="<%= b.alt || b.caption %>" loading="lazy"></a>
                   <% if (b.caption) { %><figcaption><%= b.caption %></figcaption><% } %>
                 </figure>
+              <% } else if (b.gallery) { %>
+                <div class="ldocs-gallery<%= b.wide ? ' ldocs-gallery--wide' : '' %>">
+                  <% b.gallery.forEach(g => { %>
+                    <div class="ldocs-gcard">
+                      <a class="ldocs-gcard-img" href="/labs/docs-img/<%= g.img %>" target="_blank" rel="noopener" title="Open full size"><img src="/labs/docs-img/<%= g.img %>" alt="<%= g.title %>" loading="lazy"></a>
+                      <div class="ldocs-gcard-body"><strong><%= g.title %></strong><% if (g.sub) { %> <span class="ldocs-pill <%= /visual/i.test(g.sub) ? 'ldocs-pill--soon' : 'ldocs-pill--ok' %>"><%= g.sub %></span><% } %><% if (g.text) { %><p><%= g.text %></p><% } %></div>
+                    </div>
+                  <% }) %>
+                </div>
               <% } else if (b.h) { %>
                 <h4><%= b.h %></h4>
               <% } else if (b.list) { %>
@@ -75,7 +84,8 @@
                 </ul>
               <% } else if (b.steps) { %>
                 <ol class="ldocs-steps">
-                  <% b.steps.forEach(st => { %><li><%= st %></li><% }) %>
+                  <% b.steps.forEach(st => { const o = typeof st === 'string' ? { s: st } : st; %><li><%= o.s %><% if (o.img) { %>
+                    <a class="ldocs-stepimg" href="/labs/docs-img/<%= o.img %>" target="_blank" rel="noopener" title="Open full size"><img src="/labs/docs-img/<%= o.img %>" alt="Step: <%= o.s %>" loading="lazy"></a><% } %></li><% }) %>
                 </ol>
               <% } else if (b.table) { %>
                 <div class="ldocs-table-wrap">
@@ -182,6 +192,17 @@
   .ldocs-fig { margin: 10px 0 18px; }
   .ldocs-fig img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #e3dccb; box-shadow: 0 4px 14px rgba(0,0,0,.08); cursor: zoom-in; }
   .ldocs-fig figcaption { font-size: 13px; color: #6b6355; margin-top: 6px; text-align: center; font-style: italic; }
+  .ldocs-stepimg { display: block; margin: 8px 0 14px; max-width: 720px; }
+  .ldocs-stepimg img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid #e3dccb; box-shadow: 0 3px 10px rgba(0,0,0,.07); cursor: zoom-in; }
+  .ldocs-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin: 8px 0 18px; }
+  .ldocs-gallery--wide { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .ldocs-gcard { background: #fff; border: 1px solid #e8e1cf; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .ldocs-gcard-img { display: flex; align-items: center; justify-content: center; background: #eef0f3; height: 150px; padding: 8px; }
+  .ldocs-gallery--wide .ldocs-gcard-img { height: 320px; align-items: flex-start; overflow: hidden; }
+  .ldocs-gcard-img img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+  .ldocs-gcard-body { padding: 10px 12px; font-size: 14px; color: #2b2b2b; text-align: left; }
+  .ldocs-gcard-body strong { color: #4c3802; }
+  .ldocs-gcard-body p { margin: 6px 0 0; font-size: 13px; color: #555; line-height: 1.45; }
   .ldocs-noresults { background: #fff; border: 1px dashed #d9d3c4; border-radius: 12px; padding: 18px; text-align: center; color: #666; }
   .ldocs-foot { text-align: center; color: #777; font-size: 13px; padding: 10px; }
   mark.ldocs-hit { background: #ffe58a; padding: 0 1px; border-radius: 2px; }

@@ -12,6 +12,8 @@
 //   { h: "text" }                       small sub-heading inside a section
 // Only plain text: never HTML (the page escapes everything).
 
+const fs = require("fs");
+const path = require("path");
 const CATALOG = require("../utils/arduinoComponentCatalog");
 
 const CATEGORY_ORDER = ["Boards", "Prototyping", "Output", "Input", "Sensors", "Actuators", "Modules"];
@@ -20,13 +22,21 @@ const CATEGORY_ORDER = ["Boards", "Prototyping", "Output", "Input", "Sensors", "
 // promises a part the lab can't do.
 function arduinoComponentTables() {
   return CATEGORY_ORDER.map((cat) => {
-    const rows = CATALOG.filter((c) => c.category === cat).map((c) => [
-      c.label,
-      c.simulated ? "Simulated" : "Visual only",
-      c.note || defaultPartNote(c),
-    ]);
-    return [{ h: cat }, { table: { head: ["Part", "Status", "How it behaves / how to use it"], rows } }];
+    const parts = CATALOG.filter((c) => c.category === cat);
+    return [{ h: cat }, { gallery: parts.map((c) => ({
+      img: partImage(c.tag),
+      title: c.label,
+      sub: c.simulated ? "Simulated" : "Visual only",
+      text: c.note || defaultPartNote(c),
+    })) }];
   }).flat();
+}
+
+// Pictures of each part (public/labs/docs-img/parts/<tag>.jpg, taken by
+// docs/captureLabScreenshots.js). Falls back to the board picture if missing.
+function partImage(tag) {
+  const file = "parts/" + tag + ".jpg";
+  return fs.existsSync(path.join(__dirname, "..", "public", "labs", "docs-img", file)) ? file : "parts/wokwi-arduino-uno.jpg";
 }
 
 function defaultPartNote(c) {
@@ -54,6 +64,31 @@ function defaultPartNote(c) {
   if (t.includes("stepper")) return "Turns step by step as your sketch pulses its coils (Stepper / AccelStepper libraries).";
   return "";
 }
+
+// Blockly categories: [name, what it does, example blocks]. The pictures are
+// each category's block palette (docs-img/blocks/<name>.jpg).
+const BLOCKLY_CATEGORIES = [
+                  ["Motion", "Move and turn sprites", "move steps, turn, point in direction, go to x/y, glide to, change x/y, set x/y, if on edge bounce, rotation style, speed"],
+                  ["Looks", "Speech, costumes, size, effects, backgrounds", "say / think (for seconds), switch costume, next costume, show / hide, set / change size, graphic effects, go to layer, next / previous / random background"],
+                  ["Events", "Start scripts", "when Run clicked, when key pressed, when sprite clicked, broadcast (and wait), when I receive, when backdrop switches, when timer >"],
+                  ["Control", "Timing and flow", "wait seconds, forever, repeat, if / if-else, repeat until, wait until, stop all"],
+                  ["Logic", "True/false decisions", "compare, and / or, not, true / false, ternary"],
+                  ["Loops", "Classic loops", "repeat, while / until, count with, for each, break / continue"],
+                  ["Math", "Numbers", "arithmetic, random number, round, modulo, trig, constrain"],
+                  ["Text", "Words", "join, length, find, letter of, substring, upper/lower case, trim, prompt"],
+                  ["Lists", "Collections", "create list, length, get / set item, find, sort"],
+                  ["Sensing", "React to the world", "touching edge / sprite / mouse / colour, mouse x/y, mouse down, key pressed, distance to, ask and wait + answer, timer, date/time, username, drag mode"],
+                  ["Variables", "Remember values", "create a variable, set / change it, show a variable monitor"],
+                  ["Functions", "Your own blocks", "define a function once and call it many times"],
+                  ["Console", "Debug output", "print a message to the console"],
+                  ["Pen", "Draw on the stage", "pen down / up, clear, stamp, pen colour and size"],
+                  ["Text to Speech", "Make sprites talk out loud", "speak, set voice, set language"],
+                  ["Sound", "Play sounds", "start sound, play until done, stop all, volume, sound effects"],
+                  ["Music", "Compose", "play drum, rest, play note, instrument, tempo"],
+                  ["Video Sensing", "Use your webcam", "turn video on/off, transparency, motion amount, when video motion >"],
+                  ["Translate", "Other languages", "translate text, the viewer's language"],
+];
+const blocklyGallery = () => ({ wide: true, gallery: BLOCKLY_CATEGORIES.map(([name, what]) => ({ img: "blocks/" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".jpg", title: name, text: what })) });
 
 module.exports = {
   title: "JKT Hub Learning Labs — User Guide",
@@ -93,6 +128,7 @@ module.exports = {
         id: "projects",
         title: "Projects: create, switch, rename, delete",
         blocks: [
+            { img: "gs-projects.jpg", caption: "1 New Project, 2 My Projects (the menu lists your projects; Manage all projects opens the full page), 3 the project name: type to rename." },
           { p: "Everything you build lives in a project. Each lab keeps its own list of projects." },
           {
             list: [
@@ -123,6 +159,7 @@ module.exports = {
         id: "submit",
         title: "Submitting your work",
         blocks: [
+            { img: "gs-submit.jpg", caption: "Submit Project is at the top right of every lab." },
           { p: "Press Submit when your project is finished." },
           { list: [
             ["Rewards", "The first time you submit a project you earn 15 XP and 10 coins."],
@@ -158,6 +195,7 @@ module.exports = {
         id: "ai-tutor",
         title: "AI Lab Tutor",
         blocks: [
+            { img: "gs-ai-tutor.jpg", caption: "The AI Lab Tutor: type (or speak) your question at the bottom; it can see your code." },
           { p: "In the Web, Blockly and Python labs, the 🤖 button opens the AI Lab Tutor. It can see your current code, so you can ask things like \"why doesn't my button work?\"." },
           { list: [
             ["Ask", "Type in Ask about your code… and press send."],
@@ -172,6 +210,7 @@ module.exports = {
         id: "coins-xp",
         title: "Coins, XP, levels and streaks",
         blocks: [
+            { img: "gs-coins.jpg", caption: "Your level, streak and coins show at the top of every lab." },
           { list: [
             ["XP", "Earned by learning and by submitting projects; XP raises your Level."],
             ["Coins 💰", "Earned from submissions and other activities; spent on new projects, remixes and extra tutor questions. Your balance shows at the top of every lab."],
@@ -222,14 +261,13 @@ module.exports = {
           title: "Build your first page",
           blocks: [
             { steps: [
-              "Open the Web Development Lab from the Labs page.",
-              "Pick one from 📋 Load a template… to start from, or keep the blank starter.",
-              "Write your content in the HTML editor, for example <h1>Hello!</h1>.",
-              "Style it in the CSS editor, for example h1 { color: teal; }.",
-              "Add behaviour in the JavaScript editor, for example a button click handler.",
-              "Press Run (the preview also updates as you work) and check the Console for errors.",
-              "Press Submit Project when you are happy, then Publish to Gallery to share it.",
-            ] },
+              { s: "Open the Web Development Lab from the Labs page.", img: "web-step1.jpg" },
+              { s: "Pick one from 📋 Load a template… to start from, or keep the blank starter.", img: "web-step2.jpg" },
+              { s: "Write your content in the HTML editor, for example <h1>Hello!</h1>.", img: "web-step3.jpg" },
+              { s: "Style it in the CSS editor, for example h1 { color: teal; }.", img: "web-step4.jpg" },
+              { s: "Add behaviour in the JavaScript editor, for example a button click handler.", img: "web-step5.jpg" },
+              { s: "Press Run (the preview also updates as you work) and check the Console for errors.", img: "web-step6.jpg" },
+              { s: "Press Submit Project when you are happy, then Publish to Gallery to share it.", img: "web-step7.jpg" },] },
           ],
         },
         {
@@ -237,12 +275,14 @@ module.exports = {
           title: "Templates",
           blocks: [
             { p: "Templates fill the editors with a ready-made project you can learn from and change:" },
+            { img: "web-templates-menu.jpg", caption: "Open 📋 Load a template… and pick one." },
             { list: [
               ["Basic HTML", "A minimal page skeleton."],
               ["Portfolio Website", "A personal page with sections for about, projects and contact."],
               ["Landing Page", "A product-style page with a hero, features and a call to action."],
               ["Calculator", "A working calculator: a good example of HTML + CSS + JavaScript together."],
             ] },
+            { img: "web-templates.jpg", caption: "A template loaded into the editors, with its live preview." },
             { warn: "Loading a template replaces what is in the editors. Start a New Project first if you want to keep your current work." },
           ],
         },
@@ -250,6 +290,7 @@ module.exports = {
           id: "web-pages",
           title: "Multiple pages",
           blocks: [
+            { img: "web-pages.jpg", caption: "Page tabs: index.html and about.html. Click a tab to edit that page; + adds a new page." },
             { p: "Websites usually have more than one page. Press the + after the page tabs to add another HTML page (for example about.html), then switch between pages with their tabs." },
             { list: [
               "Each page has its own HTML.",
@@ -262,6 +303,7 @@ module.exports = {
           id: "web-preview",
           title: "Preview, devices and full preview",
           blocks: [
+            { img: "web-preview.jpg", caption: "Mobile width selected: check that your page still looks good on a phone." },
             { list: [
               ["Device widths", "The desktop (full width), tablet (768 px) and mobile (375 px) icons resize the preview so you can build responsive designs."],
               ["New Tab", "Opens the live preview in its own browser tab, at full size; it keeps updating as you type."],
@@ -274,6 +316,7 @@ module.exports = {
           id: "web-console",
           title: "Debugging with the Console",
           blocks: [
+            { img: "web-console.jpg", caption: "console.log messages in white; an error in red, with the line number." },
             { list: [
               "console.log(\"value\", x) prints values while your page runs.",
               "Red messages are errors: they tell you the problem and often the line.",
@@ -313,12 +356,11 @@ module.exports = {
           title: "Make your first program",
           blocks: [
             { steps: [
-              "Open Events and drag when Run clicked into the workspace.",
-              "Open Motion and snap move 10 steps under it.",
-              "Open Control and wrap it in forever, then add if on edge, bounce from Motion.",
-              "Open Looks and add say Hello! for 2 seconds at the top.",
-              "Press Run. Press Stop to end it.",
-            ] },
+              { s: "Open Events and drag when Run clicked into the workspace.", img: "blockly-step1.jpg" },
+              { s: "Open Motion and snap move 10 steps under it.", img: "blockly-step2.jpg" },
+              { s: "Open Control and wrap it in forever, then add if on edge, bounce from Motion.", img: "blockly-step3.jpg" },
+              { s: "Open Looks and add say Hello! for 2 seconds at the top.", img: "blockly-step4.jpg" },
+              { s: "Press Run. Press Stop to end it.", img: "blockly-step5.jpg" },] },
             { tip: "Blocks only run when they are connected under an event block (the rounded \"hat\" blocks in Events)." },
           ],
         },
@@ -326,6 +368,7 @@ module.exports = {
           id: "blockly-sprites",
           title: "Sprites, costumes, sounds and backgrounds",
           blocks: [
+            { img: "blockly-sprite-panel.jpg", caption: "1 + Add Sprite, 2 Costumes, 3 Sounds, 4 + Add Background, 5 the selected sprite's properties." },
             { list: [
               ["+ Add Sprite", "Opens Choose Sprite: search, or filter by category, and click a sprite to add it (sprites come with their own costumes and sounds)."],
               ["Select a sprite", "Click it in the sprite list; the blocks you see and the properties panel belong to that sprite."],
@@ -334,6 +377,9 @@ module.exports = {
               ["🔊 Sounds", "Opens the sound list: search, preview, or + Add Sound to upload an audio file. Play them with the Sound blocks."],
               ["+ Add Background", "Opens Choose Background: search or filter, click to add. Switch backgrounds with the Looks blocks."],
             ] },
+            { img: "blockly-add-sprite.jpg", caption: "Choose Sprite: search or pick a category, then click a sprite to add it." },
+            { img: "blockly-costumes.jpg", caption: "The Costumes list for the selected sprite; + Add Costume uploads your own picture." },
+            { img: "blockly-add-background.jpg", caption: "Choose Background: click one to add it to the stage." },
           ],
         },
         {
@@ -344,34 +390,19 @@ module.exports = {
               table: {
                 head: ["Category", "What it does", "Example blocks"],
                 rows: [
-                  ["Motion", "Move and turn sprites", "move steps, turn, point in direction, go to x/y, glide to, change x/y, set x/y, if on edge bounce, rotation style, speed"],
-                  ["Looks", "Speech, costumes, size, effects, backgrounds", "say / think (for seconds), switch costume, next costume, show / hide, set / change size, graphic effects, go to layer, next / previous / random background"],
-                  ["Events", "Start scripts", "when Run clicked, when key pressed, when sprite clicked, broadcast (and wait), when I receive, when backdrop switches, when timer >"],
-                  ["Control", "Timing and flow", "wait seconds, forever, repeat, if / if-else, repeat until, wait until, stop all"],
-                  ["Logic", "True/false decisions", "compare, and / or, not, true / false, ternary"],
-                  ["Loops", "Classic loops", "repeat, while / until, count with, for each, break / continue"],
-                  ["Math", "Numbers", "arithmetic, random number, round, modulo, trig, constrain"],
-                  ["Text", "Words", "join, length, find, letter of, substring, upper/lower case, trim, prompt"],
-                  ["Lists", "Collections", "create list, length, get / set item, find, sort"],
-                  ["Sensing", "React to the world", "touching edge / sprite / mouse / colour, mouse x/y, mouse down, key pressed, distance to, ask and wait + answer, timer, date/time, username, drag mode"],
-                  ["Variables", "Remember values", "create a variable, set / change it, show a variable monitor"],
-                  ["Functions", "Your own blocks", "define a function once and call it many times"],
-                  ["Console", "Debug output", "print a message to the console"],
-                  ["Pen", "Draw on the stage", "pen down / up, clear, stamp, pen colour and size"],
-                  ["Text to Speech", "Make sprites talk out loud", "speak, set voice, set language"],
-                  ["Sound", "Play sounds", "start sound, play until done, stop all, volume, sound effects"],
-                  ["Music", "Compose", "play drum, rest, play note, instrument, tempo"],
-                  ["Video Sensing", "Use your webcam", "turn video on/off, transparency, motion amount, when video motion >"],
-                  ["Translate", "Other languages", "translate text, the viewer's language"],
+                  ...BLOCKLY_CATEGORIES,
                 ],
               },
             },
+            { p: "What the blocks in each category look like (open a category in the lab to drag them out):" },
+            blocklyGallery(),
           ],
         },
         {
           id: "blockly-ask",
           title: "Asking the player a question",
           blocks: [
+            { img: "blockly-ask.jpg", caption: "ask … and wait shows the question box on the stage; the reply goes into answer." },
             { p: "ask … and wait (Sensing) shows a box on the stage with your question. The player types and presses OK; the reply is in the answer block." },
             { p: "Example: ask \"What's your name?\" and wait → say join \"Hello \" answer." },
           ],
@@ -380,6 +411,7 @@ module.exports = {
           id: "blockly-media",
           title: "Screenshots and recordings",
           blocks: [
+            { img: "blockly-media.jpg", caption: "Screenshot and Record are in the Blockly toolbar." },
             { list: [
               ["Screenshot", "Saves a picture of the stage."],
               ["Record", "Records the stage as a video (a 🔴 REC timer shows). Press Stop Recording to download it — great for sharing your game."],
@@ -416,10 +448,9 @@ module.exports = {
           title: "Run your first program",
           blocks: [
             { steps: [
-              "Type: name = input(\"Your name? \")  and on the next line  print(\"Hello\", name).",
-              "Type a name on the first line of the Input box.",
-              "Press Run and read the Output.",
-            ] },
+              { s: "Type: name = input(\"Your name? \")  and on the next line  print(\"Hello\", name).", img: "python-step1.jpg" },
+              { s: "Type a name on the first line of the Input box.", img: "python-step2.jpg" },
+              { s: "Press Run and read the Output.", img: "python-step3.jpg" },] },
             { tip: "The first run of a session takes a few seconds while Python loads in your browser. After that it is fast." },
           ],
         },
@@ -427,6 +458,7 @@ module.exports = {
           id: "python-input",
           title: "Using input()",
           blocks: [
+            { img: "python-input.jpg", caption: "Two input() calls, so two lines in the Input box: 5 and 7." },
             { p: "Programs here can't pause and wait for you while they run, so give the answers up front: each line of the Input box is used by the next input() call." },
             { p: "Example: a program that asks for two numbers needs two lines in the Input box, such as 5 and 7." },
             { warn: "If there are fewer lines than input() calls, the program stops with an error. Add another line and run again." },
@@ -436,7 +468,8 @@ module.exports = {
           id: "python-packages",
           title: "Libraries you can import",
           blocks: [
-            { p: "The Python standard library works (math, random, datetime, json, and more). Popular data and science packages that have browser builds (for example numpy and pandas) are loaded automatically when your code imports them; the first time takes longer." },
+            { img: "python-packages.jpg", caption: "math and random from the standard library, plus numpy and pandas, loaded automatically on the first run." },
+            { p: "The Python standard library works(math, random, datetime, json, and more). Popular data and science packages that have browser builds (for example numpy and pandas) are loaded automatically when your code imports them; the first time takes longer." },
             { note: "Things that need a real computer don't work in the browser: opening windows (turtle, tkinter), reading files from your computer, or network access." },
           ],
         },
@@ -444,6 +477,7 @@ module.exports = {
           id: "python-limits",
           title: "Time limit and errors",
           blocks: [
+            { img: "python-error.jpg", caption: "A NameError: Python names the problem and the line (here a typo, bonsu instead of bonus)." },
             { list: [
               ["15-second limit", "A program that runs longer than 15 seconds is stopped. This protects you from infinite loops. Check your while loops if you hit it."],
               ["Reading errors", "Python errors end with the type and line, for example NameError on line 3. Fix that line and run again."],
@@ -481,13 +515,12 @@ module.exports = {
           title: "Quick start: blink an LED",
           blocks: [
             { steps: [
-              "Drag an Arduino Uno onto the canvas.",
-              "Drag an LED next to it.",
-              "Drag from the LED's anode pin (A, the bent leg) to pin 13; drag from its cathode (C) to GND. Hover a pin to see its name.",
-              "In 🧩 Blocks mode, build: in setup → set pin 13 as OUTPUT; in loop → set pin 13 HIGH, wait 500 ms, set pin 13 LOW, wait 500 ms. (Or open 📁 File → Load an example… → Blink an LED.)",
-              "Press ▶ Run. The sketch is compiled and the simulator starts: the LED blinks.",
-              "Press ■ Stop when done.",
-            ] },
+              { s: "Drag an Arduino Uno onto the canvas.", img: "arduino-step1.jpg" },
+              { s: "Drag an LED next to it.", img: "arduino-step2.jpg" },
+              { s: "Drag from the LED's anode pin (A, the bent leg) to pin 13; drag from its cathode (C) to GND. Hover a pin to see its name.", img: "arduino-step3.jpg" },
+              { s: "In 🧩 Blocks mode, build: in setup → set pin 13 as OUTPUT; in loop → set pin 13 HIGH, wait 500 ms, set pin 13 LOW, wait 500 ms. (Or open 📁 File → Load an example… → Blink an LED.)", img: "arduino-step4.jpg" },
+              { s: "Press ▶ Run. The sketch is compiled and the simulator starts: the LED blinks.", img: "arduino-step5.jpg" },
+              { s: "Press ■ Stop when done.", img: "arduino-step6.jpg" },] },
           ],
         },
         {
@@ -506,12 +539,15 @@ module.exports = {
               ["View", "Ctrl/Cmd + scroll zooms, scroll pans, or use the pad: arrows, ⟲ reset view, − / + zoom."],
               ["Undo / Redo", "The arrow buttons in the top bar (or Ctrl+Z / Ctrl+Y) undo any design change."],
             ] },
+            { img: "arduino-part-toolbar.jpg", caption: "Click a part to get its toolbar: flip, rotate, duplicate, layer, delete, and (for an LED) colours." },
           ],
         },
         {
           id: "arduino-sensors",
           title: "Testing sensors while it runs",
           blocks: [
+            { img: "arduino-sensors.jpg", caption: "An ultrasonic sensor selected while the sketch runs: drag its Distance slider and watch the Serial Monitor." },
+            { img: "arduino-sensor-trigger.jpg", caption: "A PIR motion sensor: click its toggle to switch between detected and idle." },
             { p: "Real sensors react to the world; in the simulator you play the world:" },
             { list: [
               ["Sliders", "Select a light sensor, temperature sensor or ultrasonic sensor: drag the slider on its toolbar to change the reading while the sketch runs."],
@@ -525,6 +561,7 @@ module.exports = {
           id: "arduino-code",
           title: "Coding: Blocks and Text",
           blocks: [
+            { img: "arduino-blocks.jpg", caption: "Blocks mode: setup and loop blocks on the right, categories beside them, + Add Extension at the top." },
             { list: [
               ["🧩 Blocks mode", "Drag Arduino blocks (pins, timing, logic, Serial, variables…). The C++ code is generated for you."],
               ["+ Add Extension", "Adds a component's own blocks to the palette, for example Servo, LCD, NeoPixel, Ultrasonic Sensor, Keypad, OLED and more (see the list below)."],
@@ -532,6 +569,7 @@ module.exports = {
               ["Serial Monitor", "Shows Serial.print output at 9600 baud. Start with Serial.begin(9600) in setup()."],
               ["Compile errors", "If the code does not compile, the error is shown with the line; fix it and Run again."],
             ] },
+            { img: "arduino-extensions.jpg", caption: "+ Add Extension: pick a component to add its own blocks to the palette." },
             { p: "Extensions available: LED, Push Button, Potentiometer, Buzzer, RGB LED, Servo Motor, Ultrasonic Sensor (HC-SR04), LCD 16x2 (parallel and I2C), LCD 20x4 (parallel and I2C), LED Bar Graph, 7-Segment Display, Relay Module, Slide Switch, Slide Potentiometer, DIP Switch, Analog Joystick, Tilt Switch, PIR Motion Sensor, Heart Rate, Flame, Gas, Sound (small/large) and Light sensors, Temperature Sensor (NTC), Rotary Encoder, Rotary Dialer, Stepper and Biaxial Stepper Motors, NeoPixel LED / Matrix / Ring, Membrane Keypad, OLED (SSD1306), Load Cell (HX711), Real-Time Clock (DS1307), MPU6050, IR Receiver, MicroSD Card and TFT Display (ILI9341)." },
           ],
         },
@@ -563,7 +601,7 @@ module.exports = {
             { steps: [
               "Use Chrome or Edge on a computer (this uses Web Serial, which other browsers don't have).",
               "Plug your Arduino Uno into the computer with a USB cable.",
-              "Press 🔌 Connect board and pick the Arduino's port in the browser's list.",
+              { s: "Press 🔌 Connect board and pick the Arduino's port in the browser's list.", img: "arduino-hardware.jpg" },
               "Press ⚡ Upload. Your sketch is compiled and flashed to the board.",
             ] },
             { note: "Upload targets the Arduino Uno. Close the Arduino IDE's serial monitor first if it is open, since only one program can use the port." },
@@ -591,7 +629,7 @@ module.exports = {
             { img: "arduino-recorder-menu.jpg", caption: "The 🎥 Record menu: tick what to film (Circuit, 3D view, Serial Monitor, or the whole lab), choose whether to start the simulation, record your voice and/or the lab sounds, then press Start recording." },
             { p: "The 🎥 button in the top bar (next to Stop) records the lab itself: the running circuit (or the 3D view, if that's what's showing) together with the Serial Monitor, as an MP4 video at your screen's normal resolution." },
             { steps: [
-              "Press 🎥 and tick what to film: Circuit, 3D view and/or Serial Monitor, in any combination (default: Circuit + Serial Monitor). Or tick Whole lab instead to film everything, code too.",
+              { s: "Press 🎥 and tick what to film: Circuit, 3D view and/or Serial Monitor, in any combination (default: Circuit + Serial Monitor). Or tick Whole lab instead to film everything, code too.", img: "arduino-rec-step1.jpg" },
               "Leave “Start the simulation too” ticked to press ▶ Run for you. Tick “🎙 My voice” to talk over the video (your browser asks once for the microphone), and/or “🔊 Lab sounds” to record the buzzer (also tick “Share tab audio” in the share window).",
               "Press ⏺ Start recording. Your browser asks what to share: choose this tab and press Share.",
               "While recording, the lab switches its view for you (e.g. Circuit + 3D side by side), hides the palette and code, and shows the Serial Monitor with larger text. Afterwards your normal view comes back.",
@@ -604,6 +642,7 @@ module.exports = {
           id: "arduino-3d-builder",
           title: "My Model: the 3D builder",
           blocks: [
+            { img: "arduino-3d-builder.jpg", caption: "My Model with the smart-bin example loaded: shapes on the left, the builder tools on the right." },
             { p: "Choose My Model (build your own) to design your own 3D model and link it to your circuit." },
             { h: "Shapes and modes" },
             { list: [
@@ -613,6 +652,7 @@ module.exports = {
               ["↶ Undo / ↷ Redo", "Undo anything (Ctrl+Z / Ctrl+Y)."],
             ] },
             { h: "Moving, sizing and turning" },
+            { img: "arduino-3d-builder-selected.jpg", caption: "A selected shape with its gizmos (move arrows, scale boxes, rotate rings) and its exact Position / Size / Rotate numbers." },
             { list: [
               ["Gizmos", "Tick or untick each one: ✥ Move arrows (drag an arrow to move along that axis), ▣ Scale boxes (drag a box to stretch that side; the opposite side stays put; hold Shift to scale evenly), ⟳ Rotate rings (15° steps; hold Shift for 1°). Your choice is remembered."],
               ["Colours", "X is red, Y is green, Z is blue: on the gizmos and on the number boxes."],
@@ -642,6 +682,7 @@ module.exports = {
           id: "arduino-3d-files",
           title: "Toolbox, import and export (Blender, 3D printing)",
           blocks: [
+            { img: "arduino-3d-toolbox.jpg", caption: "The 🧰 Toolbox: Public models, My models and Save to Toolbox." },
             { list: [
               ["🧰 Toolbox", "A library of 3D models. Public models tab: models anyone shared (search, then Insert). My models tab: your saved models (make public / private, delete)."],
               ["⬆ Save", "Saves your model (or only the selected shapes) to your Toolbox, with a name and a thumbnail. Tick public to share it with everyone."],
@@ -664,6 +705,7 @@ module.exports = {
           id: "arduino-trouble",
           title: "Troubleshooting",
           blocks: [
+            { img: "arduino-compile-error.jpg", caption: "A compile error is shown in the top bar with the line: here a missing ; on line 10." },
             { list: [
               ["Nothing happens on Run", "Make sure there is exactly one Arduino Uno or Nano on the canvas and the part's pins are wired to the pins your code uses."],
               ["LED stays off", "Check its direction: anode (A) to the signal pin, cathode (C) to GND."],

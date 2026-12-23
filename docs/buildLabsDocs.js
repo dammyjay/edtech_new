@@ -87,6 +87,27 @@ function jpegSize(buf) {
   }
   return { w: 1440, h: 860 };
 }
+function imageRun(file, maxW, maxH, alt) {
+  const data = fs.readFileSync(path.join(IMG_DIR, file));
+  const { w, h } = jpegSize(data);
+  const k = Math.min(maxW / w, maxH / h, 1);
+  return new ImageRun({ type: "jpg", data, transformation: { width: Math.round(w * k), height: Math.round(h * k) }, altText: { title: alt || file, description: alt || "", name: file } });
+}
+function gallery(b) {
+  const IMG_W = 2600, TXT_W = FULL_WIDTH - IMG_W;
+  return new Table({
+    width: { size: FULL_WIDTH, type: WidthType.DXA },
+    columnWidths: [IMG_W, TXT_W],
+    rows: b.gallery.map((g, i) => new TableRow({ cantSplit: true, children: [
+      new TableCell({ width: { size: IMG_W, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, shading: { type: ShadingType.CLEAR, color: "auto", fill: "EEF0F3" }, margins: { top: 80, bottom: 80, left: 80, right: 80 },
+        children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun(g.img, 160, b.wide ? 300 : 120, g.title)] })] }),
+      new TableCell({ width: { size: TXT_W, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, shading: i % 2 ? { type: ShadingType.CLEAR, color: "auto", fill: LIGHT } : undefined, margins: { top: 80, bottom: 80, left: 140, right: 140 },
+        children: [new Paragraph({ children: [run(g.title, { bold: true }), ...(g.sub ? [run("   " + g.sub, { color: /visual/i.test(g.sub) ? "A85A14" : "1F7A45", size: 18, bold: true })] : [])] }),
+          ...(g.text ? [new Paragraph({ spacing: { before: 60 }, children: [run(g.text, { size: 19 })] })] : [])] }),
+    ] })),
+  });
+}
+
 function figure(b) {
   const data = fs.readFileSync(path.join(IMG_DIR, b.img));
   const { w, h } = jpegSize(data);
@@ -114,8 +135,15 @@ function blocksToDocx(blocks) {
     } else if (b.steps) {
       const ref = `steps${++stepsCount}`; // each list restarts at 1
       stepRefs.push(ref);
-      for (const s of b.steps) out.push(new Paragraph({ children: [run(s)], numbering: { reference: ref, level: 0 }, spacing: { after: 80, line: 290 } }));
+      for (const st of b.steps) {
+        const o = typeof st === "string" ? { s: st } : st;
+        out.push(new Paragraph({ children: [run(o.s)], numbering: { reference: ref, level: 0 }, spacing: { after: 80, line: 290 }, keepNext: !!o.img }));
+        if (o.img) out.push(new Paragraph({ indent: { left: 720 }, spacing: { after: 160 }, children: [imageRun(o.img, 520, 340, o.s)] }));
+      }
       out.push(new Paragraph({ spacing: { after: 60 }, children: [] }));
+    } else if (b.gallery) {
+      out.push(gallery(b));
+      out.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
     } else if (b.table) {
       out.push(table(b.table));
       out.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
