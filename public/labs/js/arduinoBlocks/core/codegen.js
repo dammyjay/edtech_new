@@ -164,11 +164,11 @@ function generateFullSketch(workspace) {
     "",
     "void setup() {",
     ...setups.map((s) => "  " + s),
-    setupBody.replace(/\n$/, ""),
+    ...[setupBody.replace(/\n$/, "")].filter(Boolean),
     "}",
     "",
     "void loop() {",
-    loopBody.replace(/\n$/, ""),
+    ...[loopBody.replace(/\n$/, "")].filter(Boolean),
     "}",
     "",
   ].join("\n");

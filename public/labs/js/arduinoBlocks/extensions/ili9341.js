@@ -102,5 +102,5 @@ cppGenerator.forBlock["ili9341_print"] = function (block) {
   const color = block.getFieldValue("COLOR");
   ILI9341_INCLUDES();
   cppGenerator.definitions_["ili9341_obj"] ||= "Adafruit_ILI9341 tft(10, 9);";
-  return `tft.setCursor(${x}, ${y});\n  tft.setTextColor(${color});\n  tft.print(${text});\n`;
+  return `tft.setCursor(${x}, ${y});\ntft.setTextColor(${color});\ntft.print(${text});\n`;
 };

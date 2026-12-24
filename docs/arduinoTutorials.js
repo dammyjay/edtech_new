@@ -1208,6 +1208,7 @@ Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 
 void setup() {
   oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  oled.setTextColor(SSD1306_WHITE);   // must be set, or text is invisible
 }
 
 void loop() {
@@ -1222,7 +1223,7 @@ void loop() {
   delay(100);
 }`,
   test: ["Press Run: the OLED shows Hello! and counts seconds."],
-  how: ["Drawing happens in memory; display() sends it to the screen."],
+  how: ["Drawing happens in memory; display() sends it to the screen.", "setTextColor(SSD1306_WHITE) is needed once: the library starts with no text colour, so print() would draw nothing."],
   challenge: "Draw a bouncing ball with fillCircle().",
 });
 add({

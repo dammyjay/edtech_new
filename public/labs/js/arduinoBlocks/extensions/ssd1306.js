@@ -52,6 +52,8 @@ const SSD1306_INCLUDES = () => {
   cppGenerator.includes_["ssd1306"] = "#include <Adafruit_SSD1306.h>";
   cppGenerator.definitions_["ssd1306_obj"] = "Adafruit_SSD1306 oled(128, 64, &Wire, -1);";
   cppGenerator.setups_["ssd1306_begin"] = "oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);";
+  // Adafruit_SSD1306 starts with no text colour: print() draws nothing until it is set.
+  cppGenerator.setups_["ssd1306_color"] = "oled.setTextColor(SSD1306_WHITE);";
 };
 
 cppGenerator.forBlock["ssd1306_setup"] = function () {
@@ -64,7 +66,7 @@ cppGenerator.forBlock["ssd1306_print"] = function (block) {
   const col = cppGenerator.valueToCode(block, "COL", Order.NONE) || "0";
   const row = cppGenerator.valueToCode(block, "ROW", Order.NONE) || "0";
   SSD1306_INCLUDES();
-  return `oled.setCursor(${col}, ${row});\n  oled.print(${text});\n`;
+  return `oled.setCursor(${col}, ${row});\noled.print(${text});\n`;
 };
 
 cppGenerator.forBlock["ssd1306_clear"] = function () {

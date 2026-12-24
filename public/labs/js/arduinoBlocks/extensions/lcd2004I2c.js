@@ -58,7 +58,7 @@ cppGenerator.forBlock["lcd2004_i2c_print"] = function (block) {
   const row = cppGenerator.valueToCode(block, "ROW", Order.NONE) || "0";
   LCD2004_I2C_SETUP();
   cppGenerator.setups_["lcd2004_i2c_begin"] ||= "lcd20x4I2c.init();\n  lcd20x4I2c.backlight();";
-  return `lcd20x4I2c.setCursor(${col}, ${row});\n  lcd20x4I2c.print(${text});\n`;
+  return `lcd20x4I2c.setCursor(${col}, ${row});\nlcd20x4I2c.print(${text});\n`;
 };
 
 cppGenerator.forBlock["lcd2004_i2c_clear"] = function () {

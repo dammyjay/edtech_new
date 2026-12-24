@@ -70,7 +70,7 @@ cppGenerator.forBlock["lcd2004_print"] = function (block) {
   cppGenerator.includes_["lcd2004"] = "#include <LiquidCrystal.h>";
   cppGenerator.definitions_["lcd2004_obj"] ||= LCD2004_DEFAULT_OBJ;
   cppGenerator.setups_["lcd2004_begin"] ||= "lcd20x4.begin(20, 4);";
-  return `lcd20x4.setCursor(${col}, ${row});\n  lcd20x4.print(${text});\n`;
+  return `lcd20x4.setCursor(${col}, ${row});\nlcd20x4.print(${text});\n`;
 };
 
 cppGenerator.forBlock["lcd2004_clear"] = function () {

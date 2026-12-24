@@ -73,7 +73,7 @@ cppGenerator.forBlock["lcd_print"] = function (block) {
   cppGenerator.includes_["lcd"] = "#include <LiquidCrystal.h>";
   cppGenerator.definitions_["lcd_obj"] ||= LCD_DEFAULT_OBJ;
   cppGenerator.setups_["lcd_begin"] ||= "lcd.begin(16, 2);";
-  return `lcd.setCursor(${col}, ${row});\n  lcd.print(${text});\n`;
+  return `lcd.setCursor(${col}, ${row});\nlcd.print(${text});\n`;
 };
 
 cppGenerator.forBlock["lcd_clear"] = function () {

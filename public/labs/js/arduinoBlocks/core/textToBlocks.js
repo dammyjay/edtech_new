@@ -1036,6 +1036,8 @@
         if (k === "ds1307" && c.fn === "begin" && !a.length) return [count({ type: "ds1307_setup" })];
         if (k === "mpu" && c.fn === "begin" && !a.length) return [count({ type: "mpu6050_setup" })];
         if (k === "mpu" && c.fn === "getEvent" && mpuVarsAllMapped) return [];
+        // White text is part of the OLED set-up block (without it Adafruit_SSD1306 draws nothing).
+        if (k === "ssd1306" && c.fn === "setTextColor" && a.length === 1 && /^(SSD1306_)?WHITE$/.test(norm(a[0]))) return [];
         return null;
       }
       if (c.obj === "IrReceiver" && c.fn === "begin" && a.length >= 1 && resolvePin(a[0], PIN_OPTIONS)) return [count({ type: "ir_receiver_setup", fields: { PIN: resolvePin(a[0], PIN_OPTIONS) } })];

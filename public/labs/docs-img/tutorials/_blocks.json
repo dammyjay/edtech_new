@@ -454,7 +454,7 @@
    "blocks": 20,
    "code": 1
   },
-  "generated": "// Generated from Blocks.\n#include <LiquidCrystal.h>\nLiquidCrystal lcd(12, 11, 5, 4, 3, 2);\n\nvoid setup() {\n  lcd.begin(16, 2);\n  lcd.setCursor(0, 0);\n    lcd.print(\"Hello, world!\");\n}\n\nvoid loop() {\n  lcd.setCursor(0, 1);\n    lcd.print(\"Seconds: \");\n  lcd.setCursor(9, 1);\n    lcd.print((millis() / 1000));\n  delay(200);\n}\n",
+  "generated": "// Generated from Blocks.\n#include <LiquidCrystal.h>\nLiquidCrystal lcd(12, 11, 5, 4, 3, 2);\n\nvoid setup() {\n  lcd.begin(16, 2);\n  lcd.setCursor(0, 0);\n  lcd.print(\"Hello, world!\");\n}\n\nvoid loop() {\n  lcd.setCursor(0, 1);\n  lcd.print(\"Seconds: \");\n  lcd.setCursor(9, 1);\n  lcd.print((millis() / 1000));\n  delay(200);\n}\n",
   "w": 679,
   "h": 388
  },
@@ -463,7 +463,7 @@
    "blocks": 20,
    "code": 1
   },
-  "generated": "// Generated from Blocks.\n#include <LiquidCrystal.h>\nLiquidCrystal lcd20x4(12, 11, 5, 4, 3, 2);\n\nvoid setup() {\n  lcd20x4.begin(20, 4);\n  lcd20x4.setCursor(0, 0);\n    lcd20x4.print(\"Hello, world!\");\n}\n\nvoid loop() {\n  lcd20x4.setCursor(0, 1);\n    lcd20x4.print(\"Seconds: \");\n  lcd20x4.setCursor(9, 1);\n    lcd20x4.print((millis() / 1000));\n  delay(200);\n}\n",
+  "generated": "// Generated from Blocks.\n#include <LiquidCrystal.h>\nLiquidCrystal lcd20x4(12, 11, 5, 4, 3, 2);\n\nvoid setup() {\n  lcd20x4.begin(20, 4);\n  lcd20x4.setCursor(0, 0);\n  lcd20x4.print(\"Hello, world!\");\n}\n\nvoid loop() {\n  lcd20x4.setCursor(0, 1);\n  lcd20x4.print(\"Seconds: \");\n  lcd20x4.setCursor(9, 1);\n  lcd20x4.print((millis() / 1000));\n  delay(200);\n}\n",
   "w": 712,
   "h": 388
  },
@@ -472,7 +472,7 @@
    "blocks": 21,
    "code": 2
   },
-  "generated": "// Generated from Blocks.\n#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcdI2c(0x27, 16, 2);\n\nvoid setup() {\n  lcdI2c.init();\n  lcdI2c.backlight();\n  lcdI2c.setCursor(0, 0);\n    lcdI2c.print(\"I2C LCD ready\");\n}\n\nvoid loop() {\n  lcdI2c.setCursor(0, 1);\n    lcdI2c.print(\"Seconds: \");\n  lcdI2c.setCursor(9, 1);\n    lcdI2c.print((millis() / 1000));\n  delay(200);\n}\n",
+  "generated": "// Generated from Blocks.\n#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcdI2c(0x27, 16, 2);\n\nvoid setup() {\n  lcdI2c.init();\n  lcdI2c.backlight();\n  lcdI2c.setCursor(0, 0);\n  lcdI2c.print(\"I2C LCD ready\");\n}\n\nvoid loop() {\n  lcdI2c.setCursor(0, 1);\n  lcdI2c.print(\"Seconds: \");\n  lcdI2c.setCursor(9, 1);\n  lcdI2c.print((millis() / 1000));\n  delay(200);\n}\n",
   "w": 749,
   "h": 335
  },
@@ -481,7 +481,7 @@
    "blocks": 21,
    "code": 2
   },
-  "generated": "// Generated from Blocks.\n#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcd20x4I2c(0x27, 20, 4);\n\nvoid setup() {\n  lcd20x4I2c.init();\n  lcd20x4I2c.backlight();\n  lcd20x4I2c.setCursor(0, 0);\n    lcd20x4I2c.print(\"I2C LCD ready\");\n}\n\nvoid loop() {\n  lcd20x4I2c.setCursor(0, 1);\n    lcd20x4I2c.print(\"Seconds: \");\n  lcd20x4I2c.setCursor(9, 1);\n    lcd20x4I2c.print((millis() / 1000));\n  delay(200);\n}\n",
+  "generated": "// Generated from Blocks.\n#include <Wire.h>\n#include <LiquidCrystal_I2C.h>\nLiquidCrystal_I2C lcd20x4I2c(0x27, 20, 4);\n\nvoid setup() {\n  lcd20x4I2c.init();\n  lcd20x4I2c.backlight();\n  lcd20x4I2c.setCursor(0, 0);\n  lcd20x4I2c.print(\"I2C LCD ready\");\n}\n\nvoid loop() {\n  lcd20x4I2c.setCursor(0, 1);\n  lcd20x4I2c.print(\"Seconds: \");\n  lcd20x4I2c.setCursor(9, 1);\n  lcd20x4I2c.print((millis() / 1000));\n  delay(200);\n}\n",
   "w": 749,
   "h": 335
  },
@@ -490,7 +490,7 @@
    "blocks": 25,
    "code": 3
   },
-  "generated": "// Generated from Blocks.\n#include <Adafruit_SSD1306.h>\n#include <Adafruit_GFX.h>\n#include <Wire.h>\nAdafruit_SSD1306 oled(128, 64, &Wire, -1);\n\nvoid setup() {\n  oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n\n}\n\nvoid loop() {\n  oled.clearDisplay();\n  oled.setCursor(0, 0);\n    oled.print(\"Hello!\");\n  oled.setCursor(0, 20);\n    oled.print(\"Seconds:\");\n  oled.setCursor(60, 20);\n    oled.print((millis() / 1000));\n  oled.display();\n  delay(100);\n}\n",
+  "generated": "// Generated from Blocks.\n#include <Adafruit_SSD1306.h>\n#include <Adafruit_GFX.h>\n#include <Wire.h>\nAdafruit_SSD1306 oled(128, 64, &Wire, -1);\n\nvoid setup() {\n  oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);\n  oled.setTextColor(SSD1306_WHITE);\n}\n\nvoid loop() {\n  oled.clearDisplay();\n  oled.setCursor(0, 0);\n  oled.print(\"Hello!\");\n  oled.setCursor(0, 20);\n  oled.print(\"Seconds:\");\n  oled.setCursor(60, 20);\n  oled.print((millis() / 1000));\n  oled.display();\n  delay(100);\n}\n",
   "w": 650,
   "h": 493
  },
@@ -553,7 +553,7 @@
    "blocks": 12,
    "code": 4
   },
-  "generated": "// Generated from Blocks.\n#include <Adafruit_ILI9341.h>\n#include <Adafruit_GFX.h>\nAdafruit_ILI9341 tft(10, 9);\n\nvoid setup() {\n  tft.begin();\n  tft.fillScreen(ILI9341_BLUE);\n  tft.setTextSize(3);\n  tft.setCursor(20, 40);\n    tft.setTextColor(ILI9341_WHITE);\n    tft.print(\"Hello!\");\n  tft.fillCircle(120, 200, 50, ILI9341_ORANGE);\n}\n\nvoid loop() {\n\n}\n",
+  "generated": "// Generated from Blocks.\n#include <Adafruit_ILI9341.h>\n#include <Adafruit_GFX.h>\nAdafruit_ILI9341 tft(10, 9);\n\nvoid setup() {\n  tft.begin();\n  tft.fillScreen(ILI9341_BLUE);\n  tft.setTextSize(3);\n  tft.setCursor(20, 40);\n  tft.setTextColor(ILI9341_WHITE);\n  tft.print(\"Hello!\");\n  tft.fillCircle(120, 200, 50, ILI9341_ORANGE);\n}\n\nvoid loop() {\n}\n",
   "w": 519,
   "h": 313
  }
