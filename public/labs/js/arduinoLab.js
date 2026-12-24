@@ -87,6 +87,44 @@ window.ArduinoLabBridge = {
   // The 3D model is part of the circuit snapshot, so the lab's own
   // undo/redo covers every 3D edit too.
   isRunning: () => !!simState,
+  // The circuit as laid out on the canvas, in unzoomed canvas pixels, for
+  // the 3D Circuit scene: each part's box/rotation/pin points, and each
+  // wire's route sampled along the same path the canvas draws.
+  getLayout: () => {
+    const cr = canvas.getBoundingClientRect();
+    const z = viewZoom || 1;
+    const comps = [...placedComponents.values()].map((c) => {
+      const r = c.el.getBoundingClientRect();
+      const pins = {};
+      for (const p of c.el.pinInfo || []) {
+        const o = orientedPinOffset(c, p, r.width, r.height);
+        pins[p.name] = { x: (r.left - cr.left + o.x) / z, y: (r.top - cr.top + o.y) / z, nx: p.x, ny: p.y };
+      }
+      return { id: c.id, tag: c.tag, comp: c, el: c.el, x: (r.left - cr.left) / z, y: (r.top - cr.top) / z, w: r.width / z, h: r.height / z, rotation: c.rotation || 0, flipped: !!c.flipped, pins };
+    });
+    const out = [];
+    const tmp = document.createElementNS(SVG_NS, "path");
+    tmp.setAttribute("visibility", "hidden");
+    wireOverlay.appendChild(tmp);
+    for (const w of wires) {
+      const from = getPinCanvasPos(w.from.componentId, w.from.pin);
+      const to = getPinCanvasPos(w.to.componentId, w.to.pin);
+      if (!from || !to) continue;
+      tmp.setAttribute("d", wirePath(from, to, w.waypoints));
+      const len = tmp.getTotalLength();
+      const n = Math.max(2, Math.min(80, Math.ceil(len / (12 * z))));
+      const points = [];
+      for (let i = 0; i <= n; i++) { const p = tmp.getPointAtLength((len * i) / n); points.push({ x: p.x / z, y: p.y / z }); }
+      out.push({ from: w.from, to: w.to, color: w.color || DEFAULT_WIRE_COLOR, points });
+    }
+    tmp.remove();
+    return { comps, wires: out };
+  },
+  // Cheap fingerprint of positions/wires: the 3D Circuit rebuilds when it changes.
+  getLayoutSignature: () =>
+    [...placedComponents.values()].map((c) => c.id + c.tag + c.el.style.left + c.el.style.top + (c.rotation || 0) + (c.flipped ? "f" : "")).join("|") +
+    "#" + wires.map((w) => w.from.componentId + w.from.pin + w.to.componentId + w.to.pin + (w.color || "") + JSON.stringify(w.waypoints || [])).join("|") +
+    "#" + wireRoutingMode,
   undo: () => undoCircuit(),
   redo: () => redoCircuit(),
 };

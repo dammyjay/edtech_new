@@ -643,7 +643,8 @@ module.exports = {
           { img: "arduino-both-view.jpg", caption: "Both view: your circuit and the 3D model side by side, so you can see the model react while the simulation runs." },
             { p: "Press the 3D View button, or use the Circuit / 3D / Both switch: Circuit shows only the circuit, 3D gives a full-width 3D page with the tools on the right, and Both shows them side by side." },
             { list: [
-              ["Scenes", "Pick from the scene menu: Smart Bin (lid opens when the ultrasonic sensor sees a hand), Automatic Gate, Workbench (any project: your parts shown in 3D), or My Model (build your own)."],
+              ["3D Circuit", "The first scene: your own circuit in 3D exactly as you laid it out: the board, breadboard, every part and every wire (in its colour, with a plug at each end). Each part is made from its own drawing, so it looks just like it does on the canvas; LEDs, resistors, buttons, potentiometers, the buzzer, the ultrasonic sensor, the joystick and the board headers are real 3D models. Press ▶ Run and it works in 3D too: LEDs light, a pressed button goes down, knobs turn, LCDs, 7-segments and NeoPixels show what your sketch draws, motors and servos move. Move a part on the canvas and the 3D view follows."],
+              ["Scenes", "Pick from the scene menu: Smart Bin (lid opens when the ultrasonic sensor sees a hand), Automatic Gate, 3D Circuit (your real layout), Workbench (your parts side by side), or My Model (build your own)."],
               ["Wave 👋", "Moves an object toward the sensor and back, to test detection."],
               ["Live", "While the sketch runs, linked 3D parts react: servos turn, LEDs glow, buzzers pulse, relays light."],
               ["Memory", "Each project remembers its own scene and 3D model; they are saved with the project."],

@@ -17,6 +17,7 @@
 // get slower for students who never open the 3D View.
 
 import { mountBuilder } from "./arduino3dBuilder.js";
+import { buildCircuitScene } from "./arduino3dCircuit.js";
 
 const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 const STORAGE_KEY = "arduino3d:" + location.pathname;
@@ -276,6 +277,23 @@ const SCENES = {
     pirRangeCm: 100,
     camera: { target: [0, 8, 5], radius: 95, theta: 0.6, phi: 0.95 },
     build: () => ({ movers: [], update: () => false }),
+  },
+
+  // The student's own circuit in 3D, exactly as laid out on the canvas —
+  // board, breadboard, every part and every wire — animated live by the
+  // simulation. See arduino3dCircuit.js.
+  circuit: {
+    name: "3D Circuit (your layout)",
+    waveLabel: "👋 Wave",
+    hint: "Your circuit in 3D, live: press ▶ Run and watch it work. Drag to look around, scroll to zoom. Drag the orange block toward a distance/motion sensor.",
+    cmPerUnit: 1,
+    pirRangeCm: 25,
+    slots: [],
+    dynamic: true,
+    layoutAware: true,
+    zoomRange: [3, 140],
+    camera: { target: [0, 0, 0], radius: 40, theta: 0.0, phi: 0.85 },
+    build: (THREE, scene, comps, ctx) => buildCircuitScene(THREE, scene, comps, ctx),
   },
 
   // Works for ANY circuit: every part the simulator drives gets a 3D
@@ -672,7 +690,10 @@ function fit() {
   state.dirty = true;
 }
 
-function buildScene(sceneId) {
+function buildScene(sceneId, opts = {}) {
+  // An automatic rebuild (parts moved on the canvas) keeps the camera where it was.
+  const prevCam = opts.keepCam && state && state.id === sceneId
+    ? { ...state.cam, target: state.cam.target.clone() } : null;
   teardownScene();
   const def = SCENES[sceneId] || SCENES.workbench;
   const wrap = el("view3dCanvasWrap");
@@ -694,6 +715,8 @@ function buildScene(sceneId) {
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(8, 14, 10); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 });
   scene.add(sun);
   if (def.builder) {
@@ -709,7 +732,7 @@ function buildScene(sceneId) {
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
   const comps = components();
-  const built = def.build(THREE, scene, comps);
+  const built = def.build(THREE, scene, comps, { bridge: bridge(), requestRender: () => { if (state) state.dirty = true; } });
 
   const saved = loadSaved();
   state = {
@@ -719,10 +742,14 @@ function buildScene(sceneId) {
     raf: 0, wave: null, toolbarDirty: false, lastToolbarRefresh: 0,
     dirty: true, lastOutputs: "", lastRender: 0, dragging: false,
     componentSignature: comps.map((c) => c.id + c.tag).join(","),
+    layoutSignature: def.layoutAware && bridge().getLayoutSignature ? bridge().getLayoutSignature() : "",
   };
-  if (def.dynamic) {
+  if (prevCam) {
+    Object.assign(state.cam, prevCam);
+  } else if (def.dynamic) {
     // Frame the whole bench, however many parts the circuit has.
-    state.cam.radius = Math.max(12, Math.min(45, built.frameSize * 1.9 + 4));
+    const maxR = def.zoomRange ? def.zoomRange[1] : 45;
+    state.cam.radius = Math.max(def.zoomRange ? 8 : 12, Math.min(maxR, built.frameSize * 1.9 + 4));
     state.cam.target.set(...built.frameCenter);
   }
   // Start every sensor's object where the sensor's current reading says it is.
@@ -967,6 +994,7 @@ function teardownScene() {
   if (!state) return;
   stopRecording(); // the canvas being recorded is about to go away
   cancelAnimationFrame(state.raf);
+  state.built && state.built.dispose && state.built.dispose();
   state.unbindPointer && state.unbindPointer();
   state.builder && state.builder.dispose();
   state.scene.traverse((n) => {
@@ -1045,8 +1073,13 @@ function loop() {
   if (now - (state.lastSigCheck || 0) > 1000) {
     state.lastSigCheck = now;
     const sig = components().map((c) => c.id + c.tag).join(",");
+    if (state.def.layoutAware && sig === state.componentSignature && bridge().getLayoutSignature) {
+      // Moved a part, re-routed or re-coloured a wire: rebuild, same camera.
+      const ls = bridge().getLayoutSignature();
+      if (ls !== state.layoutSignature) { buildScene(state.id, { keepCam: true }); return; }
+    }
     if (sig !== state.componentSignature) {
-      if (state.def.dynamic) { buildScene(state.id); return; }
+      if (state.def.dynamic) { buildScene(state.id, { keepCam: !!state.def.layoutAware }); return; }
       state.componentSignature = sig;
       if (state.builder) { state.builder.componentsChanged(); return; }
       const saved = loadSaved();
@@ -1157,7 +1190,8 @@ function bindPointer() {
     if (pointers.size === 0) { mode = null; active = null; state.dragging = false; canvas.style.cursor = "default"; }
   };
   function zoom(factor) {
-    state.cam.radius = Math.max(4, Math.min(50, state.cam.radius * factor));
+    const [zMin, zMax] = state.def.zoomRange || [4, 50];
+    state.cam.radius = Math.max(zMin, Math.min(zMax, state.cam.radius * factor));
     updateCamera();
   }
   const wheel = (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.1 : 0.9); };
@@ -1235,7 +1269,7 @@ function pickScene(saved) {
   const own = saved.sceneByProject && saved.sceneByProject[projectKey()];
   if (SCENES[own]) return own;
   if (modelHasShapes()) return "my-model";
-  return SCENES[saved.scene] ? saved.scene : "workbench";
+  return SCENES[saved.scene] ? saved.scene : "circuit";
 }
 
 function closePanel(fromSwitch) {
@@ -1250,7 +1284,7 @@ function init() {
   const panel = el("view3dPanel");
   if (!btn || !panel) return;
   const select = el("view3dScene");
-  const order = ["workbench", "my-model", ...Object.keys(SCENES).filter((k) => k !== "workbench" && k !== "my-model")];
+  const order = ["circuit", "workbench", "my-model", ...Object.keys(SCENES).filter((k) => !["circuit", "workbench", "my-model"].includes(k))];
   // Undo/redo/project load re-creates every part object on the canvas
   // (same ids, new objects) — the Workbench holds direct references, so
   // rebuild it. (Linked scenes and the builder look parts up by id.)
