@@ -21,11 +21,14 @@
     <!-- iOS has no equivalent of the beforeinstallprompt event — without
          this, "Add to Home Screen" there uses a screenshot thumbnail
          instead of the actual logo. -->
-    <link rel="apple-touch-icon" href="/images/JKT logo bg.png" />
+    <link rel="apple-touch-icon" href="/images/icon-192.png" />
     <meta name="theme-color" content="#A17807" />
     <meta name="csrf-token" content="<%= csrfToken %>">
     <script src="/js/csrf.js"></script>
     <script src="/js/uiAlerts.js"></script>
+    <!-- Offline learning: service worker, "Save offline" buttons, offline
+         bar, "Install app", sending quiz answers taken offline. -->
+    <script src="/js/offlineLessons.js" defer></script>
 </head>
 <body>
     <!-- Loading Spinner Overlay -->

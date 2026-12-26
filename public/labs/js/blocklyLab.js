@@ -1566,27 +1566,20 @@ async function initLab(labType) {
     // currentProjectId deliberately never gets set, which is what
     // actually disables save/submit/publish (saveProject() already bails
     // out when it's falsy), not just the hidden buttons.
-    const res = await fetch(
-      VIEW_PROJECT_ID ? `/labs/project/view/${VIEW_PROJECT_ID}` : "/labs/project/init",
-      VIEW_PROJECT_ID
-        ? undefined
-        : {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              labType,
-              labId: LESSON_LAB_ID || undefined,
-              projectId: PROJECT_ID_FROM_URL || undefined,
-            }),
-          }
-    );
-
-    const data = await res.json();
+    // Own project: OfflineSync.initProject reopens the copy kept on this
+    // device when there's no internet (public/labs/js/offlineSync.js).
+    const initBody = { labType, labId: LESSON_LAB_ID || undefined, projectId: PROJECT_ID_FROM_URL || undefined };
+    const data = VIEW_PROJECT_ID
+      ? await (await fetch(`/labs/project/view/${VIEW_PROJECT_ID}`)).json()
+      : window.OfflineSync
+        ? await window.OfflineSync.initProject(initBody)
+        : await (await fetch("/labs/project/init", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(initBody) })).json();
 
     if (!data.success) {
       console.error("Init failed", data);
       return;
     }
+    if (data.offline) showToast("📡 Offline — opened the copy saved on this device. Your work will sync when you're back online.");
 
     if (!VIEW_PROJECT_ID) {
       window.currentProjectId = data.project.id;

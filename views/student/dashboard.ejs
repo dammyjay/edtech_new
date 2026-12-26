@@ -1694,12 +1694,18 @@
 
     <button id="focusModeBtn" class="focus-mode-btn" onclick="toggleFocusMode()">🎯 Focus Mode</button>
     <a href="/student/dashboard?section=module&courseId=<%= moduleInfo.course_id %><%= previewQS %>" style="display:inline-block; margin-bottom:10px; font-size:13px; text-decoration:none; color:var(--text-secondary,#666);">← Back to All Modules</a>
+    <div class="offline-links" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:13px;">
+      <a href="/offline.html" style="text-decoration:none;">📥 My offline lessons</a>
+      <button type="button" class="no-bg" data-install-app hidden style="font-size:13px; padding:0;">📲 Install app</button>
+    </div>
     <% Object.keys(courseModules).forEach(courseId => { %>
       <% courseModules[courseId].forEach(module => { %>
         <div class="module-block">
           <button style="text-align: left;" class="module-toggle no-bg" onclick="toggleModule(<%= module.id %>)">
            <span>📦 Module <%= module.order_number %> </span> <%= module.title %> ▾
           </button>
+          <button type="button" class="no-bg offline-save-btn" data-offline-module="<%= module.id %>"
+                  style="font-size:12px; padding:2px 0 6px 4px; color:var(--text-secondary,#666);">⬇ Save offline</button>
 
           <ul id="module-<%= module.id %>" class="lesson-list" style="display:none;">
             <% (moduleLessons[module.id] || []).forEach(lesson => { %>

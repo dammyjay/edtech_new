@@ -12,7 +12,9 @@
 // true just means "connected to a network", not "can reach this server")
 // — it's purely "did this fetch() reject", which is what actually matters.
 //
-// Exposes window.OfflineSync = { saveOrQueue, flushQueue, onStatusChange }.
+// Exposes window.OfflineSync = { saveOrQueue, flushQueue, onStatusChange,
+// initProject } — initProject (bottom of this file) reopens the last
+// project kept on the device when there's no connection.
 
 (function () {
   const QUEUE_KEY = "labOfflineSyncQueue";
@@ -124,5 +126,83 @@
     flushQueue();
   }
 
-  window.OfflineSync = { saveOrQueue, flushQueue, onStatusChange };
+  // ---------------------------------------------------------------------
+  // Opening a project with no internet. Every successful
+  // /labs/project/init response is kept on the device (and its
+  // project_data is refreshed on every save, queued or not), so the lab
+  // can reopen the student's last-loaded project offline instead of
+  // failing with "Couldn't load your project". Saves made offline go
+  // through saveOrQueue above and reach the server once back online.
+  // ---------------------------------------------------------------------
+  const PROJECT_PREFIX = "labOfflineProject:";
+  const SLOT_PREFIX = "labOfflineSlot:";
+
+  function slotKey(body) {
+    return SLOT_PREFIX + [body.labType || "", body.labId || "", body.projectId || ""].join(":");
+  }
+  function readProject(id) {
+    try { return JSON.parse(localStorage.getItem(PROJECT_PREFIX + id) || "null"); } catch (e) { return null; }
+  }
+  function writeProject(data) {
+    try {
+      localStorage.setItem(PROJECT_PREFIX + data.project.id, JSON.stringify(data));
+    } catch (e) {
+      console.error("OfflineSync: couldn't keep the project for offline use:", e);
+    }
+  }
+  function rememberSaved(payload) {
+    if (!payload || !payload.projectId || !payload.projectData) return;
+    const cached = readProject(payload.projectId);
+    if (!cached) return;
+    cached.project.project_data = payload.projectData;
+    writeProject(cached);
+  }
+  // Newer work still waiting in the queue for this project, if any.
+  function queuedDataFor(projectId) {
+    const queue = readQueue();
+    for (const k of Object.keys(queue)) {
+      const p = queue[k] && queue[k].payload;
+      if (p && String(p.projectId) === String(projectId) && p.projectData) return p.projectData;
+    }
+    return null;
+  }
+
+  async function initProject(body) {
+    let data;
+    try {
+      const res = await fetch("/labs/project/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      data = await res.json();
+    } catch (err) {
+      // No connection (or the server answered with a login/error page):
+      // reopen the copy kept on this device.
+      const id = body.projectId || localStorage.getItem(slotKey(body));
+      const cached = id && readProject(id);
+      if (!cached) throw err;
+      const queued = queuedDataFor(cached.project.id);
+      if (queued) cached.project.project_data = queued;
+      return Object.assign({}, cached, { offline: true });
+    }
+    if (data && data.success && data.project && data.project.id) {
+      // Work saved offline that hasn't reached the server yet is newer
+      // than what the server just sent — show it (the queue sends it).
+      const queued = queuedDataFor(data.project.id);
+      if (queued) data.project.project_data = queued;
+      writeProject(data);
+      try { localStorage.setItem(slotKey(body), String(data.project.id)); } catch (e) {}
+    }
+    return data;
+  }
+
+  // Keep the device copy current with every save attempt.
+  const baseSaveOrQueue = saveOrQueue;
+  async function saveOrQueueAndRemember(url, payload, dedupeKey) {
+    if (url === "/labs/project/save") rememberSaved(payload);
+    return baseSaveOrQueue(url, payload, dedupeKey);
+  }
+
+  window.OfflineSync = { saveOrQueue: saveOrQueueAndRemember, flushQueue, onStatusChange, initProject };
 })();

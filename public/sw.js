@@ -38,7 +38,16 @@
 //      application level instead, where it can be honest about what
 //      happened.
 
-const CACHE_NAME = "jkt-labs-v2"; // v1 -> v2: same-origin static assets moved off cache-first (see tier 2 above)
+const CACHE_NAME = "jkt-labs-v3"; // v2 -> v3: Arduino Lab + offline lessons page added
+// Lesson files a student chose to "Save offline" (pictures/GIFs in the
+// notes, slide decks) — filled and emptied by public/js/offlineLessons.js,
+// never by this worker, and deliberately NOT deleted on activate (a new
+// worker version must never wipe a student's downloads).
+const CONTENT_CACHE = "jkt-offline-content";
+// Shown for any page that can't load with no connection (the installed
+// app's start page included): lists the student's downloaded lessons and
+// the labs that work offline.
+const OFFLINE_PAGE = "/offline.html";
 
 // Deliberately does NOT include /labs, /labs/web, /labs/blockly — those
 // are gated by ensureAuthenticated (routes/labRoutes.js), and the service
@@ -50,6 +59,13 @@ const CACHE_NAME = "jkt-labs-v2"; // v1 -> v2: same-origin static assets moved o
 // instead the normal way: networkFirst() below caches on any successful
 // (200, meaning actually authenticated) visit.
 const PRECACHE_URLS = [
+  OFFLINE_PAGE,
+  "/js/offlineLessons.js",
+  "/manifest.json",
+  "/images/icon-192.png",
+  "/images/icon-512.png",
+  "/labs/css/arduino.css",
+  "/labs/js/arduinoLab.js",
   "/css/style.css",
   "/css/styles2.css",
   "/css/styles3.css",
@@ -73,7 +89,6 @@ const PRECACHE_URLS = [
   "/labs/js/blockly/blocks/control.js",
   "/labs/js/blockly/blocks/pen.js",
   "/labs/js/blockly/generators/motion.js",
-  "/labs/js/blockly/generators/looks.js",
   "/labs/js/blockly/generators/events.js",
   "/labs/js/blockly/generators/console.js",
   "/labs/js/blockly/generators/sensors.js",
@@ -89,15 +104,21 @@ const PRECACHE_URLS = [
 // which packages a student's code actually imports).
 const RUNTIME_CACHE_HOSTS = ["cdnjs.cloudflare.com", "unpkg.com", "cdn.jsdelivr.net"];
 
-const LAB_NAVIGATION_PATHS = ["/labs", "/labs/web", "/labs/blockly", "/labs/python"];
+const LAB_NAVIGATION_PATHS = ["/labs", "/labs/web", "/labs/blockly", "/labs/python", "/labs/arduino"];
 const STATIC_ASSET_PREFIXES = ["/labs/", "/js/", "/css/", "/images/"];
 
 self.addEventListener("install", (event) => {
+  // One request per file, not cache.addAll(): addAll is all-or-nothing, so
+  // a single missing file (this list once named a Blockly generator that
+  // didn't exist) silently cached NOTHING — the offline page included.
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .catch((err) => console.error("sw precache failed:", err))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        PRECACHE_URLS.map((url) =>
+          cache.add(url).catch((err) => console.error("sw precache skipped", url, err))
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -106,7 +127,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== CONTENT_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -133,6 +154,39 @@ async function networkFirst(request) {
   } catch (err) {
     const cached = await caches.match(request);
     if (cached) return cached;
+    // A lab opened as ?projectId=… offline: the same page cached under a
+    // different query string is still the right editor (the project
+    // itself comes from the device copy — see offlineSync.js).
+    if (request.mode === "navigate") {
+      const anyVersion = await caches.match(request, { ignoreSearch: true });
+      if (anyVersion) return anyVersion;
+      const offline = await caches.match(OFFLINE_PAGE);
+      if (offline) return offline;
+    }
+    throw err;
+  }
+}
+
+// Any other page: always the live network; with no connection at all,
+// the offline page instead of the browser's "no internet" screen.
+async function networkOrOfflinePage(request) {
+  try {
+    return await fetch(request);
+  } catch (err) {
+    const offline = await caches.match(OFFLINE_PAGE);
+    if (offline) return offline;
+    throw err;
+  }
+}
+
+// Pictures: live network; with no connection, a saved copy (lesson
+// pictures/GIFs a student downloaded for offline, cached lab images).
+async function networkOrSavedImage(request) {
+  try {
+    return await fetch(request);
+  } catch (err) {
+    const saved = await caches.match(request, { ignoreVary: true });
+    if (saved) return saved;
     throw err;
   }
 }
@@ -148,10 +202,21 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Pictures from anywhere (lesson images live on Cloudinary).
+  if (request.destination === "image") {
+    event.respondWith(networkOrSavedImage(request));
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate" && LAB_NAVIGATION_PATHS.includes(url.pathname)) {
     event.respondWith(networkFirst(request));
+    return;
+  }
+
+  if (request.mode === "navigate") {
+    event.respondWith(networkOrOfflinePage(request));
     return;
   }
 

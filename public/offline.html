@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#A17807">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/images/icon-192.png">
+<title>My offline lessons · JKT Hub</title>
+<!--
+  public/offline.html — works with no connection (precached by public/sw.js,
+  which also shows it for any page that can't load offline). Everything
+  shown here comes from the device: modules the student saved with
+  "Save offline" (public/js/offlineLessons.js). Plain static file on
+  purpose: no login or server render is needed to open it.
+-->
+<style>
+  :root { --gold: #A17807; --ink: #1f2937; --muted: #6b7280; --line: #e5e7eb; --bg: #f8f7f3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--gold); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header img { width: 36px; height: 36px; border-radius: 8px; background: #fff; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  header a, header button { color: #fff; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.4); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+  main { max-width: 900px; margin: 0 auto; padding: 18px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 200px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink); text-decoration: none; display: inline-block; }
+  .btn:hover { background: #f3f4f6; }
+  .btn-primary { background: var(--gold); border-color: var(--gold); color: #fff; }
+  .btn-primary:hover { background: #8a6706; }
+  .btn-danger { color: #b91c1c; }
+  h2 { font-size: 17px; margin: 22px 0 10px; }
+  .lesson-list button { display: block; width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--line); background: none; padding: 10px 4px; font: inherit; cursor: pointer; }
+  .lesson-list button:hover { background: #faf8f1; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
+  .tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .tabs button.on { background: var(--gold); border-color: var(--gold); color: #fff; }
+  .note { overflow-wrap: anywhere; }
+  .note img { max-width: 100%; height: auto; }
+  .note table { border-collapse: collapse; max-width: 100%; display: block; overflow-x: auto; }
+  .note td, .note th { border: 1px solid var(--line); padding: 4px 8px; }
+  .q { border-top: 1px solid var(--line); padding: 12px 0; }
+  .q img { max-width: 100%; }
+  .q label { display: block; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; cursor: pointer; }
+  .q input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
+  .pill.warn { background: #fff7ed; color: #9a3412; }
+  .pill.ok { background: #ecfdf5; color: #065f46; }
+  .empty { text-align: center; padding: 30px 10px; }
+  .labs a { margin: 4px 6px 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/images/icon-192.png" alt="">
+  <h1>My offline lessons</h1>
+  <button type="button" data-install-app hidden>📲 Install app</button>
+  <a href="/student/dashboard" id="dashLink">Dashboard</a>
+</header>
+<main id="app"><p class="muted">Loading what's saved on this device…</p></main>
+
+<script src="/js/offlineLessons.js"></script>
+<script>
+(function () {
+  const app = document.getElementById("app");
+  const OL = window.OfflineLessons;
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const state = { view: "home", moduleKey: null, lessonId: null, tab: "note" };
+
+  function go(view, extra) { Object.assign(state, { view }, extra || {}); render(); window.scrollTo(0, 0); }
+
+  async function render() {
+    if (!OL) { app.innerHTML = '<div class="card">This browser can\'t store lessons offline.</div>'; return; }
+    if (state.view === "module") return renderModule();
+    if (state.view === "lesson") return renderLesson();
+    return renderHome();
+  }
+
+  async function renderHome() {
+    const mods = (await OL.listModules()).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+    const pending = await OL.pending();
+    let html = "";
+    if (pending.length) {
+      html += `<div class="card row"><div class="grow">⏳ <strong>${pending.length}</strong> quiz${pending.length === 1 ? "" : "zes"} answered offline, waiting to be sent for grading. They're sent automatically when you're online and logged in.</div>
+        <button class="btn" id="syncNow">Send now</button></div>`;
+    }
+    html += `<h2>Saved lessons</h2>`;
+    if (!mods.length) {
+      html += `<div class="card empty"><p><strong>Nothing saved on this device yet.</strong></p>
+        <p class="muted">While you're online, open a course on your dashboard and press <strong>⬇ Save offline</strong> next to a module. Its notes, pictures, slides and quiz will then open here with no internet.</p></div>`;
+    }
+    const owners = new Set(mods.map((m) => m.ownerId));
+    mods.forEach((m) => {
+      const avail = m.lessons.filter((l) => l.available).length;
+      html += `<div class="card row">
+        <div class="grow">
+          <div class="muted">${esc(m.module.course_title)}</div>
+          <strong>Module ${esc(m.module.order_number ?? "")}: ${esc(m.module.title)}</strong>
+          <div class="muted">${avail} lesson${avail === 1 ? "" : "s"} · saved ${esc(new Date(m.savedAt).toLocaleString())}${m.bytes ? " · " + OL.formatBytes(m.bytes) : ""}${owners.size > 1 && m.ownerName ? " · saved by " + esc(m.ownerName) : ""}</div>
+        </div>
+        <button class="btn btn-primary" data-open="${esc(m.key)}">Open</button>
+        <button class="btn" data-update="${esc(m.module.id)}" title="Download the latest version (needs internet)">Update</button>
+        <button class="btn btn-danger" data-remove="${esc(m.key)}">Remove</button>
+      </div>`;
+    });
+    html += `<h2>Coding labs</h2>
+      <div class="card labs">
+        <p class="muted" style="margin-top:0">These open without internet if you've opened them on this device before. Your work is kept on the device and synced when you're back online.</p>
+        <a class="btn" href="/labs/web">🌐 Web Lab</a>
+        <a class="btn" href="/labs/blockly">🧩 Blockly Lab</a>
+        <a class="btn" href="/labs/python">🐍 Python Lab</a>
+        <a class="btn" href="/labs/arduino">🔌 Arduino Lab</a>
+        <p class="muted">Arduino: you can build circuits and write code offline. <strong>Run</strong> works offline for sketches you already ran once on this device while online — a new or changed sketch needs internet to compile.</p>
+      </div>
+      <p class="muted">Videos (YouTube), the AI tutor, the gallery and leaderboards need internet.</p>`;
+    app.innerHTML = html;
+  }
+
+  async function renderModule() {
+    const m = await OL.getModule(state.moduleKey);
+    if (!m) return go("home");
+    let html = `<p><button class="btn" data-home>← All saved lessons</button></p>
+      <div class="muted">${esc(m.module.course_title)}</div>
+      <h2 style="margin-top:4px">Module ${esc(m.module.order_number ?? "")}: ${esc(m.module.title)}</h2>
+      <div class="card lesson-list">`;
+    m.lessons.forEach((l) => {
+      if (!l.available) {
+        html += `<button disabled style="opacity:.55;cursor:not-allowed">🔒 ${esc(l.title)} <span class="muted">— ${esc(l.lockedMessage || "locked")}</span></button>`;
+        return;
+      }
+      html += `<button data-lesson="${esc(l.id)}">📚 ${esc(l.title)} ${quizPill(l)}</button>`;
+    });
+    html += `</div>`;
+    app.innerHTML = html;
+  }
+
+  function quizPill(l) {
+    const q = l.quiz;
+    if (!q) return "";
+    const local = q.local || {};
+    if (local.state === "waiting") return '<span class="pill warn">quiz waiting to send</span>';
+    if (local.state === "refused") return '<span class="pill warn">quiz not accepted</span>';
+    if (q.status === "submitted") return `<span class="pill ok">quiz ${esc(q.score)}%</span>`;
+    if (q.status === "open") return '<span class="pill">quiz</span>';
+    return "";
+  }
+
+  async function renderLesson() {
+    const m = await OL.getModule(state.moduleKey);
+    const l = m && m.lessons.find((x) => String(x.id) === String(state.lessonId));
+    if (!l) return go("module");
+    const tabs = [["note", "📝 Notes"]];
+    if (l.lesson_file_url) tabs.push(["slides", "📊 Slides"]);
+    if ((l.resources || []).length) tabs.push(["resources", "📎 Resources"]);
+    if (l.video_url) tabs.push(["video", "🎥 Video"]);
+    if (l.quiz) tabs.push(["quiz", "📝 Quiz"]);
+    if (!tabs.some((t) => t[0] === state.tab)) state.tab = "note";
+
+    let body = "";
+    if (l.resourcesLocked && state.tab !== "quiz") {
+      body = `<div class="card">🔒 You'd started this lesson's quiz when you saved it, so the notes were locked. Finish the quiz online, then press Update on this module.</div>`;
+    } else if (state.tab === "note") {
+      body = `<div class="card note">${l.content || '<p class="muted">This lesson has no notes.</p>'}</div>`;
+    } else if (state.tab === "slides") {
+      body = `<div class="card"><p>The slide deck for this lesson is saved on this device.</p>
+        <button class="btn btn-primary" id="openSlides">Open slide deck</button>
+        <p class="muted">PDF decks open here; PowerPoint files download so your phone or computer's app can open them.</p></div>`;
+    } else if (state.tab === "resources") {
+      body = `<div class="card"><p class="muted" style="margin-top:0">These are links — they need internet.</p><ul>${(l.resources || [])
+        .map((r) => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label || r.url)}</a></li>`).join("")}</ul></div>`;
+    } else if (state.tab === "video") {
+      body = `<div class="card">🎥 Videos need internet. <a href="${esc(l.video_url)}" target="_blank" rel="noopener">Open the video</a> when you're online.</div>`;
+    } else if (state.tab === "quiz") {
+      body = renderQuiz(l);
+    }
+
+    app.innerHTML = `<p><button class="btn" data-back>← ${esc(m.module.title)}</button></p>
+      <h2 style="margin-top:4px">${esc(l.title)}</h2>
+      <div class="tabs">${tabs.map(([k, label]) => `<button data-tab="${k}" class="${k === state.tab ? "on" : ""}">${label}</button>`).join("")}</div>
+      ${body}`;
+  }
+
+  function renderQuiz(l) {
+    const q = l.quiz;
+    const local = q.local || {};
+    if (local.state === "waiting") {
+      return `<div class="card">⏳ Your answers are saved on this device and will be sent for grading as soon as you're online and logged in.</div>`;
+    }
+    if (local.state === "refused") return `<div class="card">⚠️ ${esc(local.message)}</div>`;
+    if (q.status === "submitted") {
+      return `<div class="card">You've taken this quiz: <strong>${esc(q.score)}%</strong> ${q.passed ? "✅ passed" : "❌ not passed"}. Retakes and the full review are on your dashboard (online).</div>`;
+    }
+    if (q.status === "locked") return `<div class="card">${esc(q.message || "This quiz can't be taken.")}</div>`;
+    if (q.status !== "open" || !q.questions) return `<div class="card">No quiz.</div>`;
+    let html = `<div class="card"><p class="muted" style="margin-top:0">Answer every question, then press <strong>Save answers</strong>. They'll be graded when you're back online — this counts as one of your quiz attempts.</p><form id="quizForm">`;
+    q.questions.forEach((qq, i) => {
+      html += `<div class="q"><strong>${i + 1}. ${esc(qq.question)}</strong>`;
+      if (qq.question_image_url) html += `<div><img src="${esc(qq.question_image_url)}" alt=""></div>`;
+      if (qq.options && qq.options.length) {
+        qq.options.forEach((opt, oi) => {
+          const img = qq.option_images && (Array.isArray(qq.option_images) ? qq.option_images[oi] : qq.option_images[opt]);
+          html += `<label><input type="radio" name="q${esc(qq.id)}" value="${esc(opt)}" required> ${esc(opt)}${img ? `<br><img src="${esc(img)}" alt="" style="max-height:120px">` : ""}</label>`;
+        });
+      } else {
+        html += `<input type="text" name="q${esc(qq.id)}" required placeholder="Your answer">`;
+      }
+      html += `</div>`;
+    });
+    html += `<button class="btn btn-primary" type="submit">Save answers</button></form></div>`;
+    return html;
+  }
+
+  app.addEventListener("click", async (e) => {
+    const t = e.target.closest("button, a");
+    if (!t) return;
+    const d = t.dataset;
+    if ("home" in d) return go("home");
+    if (d.open) return go("module", { moduleKey: d.open });
+    if (d.lesson) return go("lesson", { lessonId: d.lesson, tab: "note" });
+    if ("back" in d) return go("module");
+    if (d.tab) return go("lesson", { tab: d.tab });
+    if (d.remove) {
+      if (!confirm("Remove this module from this device? You can save it again any time you're online.")) return;
+      await OL.removeModule(d.remove);
+      return render();
+    }
+    if (d.update) {
+      t.disabled = true; t.textContent = "Updating…";
+      try { await OL.saveModule(d.update, (a, n) => { t.textContent = `Updating… ${a}/${n}`; }); OL.notify("Updated."); }
+      catch (err) { OL.notify("⚠️ " + (navigator.onLine ? err.message : "You need internet to update.")); }
+      return render();
+    }
+    if (t.id === "syncNow") {
+      const r = await OL.flush();
+      if (!r.sent) OL.notify(navigator.onLine ? "Nothing sent — log in as the student who saved these lessons, then try again." : "You're offline — they'll be sent when you're back online.");
+      return render();
+    }
+    if (t.id === "openSlides") {
+      const m = await OL.getModule(state.moduleKey);
+      const l = m.lessons.find((x) => String(x.id) === String(state.lessonId));
+      const ok = await OL.openSavedFile(l.lesson_file_url, l.title);
+      if (!ok) {
+        if (navigator.onLine) window.open(l.lesson_file_url, "_blank");
+        else OL.notify("This slide deck couldn't be saved for offline (its host doesn't allow it). Open it when you're online.");
+      }
+    }
+  });
+
+  app.addEventListener("submit", async (e) => {
+    if (e.target.id !== "quizForm") return;
+    e.preventDefault();
+    const answers = {};
+    new FormData(e.target).forEach((v, k) => { answers[k.replace(/^q/, "")] = v; });
+    await OL.queueQuiz(state.moduleKey, state.lessonId, answers);
+    // navigator.onLine is often true on Wi-Fi with no internet, so don't
+    // promise "sending now" — a successful send shows its own message.
+    OL.notify("📥 Answers saved on this device. They'll be graded as soon as you're online and logged in.");
+    render();
+  });
+
+  if (OL) OL.onChange(() => render());
+  render();
+})();
+</script>
+</body>
+</html>

@@ -4250,13 +4250,14 @@ async function initArduinoProject() {
   }
 
   try {
-    const res = await fetch("/labs/project/init", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ labType: "arduino", labId: LESSON_LAB_ID || undefined, projectId: PROJECT_ID_FROM_URL || undefined }),
-    });
-    const data = await res.json();
+    // OfflineSync.initProject reopens the copy kept on this device when
+    // there's no internet (see public/labs/js/offlineSync.js).
+    const initBody = { labType: "arduino", labId: LESSON_LAB_ID || undefined, projectId: PROJECT_ID_FROM_URL || undefined };
+    const data = window.OfflineSync
+      ? await window.OfflineSync.initProject(initBody)
+      : await (await fetch("/labs/project/init", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(initBody) })).json();
     if (!data.success) throw new Error(data.message || "init failed");
+    if (data.offline) showToast("📡 Offline — opened the copy saved on this device. Your work will sync when you're back online.", 6000);
 
     currentProjectId = data.project.id;
     labSubmissionCount = data.submissionCount || 0;
@@ -4274,7 +4275,9 @@ async function initArduinoProject() {
     setSaveStatus(saved.circuit ? "Loaded" : "Ready");
   } catch (err) {
     console.error("ARDUINO PROJECT INIT ERROR:", err);
-    showToast("Couldn't load your saved project — starting fresh.");
+    showToast(navigator.onLine === false
+      ? "📡 You're offline and this project hasn't been opened on this device yet — starting a blank one (it won't be saved)."
+      : "Couldn't load your saved project — starting fresh.", 6000);
     if (codeEditor) codeEditor.setValue(STARTER_SKETCH);
     await restoreCircuit(null);
     setSaveStatus("Ready");
@@ -5303,6 +5306,40 @@ function runDueScheduledEvents(cpu) {
   }
 }
 
+// Compiled programs kept on this device, keyed by the exact sketch text, so
+// Run works with no internet for any sketch compiled here once while
+// online (compiling itself needs the server's arduino-cli). Small: a hex
+// is a few KB; the 40 most recently used are kept.
+const HEX_CACHE_KEY = "arduinoHexCache";
+const HEX_CACHE_MAX = 40;
+function sketchKey(code) {
+  // Two independent 32-bit string hashes + length — collisions between
+  // two real sketches are practically impossible.
+  let a = 0x811c9dc5, b = 5381;
+  for (let i = 0; i < code.length; i++) {
+    const c = code.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619) >>> 0;
+    b = ((b << 5) + b + c) >>> 0;
+  }
+  return a.toString(36) + b.toString(36) + code.length.toString(36);
+}
+function readHexCache() {
+  try { return JSON.parse(localStorage.getItem(HEX_CACHE_KEY) || "{}"); } catch (e) { return {}; }
+}
+function rememberCompiledHex(code, hex) {
+  const cache = readHexCache();
+  cache[sketchKey(code)] = { hex, t: Date.now() };
+  const keys = Object.keys(cache).sort((x, y) => cache[y].t - cache[x].t);
+  keys.slice(HEX_CACHE_MAX).forEach((k) => delete cache[k]);
+  try { localStorage.setItem(HEX_CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* storage full — offline Run just won't have this one */ }
+}
+function recallCompiledHex(code) {
+  const hit = readHexCache()[sketchKey(code)];
+  if (!hit) return null;
+  rememberCompiledHex(code, hit.hex); // refresh its recency
+  return hit.hex;
+}
+
 let avr8jsLoaderPromise = null;
 function loadAvr8js() {
   if (!avr8jsLoaderPromise) {
@@ -5321,18 +5358,28 @@ async function runSketch() {
   setButtonsRunning(false, true);
   setStatus("Compiling...", "busy");
 
+  const sketchCode = codeEditor.getValue();
   let compileResult;
+  let usedOfflineCopy = false;
   try {
     const res = await fetch("/labs/arduino/compile", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: codeEditor.getValue() }),
+      body: JSON.stringify({ code: sketchCode }),
     });
     compileResult = await res.json();
+    if (compileResult && compileResult.success && compileResult.hex) rememberCompiledHex(sketchCode, compileResult.hex);
   } catch (err) {
-    setStatus("Couldn't reach the compiler — check your connection and try again.", "error");
-    setButtonsRunning(false, false);
-    return;
+    // No connection to the compiler: run the copy compiled earlier on this
+    // device, if this exact sketch was ever compiled here while online.
+    const hex = recallCompiledHex(sketchCode);
+    if (!hex) {
+      setStatus("📡 You're offline — this version of the sketch hasn't been compiled on this device yet. Run it once while online, and after that it runs offline too.", "error");
+      setButtonsRunning(false, false);
+      return;
+    }
+    compileResult = { success: true, hex };
+    usedOfflineCopy = true;
   }
 
   if (!compileResult.success) {
@@ -5341,7 +5388,7 @@ async function runSketch() {
     return;
   }
 
-  setStatus("Starting simulator...", "busy");
+  setStatus(usedOfflineCopy ? "📡 Offline — running the copy compiled earlier on this device..." : "Starting simulator...", "busy");
 
   let avr8js;
   try {

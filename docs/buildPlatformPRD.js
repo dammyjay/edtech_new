@@ -744,6 +744,15 @@ const NFR_ITEMS = [
   { cat: "Installability (PWA)", items: [
     "The whole platform (not just the coding labs) is installable as a home-screen/desktop app via the browser's standard \"Add to Home Screen\"/install flow (public/manifest.json, public/sw.js), on top of the service worker's existing offline-caching role for the coding labs.",
     "A one-time, dismissible \"Install our app\" prompt appears right after login, for every role, on both mobile and desktop: a native install button on Android/desktop Chromium browsers, manual \"Add to Home Screen\" instructions on iOS Safari (which has no install-prompt event at all). Dismissed state is stored per-account, not per-device, so it never nags again after the first time regardless of which button was pressed.",
+    "Proper 192px/512px app icons (incl. maskable) and app shortcuts (My offline lessons, Coding labs); the installed app starts on the student dashboard. An \"📲 Install app\" link also sits in the lesson sidebar and on the offline page whenever the browser offers installation.",
+  ]},
+  { cat: "Offline learning", items: [
+    "Save offline: every module in the student's lesson sidebar has a \"⬇ Save offline\" button. It downloads the module's lesson notes (with their pictures/GIFs), slide decks, resource links and — if the student can still take it — the quiz questions to the device (GET /student/offline/module/:id; files in a dedicated cache, data in IndexedDB). The same access rules as opening lessons apply: course access, classroom unlock + instructor release per lesson, notes withheld while a quiz is in progress. Quiz answers are never sent to the device.",
+    "My offline lessons (/offline.html): opens with no connection — and is what any page shows when the device is offline, including the installed app's start page. Lists saved modules (update / remove, size, date, and who saved it on a shared device), shows each lesson's notes, opens saved slide decks (PDF in the browser, PowerPoint downloaded to the device's app), and lists which labs work offline. Videos (YouTube), the AI tutor, gallery and leaderboards still need internet.",
+    "Quizzes offline: a student can answer a saved quiz offline; the answers wait on the device and are sent through the normal quiz submit (graded, XP, unlocks exactly as online) once the device is online and logged in. They are only ever sent while the SAME student who saved the module is logged in, so on shared school computers one student's answers can never be graded on another's account. A refusal (attempts used up, course locked) is shown instead of retried. Retakes (coin cost) stay online-only.",
+    "Labs offline: every lab (Web, Blockly, Python, Arduino) reopens the student's last-loaded project from the device when there's no connection, keeps saving locally, and syncs when back online (newer offline work is preferred over the server copy on the next online open). The lab pages and their editor engines are kept by the service worker after one online visit.",
+    "Arduino Lab offline: circuit design, code and the simulator work offline; Run works offline for any sketch compiled once on that device while online (the compiled program is kept on the device, 40 most recent). A new or changed sketch shows a clear \"needs internet to compile\" message — compiling uses the server's arduino-cli.",
+    "Service worker reliability: precaching now caches each file independently — previously one missing file in the precache list made the whole install-time cache silently fail. Updates never delete a student's saved lessons.",
   ]},
 ];
 
@@ -848,6 +857,7 @@ const USER_STORY_BLOCKS = [
       { want: "see my XP, level, streak and coin balance at a glance", benefit: "I stay motivated and know where I stand" },
       { want: "move through a course's modules and lessons in a guided sequence", benefit: "I build skills in the right order without getting lost or overwhelmed" },
       { want: "take a quiz, see my score, and get an AI explanation on every answer", benefit: "I understand not just what I got wrong but why" },
+      { want: "save a module's lessons, pictures, slides and quiz to my phone or laptop and study them with no internet", benefit: "a network outage at school or at home doesn't stop my learning, and quiz answers I give offline are graded when I'm back online" },
       { want: "retake a quiz up to 3 times, with a clear coin-cost and attempt-number warning before each retry", benefit: "I can keep practicing within a fair limit, even though only my first attempt earns XP, and I always know exactly which attempt I'm paying for" },
       { want: "ask an AI Tutor questions grounded in my current lesson or my own code", benefit: "I get help exactly when I'm stuck, without waiting for a teacher" },
       { want: "see 'Recommended for you' suggestions when I score low on something", benefit: "I know exactly what to review next instead of guessing" },
@@ -860,6 +870,7 @@ const USER_STORY_BLOCKS = [
       { want: "build a website in the Web Lab with a live preview across screen sizes", benefit: "I can see exactly how my site will look while I build it" },
       { want: "program a sprite with drag-and-drop blocks in the Blockly Lab", benefit: "I can learn programming logic without fighting text-syntax errors" },
       { want: "write and run real Python instantly in my browser", benefit: "I get immediate feedback without needing anything installed" },
+      { want: "keep working on my lab projects (and run Arduino sketches I've run before) when the internet drops", benefit: "my work isn't lost and syncs on its own when the connection returns" },
       { want: "design a circuit and simulate an Arduino sketch without owning real hardware", benefit: "I can learn embedded electronics safely and for free" },
       { want: "see my Arduino project as a moving 3D model (e.g. a smart bin whose lid opens when my code turns the servo) while my sketch runs", benefit: "I can test the whole project, not just the circuit, and see immediately whether my code makes the real thing behave correctly" },
       { want: "build my own 3D model of my project from basic shapes and link each shape to a part of my circuit", benefit: "whatever I'm making — not just the built-in examples — I can see it move and react to my code" },

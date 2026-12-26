@@ -204,17 +204,18 @@ function autoSave() {
 
 async function initLab() {
   try {
-    const res = await fetch("/labs/project/init", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ labType: "python", labId: LESSON_LAB_ID || undefined, projectId: PROJECT_ID_FROM_URL || undefined }),
-    });
-    const data = await res.json();
+    // OfflineSync.initProject reopens the copy kept on this device when
+    // there's no internet (see public/labs/js/offlineSync.js).
+    const initBody = { labType: "python", labId: LESSON_LAB_ID || undefined, projectId: PROJECT_ID_FROM_URL || undefined };
+    const data = window.OfflineSync
+      ? await window.OfflineSync.initProject(initBody)
+      : await (await fetch("/labs/project/init", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(initBody) })).json();
 
     if (!data.success) {
       showToast("Couldn't load your project — please refresh.", "error");
       return;
     }
+    if (data.offline) showToast("📡 Offline — opened the copy saved on this device. Your work will sync when you're back online.");
 
     window.currentProjectId = data.project.id;
     window.LabProjectBar?.setProject(data.project.id, data.project.project_name);

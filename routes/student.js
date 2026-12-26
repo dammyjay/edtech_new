@@ -50,6 +50,11 @@ router.use(ensureCsrfToken, verifyCsrfToken);
 router.use(ensureAuthenticated);
 
 router.get("/dashboard", studentController.getDashboard);
+
+// "Save offline" (controllers/offlineController.js, public/js/offlineLessons.js)
+const offlineController = require("../controllers/offlineController");
+router.get("/offline/module/:moduleId", offlineController.getOfflineModule);
+router.get("/offline/token", offlineController.getSyncToken);
 router.get("/courses", studentController.getEnrolledCourses);
 router.get("/past-courses/:courseId", ensureAuthenticated, studentController.viewPastCourse);
 router.get("/terms/:termId/reactivate", ensureAuthenticated, studentController.viewTermReactivation);
